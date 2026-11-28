@@ -333,6 +333,16 @@ export const MIGRATIONS: Migration[] = [
 	ALTER TABLE tasks ADD COLUMN blocked_at TEXT;
 	ALTER TABLE tasks ADD COLUMN blocked_by TEXT;
 	ALTER TABLE tasks ADD COLUMN block_reason TEXT;
+	`,
+	`
+	CREATE TABLE artifact_docs (
+		spec_id TEXT NOT NULL REFERENCES specs(id) ON DELETE CASCADE,
+		collection TEXT NOT NULL,
+		doc_id TEXT NOT NULL,
+		data TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		PRIMARY KEY (spec_id, collection, doc_id)
+	);
 	`
 ];
 

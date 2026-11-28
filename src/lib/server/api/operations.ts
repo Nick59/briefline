@@ -44,6 +44,10 @@ const task = ref('Task (e.g. PMA-12)');
 const question = z.string().min(1).describe('Question id');
 const comment = z.string().min(1).describe('Comment id');
 const spec = z.string().min(1).describe('Spec id');
+const artifactName = z
+	.string()
+	.regex(/^[\w.-]{1,100}$/)
+	.describe('Letters, digits, _ . - only, up to 100 characters');
 const limit = z.coerce.number().int().min(1).max(500).optional();
 const pagedResult = <T>(page: Page<T>, paging: { limit?: number; offset?: number }) =>
 	listedPage(page, {
@@ -722,7 +726,7 @@ export const operations: Operation[] = [
 		method: 'POST',
 		path: '/specs',
 		tag: 'Specs',
-		summary: 'Attach a markdown spec to a project, epic or task',
+		summary: 'Attach a markdown spec or HTML artifact to a project, epic or task',
 		description: `Send exactly one of project, epic or task. Specs are for plans, designs and reference; content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec. ${BRIEF_GUIDANCE}`,
 		input: createSpecSchema.extend({
 			project: project.optional(),
@@ -778,6 +782,56 @@ export const operations: Operation[] = [
 		input: z.object({ spec }),
 		run: (app, { spec }, { actor }) => {
 			app.specs.delete(spec, actor);
+			return { deleted: true };
+		}
+	}),
+	defineOperation({
+		name: 'list_artifact_docs',
+		method: 'GET',
+		path: '/specs/{spec}/data/{collection}',
+		tag: 'Artifact data',
+		summary: 'List the documents of a collection kept by an HTML artifact',
+		description:
+			'Each artifact (a spec of kind artifact) has a small document store in Briefline: collections of JSON documents, at most 100 KB each. The artifact itself reads and writes it from its page with window.briefline.db.',
+		input: z.object({
+			spec,
+			collection: artifactName,
+			limit: z.coerce.number().int().min(1).max(500).optional()
+		}),
+		mcp: { hidden: true },
+		run: (app, { spec, collection, limit }) => app.artifactData.list(spec, collection, limit)
+	}),
+	defineOperation({
+		name: 'get_artifact_doc',
+		method: 'GET',
+		path: '/specs/{spec}/data/{collection}/{doc}',
+		tag: 'Artifact data',
+		summary: 'Get one document kept by an HTML artifact',
+		input: z.object({ spec, collection: artifactName, doc: artifactName }),
+		mcp: { hidden: true },
+		run: (app, { spec, collection, doc }) => app.artifactData.get(spec, collection, doc)
+	}),
+	defineOperation({
+		name: 'set_artifact_doc',
+		method: 'PUT',
+		path: '/specs/{spec}/data/{collection}/{doc}',
+		tag: 'Artifact data',
+		summary: 'Create or replace a document kept by an HTML artifact',
+		description: 'data is any JSON value, up to 100 KB; an artifact holds at most 2000 documents.',
+		input: z.object({ spec, collection: artifactName, doc: artifactName, data: z.json() }),
+		mcp: { hidden: true },
+		run: (app, { spec, collection, doc, data }) => app.artifactData.set(spec, collection, doc, data)
+	}),
+	defineOperation({
+		name: 'delete_artifact_doc',
+		method: 'DELETE',
+		path: '/specs/{spec}/data/{collection}/{doc}',
+		tag: 'Artifact data',
+		summary: 'Delete a document kept by an HTML artifact',
+		input: z.object({ spec, collection: artifactName, doc: artifactName }),
+		mcp: { hidden: true },
+		run: (app, { spec, collection, doc }) => {
+			app.artifactData.delete(spec, collection, doc);
 			return { deleted: true };
 		}
 	}),

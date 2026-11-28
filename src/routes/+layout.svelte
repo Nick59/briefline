@@ -68,7 +68,7 @@
 <Toaster richColors position="bottom-right" />
 
 <TooltipProvider>
-	{#if page.url.pathname === '/login'}
+	{#if page.url.pathname === '/login' || page.url.pathname.startsWith('/artifacts/')}
 		{@render children()}
 	{:else}
 		<AppShell

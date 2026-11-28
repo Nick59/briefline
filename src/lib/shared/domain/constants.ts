@@ -10,7 +10,7 @@ export type Priority = (typeof PRIORITIES)[number];
 export const QUESTION_STATUSES = ['open', 'answered', 'ignored'] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
-export const SPEC_KINDS = ['spec', 'plan', 'design', 'adr', 'notes', 'prompt'] as const;
+export const SPEC_KINDS = ['spec', 'plan', 'design', 'adr', 'notes', 'prompt', 'artifact'] as const;
 export type SpecKind = (typeof SPEC_KINDS)[number];
 
 export const EFFORTS = ['S', 'M', 'L', 'XL'] as const;
@@ -44,7 +44,8 @@ export const SPEC_KIND_LABELS: Record<SpecKind, string> = {
 	design: 'Design',
 	adr: 'ADR',
 	notes: 'Notes',
-	prompt: 'Prompt'
+	prompt: 'Prompt',
+	artifact: 'Artifact'
 };
 
 export const MAPPING_KEYS = ['not_started', ...STAGES, 'done'] as const;
