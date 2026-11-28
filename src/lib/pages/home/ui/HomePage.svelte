@@ -20,7 +20,7 @@
 </script>
 
 {#snippet dropBar()}
-	<div class="absolute -inset-y-1 -left-2.5 w-0.5 rounded-full bg-brand" aria-hidden="true"></div>
+	<div class="absolute inset-x-0 -top-px z-10 h-0.5 bg-brand" aria-hidden="true"></div>
 {/snippet}
 
 <div class="space-y-8">
@@ -43,12 +43,9 @@
 					{#snippet action()}<CreateProjectDialog />{/snippet}
 				</EmptyState>
 			{:else}
-				<div
-					class="grid gap-4 sm:grid-cols-2"
-					{@attach sortable.zone(PROJECT_ZONE, { grid: true })}
-				>
+				<div class="divide-y divide-border border-y" {@attach sortable.zone(PROJECT_ZONE)}>
 					{#each order.projects as project, index (project.id)}
-						<div class="relative flex">
+						<div class="relative">
 							{#if dropBefore === project.id}{@render dropBar()}{/if}
 							<ProjectCard
 								{project}
@@ -61,7 +58,7 @@
 							/>
 							{#if dropBefore === null && index === order.projects.length - 1}
 								<div
-									class="absolute -inset-y-1 -right-2.5 w-0.5 rounded-full bg-brand"
+									class="absolute inset-x-0 -bottom-px z-10 h-0.5 bg-brand"
 									aria-hidden="true"
 								></div>
 							{/if}

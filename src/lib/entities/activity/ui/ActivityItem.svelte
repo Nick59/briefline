@@ -76,16 +76,16 @@
 	const failed = $derived(activity.action === 'ticket.sync_failed');
 </script>
 
-<li class="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] gap-3 py-3.5">
+<li class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-3 px-2 py-2 text-[13px]">
 	<span
 		class={cn(
-			'mt-px grid size-7 place-items-center rounded-full bg-muted text-muted-foreground',
+			'mt-px grid size-5 place-items-center rounded-full bg-muted text-muted-foreground',
 			failed && 'bg-danger/12 text-danger'
 		)}
 	>
-		<Icon class="size-3.5" />
+		<Icon class="size-3" />
 	</span>
-	<div class="min-w-0 space-y-1.5 text-sm">
+	<div class="min-w-0 space-y-0.5">
 		<p class={cn('line-clamp-2 leading-snug text-pretty wrap-anywhere', failed && 'text-danger')}>
 			{#if questionHref}
 				<a href={questionHref} class="underline-offset-2 hover:underline">{activity.message}</a>

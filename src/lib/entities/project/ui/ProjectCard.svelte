@@ -16,44 +16,42 @@
 
 <article
 	class={cn(
-		'group relative flex flex-col gap-4 rounded-xl border bg-card p-5 transition-colors hover:border-foreground/20',
+		'group relative flex items-center gap-3 px-2 py-2.5 transition-colors hover:bg-sunken',
 		className
 	)}
 	{...rest}
 >
-	<div class="flex items-start gap-3">
-		<span
-			class="grid size-10 shrink-0 place-items-center rounded-lg bg-foreground font-mono text-xs font-semibold text-background"
+	<span
+		class="grid h-6 w-9 shrink-0 place-items-center rounded bg-muted font-mono text-[10px] font-medium text-muted-foreground"
+	>
+		{project.key.slice(0, 4)}
+	</span>
+	<h3 class="min-w-0 shrink-0 text-[13px] font-medium">
+		<a
+			{href}
+			class="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
 		>
-			{project.key.slice(0, 3)}
-		</span>
-		<div class="min-w-0">
-			<h3 class="font-semibold tracking-tight">
-				<a
-					{href}
-					class="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-				>
-					{project.name}
-				</a>
-			</h3>
-			<p class="font-mono text-[11px] text-muted-foreground">{project.key}</p>
-		</div>
-	</div>
-	{#if project.description}
-		<p class="line-clamp-2 text-sm text-muted-foreground">{project.description}</p>
-	{/if}
-	<div class="mt-auto space-y-2">
-		<div class="flex items-center justify-between text-xs text-muted-foreground">
-			<span>{pluralize(project.epicCount, 'epic')}</span>
-			<span class="font-mono tabular-nums">{project.progress.percent}%</span>
-		</div>
-		<ProgressBar
-			value={project.progress.percent}
-			tone="status-done"
-			label="{project.name} progress"
-		/>
-		{#if project.ticketing.provider}
+			{project.name}
+		</a>
+	</h3>
+	<p class="hidden min-w-0 flex-1 truncate text-[13px] text-muted-foreground md:block">
+		{project.description}
+	</p>
+	{#if project.ticketing.provider}
+		<span class="hidden shrink-0 lg:block">
 			<ToneBadge tone="neutral" variant="dot">Synced with {project.ticketing.provider}</ToneBadge>
-		{/if}
-	</div>
+		</span>
+	{/if}
+	<span class="ml-auto shrink-0 text-xs text-muted-foreground md:ml-0">
+		{pluralize(project.epicCount, 'epic')}
+	</span>
+	<ProgressBar
+		class="hidden w-20 shrink-0 sm:block"
+		value={project.progress.percent}
+		tone="status-done"
+		label="{project.name} progress"
+	/>
+	<span class="w-9 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">
+		{project.progress.percent}%
+	</span>
 </article>
