@@ -774,6 +774,32 @@ export const operations: Operation[] = [
 		run: (app, input, { actor }) => app.specs.update(input.spec, pick(input, 'spec'), actor)
 	}),
 	defineOperation({
+		name: 'get_spec_share',
+		method: 'GET',
+		path: '/specs/{spec}/share',
+		tag: 'Specs',
+		summary: 'Whether a spec has a public link; token is null when it is not shared',
+		input: z.object({ spec: z.string().min(1).describe('Spec id') }),
+		mcp: { hidden: true },
+		run: (app, { spec }) => app.specs.shareStatus(spec)
+	}),
+	defineOperation({
+		name: 'share_spec',
+		method: 'PUT',
+		path: '/specs/{spec}/share',
+		tag: 'Specs',
+		summary: 'Turn the public read-only link of a spec on or off',
+		description:
+			'enabled: true returns token; the page is at /share/spec/<token> and shows only the title and content, including later changes. Anyone with the link who can reach the server can read it, so do this only when the user asks. rotate: true replaces the link. enabled: false removes it.',
+		input: z.object({
+			spec: z.string().min(1).describe('Spec id'),
+			enabled: z.boolean(),
+			rotate: z.boolean().optional()
+		}),
+		mcp: { hidden: true },
+		run: (app, { spec, enabled, rotate }) => app.specs.share(spec, enabled, rotate)
+	}),
+	defineOperation({
 		name: 'delete_spec',
 		method: 'DELETE',
 		path: '/specs/{spec}',

@@ -21,7 +21,13 @@
 	$effect.pre(() => live.setPresence(data.presence));
 
 	const projectKey = $derived(page.params.project ? data.activeProjectKey : null);
-	const streaming = $derived(page.url.pathname !== '/login');
+	// Pages a visitor or a printer sees: no app around them, no live updates.
+	const bare = $derived(
+		page.url.pathname === '/login' ||
+			page.url.pathname.startsWith('/share/') ||
+			page.url.pathname.startsWith('/print/')
+	);
+	const streaming = $derived(!bare);
 
 	const LATER_KEY = 'briefline.profile-later';
 	let later = $state(false);
@@ -68,7 +74,7 @@
 <Toaster richColors position="bottom-right" />
 
 <TooltipProvider>
-	{#if page.url.pathname === '/login' || page.url.pathname.startsWith('/artifacts/')}
+	{#if bare || page.url.pathname.startsWith('/artifacts/')}
 		{@render children()}
 	{:else}
 		<AppShell

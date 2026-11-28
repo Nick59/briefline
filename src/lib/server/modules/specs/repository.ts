@@ -130,6 +130,36 @@ export class SpecRepository {
 		run(this.db, 'DELETE FROM specs WHERE id = :id', { id });
 	}
 
+	shareToken(specId: string): string | null {
+		return (
+			one<{ token: string }>(this.db, 'SELECT token FROM spec_shares WHERE spec_id = :specId', {
+				specId
+			})?.token ?? null
+		);
+	}
+
+	findByShareToken(token: string): Spec | undefined {
+		const row = one<SpecRow>(
+			this.db,
+			'SELECT s.* FROM specs s JOIN spec_shares h ON h.spec_id = s.id WHERE h.token = :token',
+			{ token }
+		);
+		return row && toSpec(row);
+	}
+
+	setShare(specId: string, token: string, createdAt: string) {
+		run(
+			this.db,
+			`INSERT INTO spec_shares (spec_id, token, created_at) VALUES (:specId, :token, :createdAt)
+			 ON CONFLICT (spec_id) DO UPDATE SET token = :token, created_at = :createdAt`,
+			{ specId, token, createdAt }
+		);
+	}
+
+	removeShare(specId: string) {
+		run(this.db, 'DELETE FROM spec_shares WHERE spec_id = :specId', { specId });
+	}
+
 	#params(spec: Spec) {
 		return {
 			id: spec.id,

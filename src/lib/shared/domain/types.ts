@@ -168,6 +168,14 @@ export interface Spec {
 	updatedAt: ISODate;
 }
 
+/** What a visitor of a public spec link sees: nothing about the project it belongs to. */
+export interface SharedSpec {
+	title: string;
+	kind: SpecKind;
+	content: string;
+	updatedAt: ISODate;
+}
+
 export interface QuestionMessage {
 	id: string;
 	questionId: string;

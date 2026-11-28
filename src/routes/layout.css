@@ -98,3 +98,19 @@
 		background: color-mix(in oklch, var(--brand) 25%, transparent);
 	}
 }
+
+@media print {
+	[data-sonner-toaster] {
+		display: none;
+	}
+	/* A spec prints on white to the edge of the sheet, with long code lines wrapped. */
+	html:has(.spec-doc),
+	body:has(.spec-doc) {
+		background: #fff !important;
+	}
+	.spec-doc pre,
+	.spec-doc pre code {
+		white-space: pre-wrap !important;
+		overflow-wrap: anywhere;
+	}
+}

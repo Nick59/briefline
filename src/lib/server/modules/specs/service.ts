@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
 	createSpecSchema,
 	type BriefInput,
@@ -6,9 +7,15 @@ import {
 	type UpdateSpecInput
 } from '#lib/shared/domain/schemas.ts';
 import { profileGuidance } from '#lib/shared/domain/profile-guidance.ts';
-import type { HumanBrief, Spec, SpecSummary, SpecVersion } from '#lib/shared/domain/types.ts';
+import type {
+	HumanBrief,
+	SharedSpec,
+	Spec,
+	SpecSummary,
+	SpecVersion
+} from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
-import { NotFoundError } from '../../core/errors.ts';
+import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
 import type { BriefService } from '../briefs/service.ts';
@@ -47,6 +54,28 @@ export class SpecService {
 		const spec = this.deps.repos.specs.find(id);
 		if (!spec) throw new NotFoundError('Spec', id);
 		return spec;
+	}
+
+	shareStatus(id: string): { token: string | null } {
+		return { token: this.deps.repos.specs.shareToken(this.get(id).id) };
+	}
+
+	/** Turning sharing on keeps an existing link unless `rotate` asks for a new one; off removes it. */
+	share(id: string, enabled: boolean, rotate = false): { token: string | null } {
+		if (rotate && !enabled) throw new InvalidInputError('rotate needs enabled: true');
+		const { specs } = this.deps.repos;
+		const spec = this.get(id);
+		if (!enabled) specs.removeShare(spec.id);
+		else if (rotate || !specs.shareToken(spec.id))
+			specs.setShare(spec.id, randomBytes(18).toString('base64url'), now());
+		return this.shareStatus(spec.id);
+	}
+
+	shared(token: string): SharedSpec {
+		const spec = this.deps.repos.specs.findByShareToken(token);
+		if (!spec) throw new NotFoundError('Page', token);
+		const { title, kind, content, updatedAt } = spec;
+		return { title, kind, content, updatedAt };
 	}
 
 	/** Newest first; the current content is the last version. */
