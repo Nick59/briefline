@@ -47,9 +47,17 @@ Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the ser
 > `node --env-file-if-exists=.env build`, which reads `.env` from the current directory. Otherwise provide real
 > environment variables (systemd, Docker `-e`, your host's settings). Restart the server after any change.
 
-> **Production over plain HTTP.** adapter-node assumes `https` unless told otherwise, and SvelteKit then rejects
-> dashboard form posts as cross-site. Serve over HTTPS, or behind a proxy with `PROTOCOL_HEADER=x-forwarded-proto`
-> (and `HOST_HEADER=x-forwarded-host`). The API and MCP endpoint are not affected.
+> **Production over plain HTTP.** adapter-node 6 assumes `https` unless the request says otherwise, so a bare
+> `node build` on `http://` answers every form post with `forbidden_origin`. A runtime `ORIGIN` variable does not help:
+> this adapter version no longer reads it (the origin is fixed at build time through `kit.paths.origin`). Put the server
+> behind a proxy that sets `X-Forwarded-Proto` and `X-Forwarded-Host`, and start it with
+> `PROTOCOL_HEADER=x-forwarded-proto HOST_HEADER=x-forwarded-host` (the compose file does this), or serve it over HTTPS.
+> The API and MCP endpoint are not affected.
+
+> **Required in production** (`NODE_ENV=production`, as in the Docker image): the server refuses to start without
+> `PM_PUBLIC_URL` and `SMTP_HOST` + `SMTP_FROM`. SMTP on any port but 465 must offer STARTTLS. Set
+> `BRIEFLINE_SECRET_KEY` as well when you save ticketing API keys or use single sign-on. With Docker Compose, put these
+> in `.env`.
 
 ## Run with Docker and Traefik
 
@@ -63,10 +71,10 @@ the `data/` folder for the images. Run `make` to list every target.
 ## Accounts and teams
 
 Everyone signs up with a name, an email address and a password, then confirms the address from a link sent by email
-(configure `SMTP_*`; without it the link is printed in the server log). Each account has a personal team, and every
+(configure `SMTP_*`; in development, without it, the link is printed in the server log). Each account has a personal team, and every
 project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. Unconfirmed
-accounts are removed after 7 days, and a password reset signs the account out everywhere.
+accounts are removed after 7 days, and a password reset signs the account out everywhere and revokes its agent (OAuth) grants.
 
 ### Single sign-on
 
@@ -402,8 +410,8 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 | `PM_SEED_DEMO`                                        | `true`                                                    | Give the first account to sign up the demo project                                |
 | `SMTP_HOST`, `SMTP_PORT`                              | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
 | `SMTP_USER`, `SMTP_PASS`                              | —                                                         | SMTP login                                                                        |
-| `SMTP_FROM`                                           | —                                                         | Sender address; without `SMTP_HOST` and `SMTP_FROM` the links go to the log       |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | —                                                         | OpenID Connect single sign-on; all three enable it (see below)                    |
+| `SMTP_FROM`                                           | —                                                         | Sender address; `SMTP_HOST` and `SMTP_FROM` are required in production            |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | —                                                         | OpenID Connect single sign-on; all three enable it (https issuer in production)   |
 | `OIDC_NAME`                                           | `SSO`                                                     | Label of the button: "Sign in with ..."                                           |
 | `ADDRESS_HEADER`                                      | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients         |
 | `BRIEFLINE_SECRET_KEY`                                | —                                                         | Encrypts API keys saved on ticketing connections                                  |
