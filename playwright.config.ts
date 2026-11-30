@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { API_TOKEN, BASE_URL, DATA_DIR, MAIL_FILE, PORT, STATE_FILE } from './e2e/env.ts';
+import { BASE_URL, DATA_DIR, MAIL_FILE, PORT, STATE_FILE } from './e2e/env.ts';
 
 const dataDir = DATA_DIR;
 const databaseUrl =
@@ -23,9 +23,7 @@ export default defineConfig({
 	use: {
 		baseURL: BASE_URL,
 		actionTimeout: 5_000,
-		storageState: STATE_FILE,
-		// Machine endpoints take the token for now; pages ignore it.
-		extraHTTPHeaders: { authorization: `Bearer ${API_TOKEN}` }
+		storageState: STATE_FILE
 	},
 	projects: [
 		{ name: 'mobile', use: chromium(360, 740) },
@@ -41,7 +39,6 @@ export default defineConfig({
 			E2E_DATABASE_URL: databaseUrl,
 			DATABASE_URL: databaseUrl,
 			BRIEFLINE_ATTACHMENTS_DIR: `${dataDir}/attachments`,
-			PM_API_TOKEN: API_TOKEN,
 			BRIEFLINE_MAIL_FILE: MAIL_FILE,
 			PM_SEED_DEMO: 'true',
 			PM_PUBLIC_URL: BASE_URL

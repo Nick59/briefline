@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { API_TOKEN, BASE_URL } from './env.ts';
+import { BASE_URL } from './env.ts';
+import { bearerHeaders } from './oauth.ts';
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 
 const LONG_WORD = 'x'.repeat(200);
@@ -184,7 +185,7 @@ test.beforeAll(() => mkdir('test-results/shots', { recursive: true }));
 test.beforeAll(async ({ playwright }) => {
 	const request = await playwright.request.newContext({
 		baseURL: BASE_URL,
-		extraHTTPHeaders: { authorization: `Bearer ${API_TOKEN}` }
+		extraHTTPHeaders: bearerHeaders()
 	});
 	keys = await seed(request);
 	await request.dispose();
@@ -195,9 +196,11 @@ const ONBOARDING = 'first-run profile onboarding';
 // The dashboard opens a profile dialog until a profile exists, and it blocks every click.
 test.beforeEach(async ({ request }, testInfo) => {
 	if (testInfo.title === ONBOARDING) return;
-	const profile = await request.get('/api/v1/profile');
+	const headers = bearerHeaders();
+	const profile = await request.get('/api/v1/profile', { headers });
 	if ((await profile.json())?.profile) return;
 	const saved = await request.put('/api/v1/profile', {
+		headers,
 		data: { role: 'developer', codingLevel: 'expert' }
 	});
 	expect(saved.ok()).toBeTruthy();

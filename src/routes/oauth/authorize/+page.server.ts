@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		(name) => url.searchParams.get(name),
 		baseUrl(url)
 	);
-	if (check.kind === 'redirect') redirect(302, check.url);
+	if (check.kind === 'redirect') redirect(302, check.url, { external: true });
 	if (check.kind === 'error') return { problem: check.message };
 	const { request, client } = check;
 	const target = new URL(request.redirectUri);
@@ -29,14 +29,13 @@ const decide =
 		const form = await request.formData();
 		// The hidden fields are only a transport: the request is validated again like a fresh one.
 		const check = await app().oauth.checkAuthorize((name) => form.get(name), baseUrl(url));
-		if (check.kind === 'redirect') redirect(302, check.url);
+		if (check.kind === 'redirect') redirect(302, check.url, { external: true });
 		if (check.kind === 'error') return { problem: check.message };
-		redirect(
-			302,
+		const target =
 			answer === 'approve'
 				? await app().oauth.approve(check.request)
-				: app().oauth.deny(check.request)
-		);
+				: app().oauth.deny(check.request);
+		redirect(302, target, { external: true });
 	};
 
 export const actions: Actions = { approve: decide('approve'), deny: decide('deny') };

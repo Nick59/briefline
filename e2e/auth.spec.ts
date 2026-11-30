@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USER } from './env.ts';
 import { confirmEmail, signIn, signUp } from './mail.ts';
+import { bearerHeaders } from './oauth.ts';
 
 // Each flow starts signed out; the shared session of the other specs is never touched.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -51,6 +52,7 @@ test.describe('accounts', () => {
 	test('signs out and is sent to the sign-in page', async ({ page }) => {
 		// The first-run profile dialog would cover the menu.
 		await page.request.put('/api/v1/profile', {
+			headers: bearerHeaders(),
 			data: { role: 'developer', codingLevel: 'expert' }
 		});
 		await signIn(page, USER);
