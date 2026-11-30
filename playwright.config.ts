@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 5198;
 const dataDir = '.e2e-data';
+const databaseUrl =
+	process.env.E2E_DATABASE_URL ?? 'postgres://briefline:briefline@localhost:5432/briefline_e2e';
 
 const chromium = (width: number, height: number) => ({
 	...devices['Pixel 5'],
@@ -24,12 +26,13 @@ export default defineConfig({
 		{ name: 'tablet', use: { ...chromium(768, 1024) } }
 	],
 	webServer: {
-		command: `rm -rf ${dataDir} && mkdir -p ${dataDir} && pnpm exec vite dev --port ${PORT} --strictPort`,
+		command: `node e2e/reset-db.ts && rm -rf ${dataDir} && mkdir -p ${dataDir} && pnpm exec vite dev --port ${PORT} --strictPort`,
 		url: `http://localhost:${PORT}`,
 		reuseExistingServer: false,
 		timeout: 120_000,
 		env: {
-			PM_DATABASE_PATH: `${dataDir}/project-manager.db`,
+			E2E_DATABASE_URL: databaseUrl,
+			DATABASE_URL: databaseUrl,
 			BRIEFLINE_ATTACHMENTS_DIR: `${dataDir}/attachments`,
 			PM_API_TOKEN: '',
 			PM_SEED_DEMO: 'true',

@@ -4,7 +4,7 @@ const optional = (value: string | undefined) => value;
 
 const names = [
 	'BRIEFLINE_SECRET_KEY',
-	'PM_DATABASE_PATH',
+	'DATABASE_URL',
 	'BRIEFLINE_ATTACHMENTS_DIR',
 	'PM_API_TOKEN',
 	'PM_PUBLIC_URL',

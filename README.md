@@ -15,13 +15,14 @@ A dev dashboard that tracks work planned and executed by AI agents, and translat
 - **API first.** Every action is a REST operation and an **MCP tool**, so agents such as Claude Code, Codex, Cursor or Gemini CLI can plan
   epics and report progress directly.
 
-Built with SvelteKit 3 (Svelte 5 runes), shadcn-svelte, Tailwind CSS 4 and SQLite (`node:sqlite`, no native
-dependency).
+Built with SvelteKit 3 (Svelte 5 runes), shadcn-svelte, Tailwind CSS 4, PostgreSQL (`pg`) and Drizzle (schema and
+migrations).
 
 ## Quick start
 
 ```bash
 pnpm install
+make db             # PostgreSQL in Docker on localhost:5432 (or set DATABASE_URL to your own server)
 pnpm dev            # http://localhost:5173 — starts with a demo project (PM_SEED_DEMO=false to skip)
 ```
 
@@ -32,14 +33,15 @@ This also exposes it on your local network.
 
 Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the server.
 
-| Command      | What it does                                       |
-| ------------ | -------------------------------------------------- |
-| `pnpm dev`   | Development server                                 |
-| `pnpm test`  | Unit and integration tests (Vitest)                |
-| `pnpm check` | Type check (svelte-check)                          |
-| `pnpm lint`  | Prettier and ESLint                                |
-| `pnpm build` | Production build (adapter-node) into `build/`      |
-| `pnpm start` | Run the production build (reads `.env` if present) |
+| Command         | What it does                                        |
+| --------------- | --------------------------------------------------- |
+| `pnpm dev`      | Development server                                  |
+| `pnpm test`     | Unit and integration tests (Vitest)                 |
+| `make test-e2e` | Browser tests (Playwright) against local PostgreSQL |
+| `pnpm check`    | Type check (svelte-check)                           |
+| `pnpm lint`     | Prettier and ESLint                                 |
+| `pnpm build`    | Production build (adapter-node) into `build/`       |
+| `pnpm start`    | Run the production build (reads `.env` if present)  |
 
 > **Production settings.** The built server does not load `.env` by itself. `pnpm start` runs
 > `node --env-file-if-exists=.env build`, which reads `.env` from the current directory. Otherwise provide real
@@ -53,9 +55,10 @@ Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the ser
 
 `make up` builds the image and starts Briefline on the external `traefik` Docker network, at
 `http://briefline.localhost` by default. Set `BRIEFLINE_DOMAIN` in `.env` to use another domain, and
-`BRIEFLINE_ENTRYPOINT=websecure` with `BRIEFLINE_SCHEME=https` when Traefik terminates TLS. The database (`data/briefline.db`) and
-the uploaded images (`data/attachments/`) live in the `data/` folder of the repository, so removing the container
-or running `make clean` keeps them. Back up that folder to back up Briefline. Run `make` to list every target.
+`BRIEFLINE_ENTRYPOINT=websecure` with `BRIEFLINE_SCHEME=https` when Traefik terminates TLS. The database lives in a PostgreSQL 17
+container with the `pgdata` volume, and the uploaded images (`data/attachments/`) in the `data/` folder of the
+repository, so stopping the containers or running `make clean` keeps them. Back up both: `pg_dump` for the database,
+the `data/` folder for the images. Run `make` to list every target.
 
 ## Connect an AI agent
 
@@ -378,17 +381,17 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 
 ## Configuration
 
-| Variable                    | Default                         | Purpose                                                                   |
-| --------------------------- | ------------------------------- | ------------------------------------------------------------------------- |
-| `PM_DATABASE_PATH`          | `data/project-manager.db`       | SQLite file                                                               |
-| `BRIEFLINE_ATTACHMENTS_DIR` | `<database folder>/attachments` | Where uploaded images are stored                                          |
-| `PM_API_TOKEN`              | —                               | Requires a bearer token on `/api` and `/mcp`, and a dashboard sign-in     |
-| `PM_PUBLIC_URL`             | —                               | Dashboard URL used in ticket comments                                     |
-| `PM_SEED_DEMO`              | `true`                          | Create the demo project when the database is empty                        |
-| `BRIEFLINE_SECRET_KEY`      | —                               | Encrypts API keys saved on ticketing connections                          |
-| `BRIEFLINE_DEBUG_TICKETING` | —                               | Set to `1` to log every ticketing request (failed ones are always logged) |
-| `ANTHROPIC_API_KEY`         | —                               | Use Claude for human briefs                                               |
-| `PM_BRIEF_MODEL`            | `claude-opus-5-5`               | Claude model for briefs                                                   |
+| Variable                    | Default                                                   | Purpose                                                                   |
+| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                     |
+| `BRIEFLINE_ATTACHMENTS_DIR` | `data/attachments`                                        | Where uploaded images are stored                                          |
+| `PM_API_TOKEN`              | —                                                         | Requires a bearer token on `/api` and `/mcp`, and a dashboard sign-in     |
+| `PM_PUBLIC_URL`             | —                                                         | Dashboard URL used in ticket comments                                     |
+| `PM_SEED_DEMO`              | `true`                                                    | Create the demo project when the database is empty                        |
+| `BRIEFLINE_SECRET_KEY`      | —                                                         | Encrypts API keys saved on ticketing connections                          |
+| `BRIEFLINE_DEBUG_TICKETING` | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged) |
+| `ANTHROPIC_API_KEY`         | —                                                         | Use Claude for human briefs                                               |
+| `PM_BRIEF_MODEL`            | `claude-opus-5-5`                                         | Claude model for briefs                                                   |
 
 Requests with an `Origin` header from another site are refused on `/api` and `/mcp`.
 
