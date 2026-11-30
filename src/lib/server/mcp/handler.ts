@@ -9,8 +9,8 @@ import { currentSessionId, runInRequestContext } from '../core/request-context.t
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
-export function instructionsFor(app: Container): string {
-	const { profile, guidance } = app.profile.view();
+export async function instructionsFor(app: Container): Promise<string> {
+	const { profile, guidance } = await app.profile.view();
 	if (!profile) return MCP_INSTRUCTIONS;
 	return `${MCP_INSTRUCTIONS}\n\nUser: ${profile.name}, ${roleLabel(profile)}, ${codingLevelPhrase(profile.codingLevel)}${profile.language ? `, prefers ${profile.language}` : ''}. Guidance: ${guidance}`;
 }
@@ -108,7 +108,7 @@ async function dispatch(
 	actor: string,
 	options: McpOptions
 ): Promise<JsonRpcResponse | null> {
-	app.presence.touch(actor, 'mcp');
+	await app.presence.touch(actor, 'mcp');
 	const id = request.id ?? null;
 	const isNotification = request.id === undefined;
 	const reply = (body: { result: unknown } | { error: { code: number; message: string } }) =>
@@ -124,7 +124,7 @@ async function dispatch(
 						: SUPPORTED_VERSIONS[0],
 					capabilities: { tools: { listChanged: false } },
 					serverInfo: { name: 'briefline', title: 'Briefline', version: '1.0.0' },
-					instructions: instructionsFor(app)
+					instructions: await instructionsFor(app)
 				}
 			});
 		}
@@ -137,7 +137,10 @@ async function dispatch(
 			const sessionId = currentSessionId();
 			const meanwhile =
 				sessionId && called.result
-					? app.sessions.meanwhile(sessionId, app.sessions.actorOf(sessionId) ?? actor)
+					? await app.sessions.meanwhile(
+							sessionId,
+							(await app.sessions.actorOf(sessionId)) ?? actor
+						)
 					: null;
 			if (meanwhile)
 				called.result?.content.push({ type: 'text', text: JSON.stringify({ meanwhile }, null, 2) });
@@ -197,7 +200,7 @@ async function dispatchAll(
 	}
 	if (!isValid(payload))
 		return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } };
-	return dispatch(app, payload, actor, options);
+	return await dispatch(app, payload, actor, options);
 }
 
 /**
@@ -216,11 +219,11 @@ export async function handleMcpRequest(
 	let sessionId = validSessionId(sessionHeader);
 	let newSessionId: string | null = null;
 	if (init) {
-		sessionId = newSessionId = app.sessions.start(actor, clientInfoOf(init));
+		sessionId = newSessionId = await app.sessions.start(actor, clientInfoOf(init));
 	} else if (sessionId) {
-		app.sessions.touch(sessionId, actor);
+		await app.sessions.touch(sessionId, actor);
 	}
-	if (sessionId) actor = app.sessions.actorOf(sessionId) ?? actor;
+	if (sessionId) actor = (await app.sessions.actorOf(sessionId)) ?? actor;
 	const body = await runInRequestContext({ sessionId }, () =>
 		dispatchAll(app, payload, actor, options)
 	);
@@ -234,5 +237,5 @@ export async function handleMcp(
 	actor: string,
 	options: McpOptions = {}
 ): Promise<unknown> {
-	return dispatchAll(app, payload, actor, options);
+	return await dispatchAll(app, payload, actor, options);
 }

@@ -4,13 +4,13 @@ import { loadPage } from '#lib/server/http/pagination.ts';
 
 const SESSIONS_PAGE_SIZE = 20;
 
-export const load: PageServerLoad = ({ url }) => {
+export const load: PageServerLoad = async ({ url }) => {
 	const services = app();
 	const actor = url.searchParams.get('actor') || undefined;
 	return {
 		filters: { actor: actor ?? null },
-		actors: services.sessions.actors(),
-		sessions: loadPage(
+		actors: await services.sessions.actors(),
+		sessions: await loadPage(
 			url,
 			'page',
 			(paging) => services.sessions.list({ actor, ...paging }),

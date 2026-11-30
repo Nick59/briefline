@@ -2,8 +2,8 @@ import type { PageServerLoad } from './$types';
 import { app } from '#lib/server/runtime.ts';
 import { operationActions } from '#lib/server/http/operation-actions.ts';
 
-export const load: PageServerLoad = () => ({
-	connections: app().connections.list(),
+export const load: PageServerLoad = async () => ({
+	connections: await app().connections.list(),
 	providers: app().ticketing.providers(),
 	secretsAvailable: app().connections.secretsAvailable
 });

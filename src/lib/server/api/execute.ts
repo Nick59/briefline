@@ -25,7 +25,7 @@ export async function execute(
 	ctx: OperationContext
 ): Promise<unknown> {
 	try {
-		app.presence.touch(ctx.actor, ctx.transport ?? 'api');
+		await app.presence.touch(ctx.actor, ctx.transport ?? 'api');
 		const input = op.input.parse(rawInput ?? {});
 		const refusal = ctx.transport === 'mcp' ? op.mcp?.check?.(input) : null;
 		if (refusal) throw new ApiFailure(400, { error: { code: 'invalid_input', message: refusal } });

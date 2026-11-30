@@ -142,12 +142,12 @@ export const operations: Operation[] = [
 				.describe('Only list the epics ready to work on'),
 			archived: z.boolean().optional().describe('List archived epics instead of active ones')
 		}),
-		run: (app, { project, ready, archived }) => ({
-			...app.projects.get(project),
+		run: async (app, { project, ready, archived }) => ({
+			...(await app.projects.get(project)),
 			epics: ready
-				? app.epics.workToDo(project)
-				: app.epics.list(project, { archived: archived ?? false }),
-			specs: app.specs.listForProject(project)
+				? await app.epics.workToDo(project)
+				: await app.epics.list(project, { archived: archived ?? false }),
+			specs: await app.specs.listForProject(project)
 		})
 	}),
 	defineOperation({
@@ -180,8 +180,8 @@ export const operations: Operation[] = [
 		tag: 'Projects',
 		summary: 'Delete a project and everything in it',
 		input: z.object({ project }),
-		run: (app, { project }) => {
-			app.projects.delete(project);
+		run: async (app, { project }) => {
+			await app.projects.delete(project);
 			return { deleted: true };
 		}
 	}),
@@ -194,8 +194,8 @@ export const operations: Operation[] = [
 		description:
 			'Any request with an X-Actor header counts as seen. `status` is online (seen in the last 5 minutes), away (5 to 20 minutes) or offline. Agents that called register_agent also carry `repo`, `name` and `role`.',
 		input: z.object({}),
-		run: (app) => {
-			const registrations = app.sessions.registrations();
+		run: async (app) => {
+			const registrations = await app.sessions.registrations();
 			return app.presence
 				.withStatus()
 				.map((agent) => ({ ...agent, ...registrations.get(agent.actor) }));
@@ -295,9 +295,9 @@ export const operations: Operation[] = [
 				.optional()
 				.describe('Activity entries to include, newest first (default 20, max 100)')
 		}),
-		run: (app, { project, actor, activityLimit }) => {
+		run: async (app, { project, actor, activityLimit }) => {
 			const limit = activityLimit ?? 20;
-			const detail = app.sessions.last({ project, actor, limit });
+			const detail = await app.sessions.last({ project, actor, limit });
 			if (!detail) return { session: null, message: 'No previous session' };
 			return {
 				session: detail.session,
@@ -370,7 +370,9 @@ export const operations: Operation[] = [
 		tag: 'Epics',
 		summary: 'Archive every completed epic of a project',
 		input: z.object({ project }),
-		run: (app, { project }, { actor }) => ({ archived: app.epics.archiveDone(project, actor) })
+		run: async (app, { project }, { actor }) => ({
+			archived: await app.epics.archiveDone(project, actor)
+		})
 	}),
 	defineOperation({
 		name: 'approve_epic_specs',
@@ -403,8 +405,8 @@ export const operations: Operation[] = [
 		tag: 'Epics',
 		summary: 'Delete an epic with its tasks and specs',
 		input: z.object({ epic }),
-		run: (app, { epic }, { actor }) => {
-			app.epics.delete(epic, actor);
+		run: async (app, { epic }, { actor }) => {
+			await app.epics.delete(epic, actor);
 			return { deleted: true };
 		}
 	}),
@@ -448,33 +450,37 @@ export const operations: Operation[] = [
 				'Why the task is blocked; recorded in the activity log and shown on the task. Only with blocked: true'
 			)
 		}),
-		run: (app, { task, cancelled, cancelReason, blocked, blockReason, ...fields }, { actor }) => {
+		run: async (
+			app,
+			{ task, cancelled, cancelReason, blocked, blockReason, ...fields },
+			{ actor }
+		) => {
 			if (cancelReason !== undefined && cancelled !== true)
 				throw new InvalidInputError('cancelReason needs cancelled: true');
 			if (blockReason !== undefined && blocked !== true)
 				throw new InvalidInputError('blockReason needs blocked: true');
 			if (cancelled === true && blocked === true)
 				throw new InvalidInputError('A task cannot be cancelled and blocked in one call');
-			if (blocked === false) app.tasks.unblock(task, actor);
+			if (blocked === false) await app.tasks.unblock(task, actor);
 			const hasFields = Object.keys(fields).length > 0;
 			let result: Task;
 			if (cancelled === undefined) {
 				result =
 					hasFields || blocked === undefined
-						? app.tasks.update(task, fields, actor)
-						: app.tasks.get(task);
+						? await app.tasks.update(task, fields, actor)
+						: await app.tasks.get(task);
 			} else {
-				if (cancelled === false) app.tasks.restore(task, actor);
+				if (cancelled === false) await app.tasks.restore(task, actor);
 				else if (fields.stages) {
-					const current = app.tasks.get(task);
+					const current = await app.tasks.get(task);
 					throw new InvalidInputError(`Task ${current.key} is cancelled; restore it first`);
 				}
-				if (hasFields) app.tasks.update(task, fields, actor);
+				if (hasFields) await app.tasks.update(task, fields, actor);
 				result = cancelled
-					? app.tasks.cancel(task, { reason: cancelReason }, actor)
-					: app.tasks.get(task);
+					? await app.tasks.cancel(task, { reason: cancelReason }, actor)
+					: await app.tasks.get(task);
 			}
-			return blocked ? app.tasks.block(task, { reason: blockReason }, actor) : result;
+			return blocked ? await app.tasks.block(task, { reason: blockReason }, actor) : result;
 		}
 	}),
 	defineOperation({
@@ -486,9 +492,9 @@ export const operations: Operation[] = [
 		description:
 			'This is the main progress signal. A stage can start only once every earlier stage is done (test needs dev, deploy needs dev and test); moving a stage back to todo resets the later stages. A blocked task refuses stage changes (409 task_blocked) until a person unblocks it. It updates the linked tickets when ticket sync is on. When an agent sets in_progress on a task without an assignee, it becomes the assignee (a soft claim). If another agent already holds the task the call still succeeds and the response carries `claimedBy`: back off or coordinate on the task comments.',
 		input: setStageStatusSchema.extend({ task, stage: stageSchema, status: workStatusSchema }),
-		run: (app, { task, ...input }, { actor }) => {
-			const updated = app.tasks.setStage(task, input, actor);
-			return input.status === 'in_progress' ? app.tasks.claim(updated, actor) : updated;
+		run: async (app, { task, ...input }, { actor }) => {
+			const updated = await app.tasks.setStage(task, input, actor);
+			return input.status === 'in_progress' ? await app.tasks.claim(updated, actor) : updated;
 		}
 	}),
 	defineOperation({
@@ -510,8 +516,8 @@ export const operations: Operation[] = [
 		tag: 'Tasks',
 		summary: 'Delete a task and its specs',
 		input: z.object({ task }),
-		run: (app, { task }, { actor }) => {
-			app.tasks.delete(task, actor);
+		run: async (app, { task }, { actor }) => {
+			await app.tasks.delete(task, actor);
 			return { deleted: true };
 		}
 	}),
@@ -550,8 +556,8 @@ export const operations: Operation[] = [
 		description:
 			"Agents can only delete their own comments, never a person's (403 forbidden otherwise).",
 		input: z.object({ comment }),
-		run: (app, { comment }, { actor }) => {
-			app.comments.delete(comment, actor);
+		run: async (app, { comment }, { actor }) => {
+			await app.comments.delete(comment, actor);
 			return { deleted: true };
 		}
 	}),
@@ -583,10 +589,10 @@ export const operations: Operation[] = [
 			type: attachmentTargetSchema.shape.type.optional(),
 			id: attachmentTargetSchema.shape.id.optional()
 		}),
-		run: (app, { target, type, id }) => {
+		run: async (app, { target, type, id }) => {
 			const resolved = target ?? (type && id ? { type, id } : null);
 			if (!resolved) throw new InvalidInputError('Give a target (type and id)');
-			return app.attachments.list(resolved).map((a) => ({
+			return (await app.attachments.list(resolved)).map((a) => ({
 				id: a.id,
 				url: `/attachments/${a.id}`,
 				markdown: `![${a.filename.replace(/[[\]]/g, '')}](/attachments/${a.id})`,
@@ -616,8 +622,8 @@ export const operations: Operation[] = [
 				];
 			}
 		},
-		run: (app, { attachment }) => {
-			const a = app.attachments.get(attachment);
+		run: async (app, { attachment }) => {
+			const a = await app.attachments.get(attachment);
 			const file = app.attachments.path(a.id);
 			if (!existsSync(file)) throw new NotFoundError('Attachment', a.id);
 			return {
@@ -641,8 +647,8 @@ export const operations: Operation[] = [
 		summary: 'Delete an uploaded image',
 		description: 'Markdown that still points at the image will show a broken image.',
 		input: z.object({ attachment: z.string().min(1).describe('Attachment id') }),
-		run: (app, { attachment }, { actor }) => {
-			app.attachments.delete(attachment, actor);
+		run: async (app, { attachment }, { actor }) => {
+			await app.attachments.delete(attachment, actor);
 			return { deleted: true };
 		}
 	}),
@@ -686,7 +692,7 @@ export const operations: Operation[] = [
 			status: questionStatusSchema.optional(),
 			answer: z.string().optional().describe('Final answer, with status answered')
 		}),
-		run: (app, { question, status, answer, ...fields }, { actor }) => {
+		run: async (app, { question, status, answer, ...fields }, { actor }) => {
 			const target = status ?? (answer === undefined ? undefined : 'answered');
 			if (target === 'answered' && answer === undefined)
 				throw new InvalidInputError('Send answer with status answered');
@@ -694,12 +700,12 @@ export const operations: Operation[] = [
 				throw new InvalidInputError('answer only goes with status answered');
 			let result =
 				target === undefined || Object.keys(fields).length
-					? app.questions.update(question, fields, actor)
+					? await app.questions.update(question, fields, actor)
 					: undefined;
 			if (target === 'answered')
-				result = app.questions.answer(question, { answer: answer! }, actor);
-			else if (target === 'ignored') result = app.questions.ignore(question, actor);
-			else if (target === 'open') result = app.questions.reopen(question, actor);
+				result = await app.questions.answer(question, { answer: answer! }, actor);
+			else if (target === 'ignored') result = await app.questions.ignore(question, actor);
+			else if (target === 'open') result = await app.questions.reopen(question, actor);
 			return result;
 		}
 	}),
@@ -710,8 +716,8 @@ export const operations: Operation[] = [
 		tag: 'Questions',
 		summary: 'Delete a question',
 		input: z.object({ question }),
-		run: (app, { question }, { actor }) => {
-			app.questions.delete(question, actor);
+		run: async (app, { question }, { actor }) => {
+			await app.questions.delete(question, actor);
 			return { deleted: true };
 		}
 	}),
@@ -731,12 +737,12 @@ export const operations: Operation[] = [
 		}),
 		mcp: { required: ['brief'], check: briefCheck },
 		successStatus: 201,
-		run: (app, input, { actor }) => {
+		run: async (app, input, { actor }) => {
 			const owner = specOwner(input);
 			const data = pick(input, 'project', 'epic', 'task');
-			if (owner.type === 'project') return app.specs.createForProject(owner.id, data, actor);
-			if (owner.type === 'epic') return app.specs.createForEpic(owner.id, data, actor);
-			return app.specs.createForTask(owner.id, data, actor);
+			if (owner.type === 'project') return await app.specs.createForProject(owner.id, data, actor);
+			if (owner.type === 'epic') return await app.specs.createForEpic(owner.id, data, actor);
+			return await app.specs.createForTask(owner.id, data, actor);
 		}
 	}),
 	defineOperation({
@@ -776,8 +782,8 @@ export const operations: Operation[] = [
 		tag: 'Specs',
 		summary: 'Delete a spec',
 		input: z.object({ spec }),
-		run: (app, { spec }, { actor }) => {
-			app.specs.delete(spec, actor);
+		run: async (app, { spec }, { actor }) => {
+			await app.specs.delete(spec, actor);
 			return { deleted: true };
 		}
 	}),
@@ -890,8 +896,8 @@ export const operations: Operation[] = [
 		summary: 'Delete a ticketing connection',
 		description: 'Refused while a project uses the connection.',
 		input: z.object({ connection }),
-		run: (app, { connection }) => {
-			app.connections.delete(connection);
+		run: async (app, { connection }) => {
+			await app.connections.delete(connection);
 			return { deleted: true };
 		}
 	}),
@@ -986,10 +992,10 @@ export const operations: Operation[] = [
 			status: z.enum(SYNC_JOB_STATUSES).optional(),
 			limit
 		}),
-		run: (app, { project, epic, status, limit }) =>
+		run: async (app, { project, epic, status, limit }) =>
 			app.ticketing.jobs({
-				projectId: app.projects.get(project).id,
-				epicId: epic ? app.epics.get(epic).id : undefined,
+				projectId: (await app.projects.get(project)).id,
+				epicId: epic ? (await app.epics.get(epic)).id : undefined,
 				status,
 				limit
 			})

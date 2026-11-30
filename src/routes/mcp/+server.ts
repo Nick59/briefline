@@ -34,8 +34,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 export const GET: RequestHandler = () =>
 	new Response(null, { status: 405, headers: { allow: 'POST, DELETE' } });
 
-export const DELETE: RequestHandler = ({ request }) => {
+export const DELETE: RequestHandler = async ({ request }) => {
 	const id = validSessionId(request.headers.get(SESSION_HEADER));
-	if (id) app().sessions.end(id);
+	if (id) await app().sessions.end(id);
 	return new Response(null, { status: 204 });
 };

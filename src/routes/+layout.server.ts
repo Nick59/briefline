@@ -1,7 +1,7 @@
 import type { LayoutServerLoad } from './$types';
 import { app } from '#lib/server/runtime.ts';
 
-export const load: LayoutServerLoad = ({ params, url, cookies }) => {
+export const load: LayoutServerLoad = async ({ params, url, cookies }) => {
 	if (url.pathname === '/login')
 		return {
 			projects: [],
@@ -11,7 +11,7 @@ export const load: LayoutServerLoad = ({ params, url, cookies }) => {
 			presence: null,
 			inboxCount: 0
 		};
-	const projects = app().projects.list();
+	const projects = await app().projects.list();
 	const projectParam = 'project' in params ? params.project : undefined;
 	const key = projectParam ?? cookies.get('last_project');
 	const active = key
@@ -27,9 +27,9 @@ export const load: LayoutServerLoad = ({ params, url, cookies }) => {
 	return {
 		projects,
 		activeProjectKey: active?.key ?? null,
-		activeEpics: active ? app().epics.list(active.id) : [],
-		profile: app().profile.get(),
+		activeEpics: active ? await app().epics.list(active.id) : [],
+		profile: await app().profile.get(),
 		presence: app().presence.snapshot(),
-		inboxCount: app().inbox.count('dashboard')
+		inboxCount: await app().inbox.count('dashboard')
 	};
 };

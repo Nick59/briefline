@@ -43,7 +43,7 @@ export function installContainer<T extends Closable>(state: LiveState, create: (
 	const unsubscribePull = container.ticketPull.subscribe((projectId, status) => {
 		for (const listener of state.pulls) listener({ projectId, status });
 	});
-	state.dispose = async () => {
+	state.dispose = () => {
 		unsubscribe();
 		unsubscribePull();
 		unsubscribePresence();
@@ -51,7 +51,7 @@ export function installContainer<T extends Closable>(state: LiveState, create: (
 		const failed = (error: unknown) =>
 			console.error('[runtime] closing the replaced database failed', error);
 		try {
-			await Promise.resolve(container.db.close()).catch(failed);
+			Promise.resolve(container.db.close()).catch(failed);
 		} catch (error) {
 			failed(error);
 		}

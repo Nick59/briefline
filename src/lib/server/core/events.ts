@@ -133,7 +133,7 @@ export class EventBus {
 						console.error(`[events] listener failed for ${event.type}`, error);
 					}
 				};
-				await (afterCommit ? await this.db.afterCommit(call) : await call());
+				await (afterCommit ? this.db.afterCommit(call) : call());
 			}
 		});
 	}

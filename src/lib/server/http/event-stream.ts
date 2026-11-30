@@ -20,8 +20,8 @@ export function liveEventStream(request: Request, projectId: string | null): Res
 					cleanup();
 				}
 			};
-			const unsubscribe = liveState().bus.subscribe((event) => {
-				const live = toLiveEvent(event, projectId, (e) => app().activity.externalKeyOf(e));
+			const unsubscribe = liveState().bus.subscribe(async (event) => {
+				const live = await toLiveEvent(event, projectId, (e) => app().activity.externalKeyOf(e));
 				if (live) send(formatSse(live));
 			});
 			const onPresence = (snapshot: PresenceSnapshot) =>

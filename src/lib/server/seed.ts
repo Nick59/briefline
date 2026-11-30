@@ -200,11 +200,11 @@ The endpoint must return the same intent when called twice with the same \`cartI
 `;
 
 /** Creates a demo project the first time the app starts with an empty database. */
-export function seedDemo(app: Container) {
-	if (app.projects.list().length > 0) return;
+export async function seedDemo(app: Container) {
+	if ((await app.projects.list()).length > 0) return;
 	const actor = 'seed';
-	const createDemoEpic: typeof app.epics.create = (project, input, actor) => {
-		const epic = app.epics.create(
+	const createDemoEpic: typeof app.epics.create = async (project, input, actor) => {
+		const epic = await app.epics.create(
 			project,
 			{
 				...input,
@@ -213,15 +213,16 @@ export function seedDemo(app: Container) {
 			actor
 		);
 		if (input.tasks?.some((task) => task.stages)) {
-			app.epics.approveSpecs(epic.id, actor);
-			input.tasks.forEach((task, index) => {
-				if (task.stages) app.tasks.update(epic.tasks[index].id, { stages: task.stages }, actor);
-			});
+			await app.epics.approveSpecs(epic.id, actor);
+			for (const [index, task] of input.tasks.entries()) {
+				if (task.stages)
+					await app.tasks.update(epic.tasks[index].id, { stages: task.stages }, actor);
+			}
 		}
-		return app.epics.detail(epic.id);
+		return await app.epics.detail(epic.id);
 	};
 
-	const project = app.projects.create(
+	const project = await app.projects.create(
 		{
 			key: 'SHOP',
 			name: 'Storefront',
@@ -229,16 +230,16 @@ export function seedDemo(app: Container) {
 		},
 		actor
 	);
-	const connection = app.connections.create({
+	const connection = await app.connections.create({
 		name: 'Demo tracker (dry run)',
 		provider: 'dry-run',
 		settings: { ticketUrlTemplate: 'https://tracker.example.com/browse/{key}' }
 	});
-	app.connections.setProjectTicketing(project.key, { connectionId: connection.id }, actor);
+	await app.connections.setProjectTicketing(project.key, { connectionId: connection.id }, actor);
 
-	createDemoEpic(project.key, STOREFRONT_FOUNDATION_DEMO, actor);
+	await createDemoEpic(project.key, STOREFRONT_FOUNDATION_DEMO, actor);
 
-	const epic = createDemoEpic(
+	const epic = await createDemoEpic(
 		project.key,
 		{
 			title: 'Checkout v2',
@@ -283,9 +284,9 @@ export function seedDemo(app: Container) {
 	const spec = epic.specs.find((s) => s.taskId === null);
 	if (spec) void app.specs.translate(spec.id, actor, 'heuristic');
 
-	createDemoEpic(project.key, ORDER_TRACKING_DEMO, actor);
+	await createDemoEpic(project.key, ORDER_TRACKING_DEMO, actor);
 
-	const discovery = createDemoEpic(project.key, PRODUCT_DISCOVERY_DEMO, actor);
+	const discovery = await createDemoEpic(project.key, PRODUCT_DISCOVERY_DEMO, actor);
 	const discoverySpec = discovery.specs.find((s) => s.taskId === null);
 	if (discoverySpec) void app.specs.translate(discoverySpec.id, actor, 'heuristic');
 }
