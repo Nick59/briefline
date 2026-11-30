@@ -11,6 +11,7 @@ import { newId, now } from '../../core/ids.ts';
 import type { CommentService } from '../comments/service.ts';
 import type { EpicService } from '../epics/service.ts';
 import type { TaskService } from '../tasks/service.ts';
+import { asSystem } from '../../core/viewer.ts';
 import { one, run } from '../../db/connection.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
 import { DescriptionHashes, hashDescription } from './description-hash.ts';
@@ -52,9 +53,13 @@ export class TicketPullService {
 		this.#hashes = new DescriptionHashes(deps.db);
 	}
 
-	start() {
+	/** `onTick` rides on the same timer for housekeeping that has nothing to do with tickets. */
+	start(onTick?: () => Promise<void>) {
 		this.stop();
-		this.#timer = setInterval(() => void this.tick(), TICK_MS);
+		this.#timer = setInterval(() => {
+			void this.tick();
+			void onTick?.().catch((error) => console.error('[timer] housekeeping failed', error));
+		}, TICK_MS);
 		this.#timer.unref?.();
 	}
 
@@ -64,6 +69,10 @@ export class TicketPullService {
 	}
 
 	async tick() {
+		await asSystem(() => this.#tick());
+	}
+
+	async #tick() {
 		const due = (await this.deps.repos.projects.list()).filter((project) => {
 			const { autoPull, pullMinutes, connectionId } = project.ticketing;
 			if (!autoPull || !connectionId) return false;

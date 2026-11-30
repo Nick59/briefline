@@ -23,12 +23,15 @@ describe('task comments', () => {
 	it('lists comments oldest first and counts them on task lists', async () => {
 		const { app } = await setup();
 		const first = await app.comments.add('SHOP-1', { body: 'first' }, 'nick');
-		const second = await app.comments.add('shop-1', { body: 'second **bold**' }, 'claude');
+		const second = await app.comments.add('shop-1', { body: 'second **bold**' }, 'repo:claude');
 		expect((await app.tasks.detail('SHOP-1')).comments.map((c) => c.id)).toEqual([
 			first.id,
 			second.id
 		]);
-		expect(second).toMatchObject({ taskId: (await app.tasks.get('SHOP-1')).id, author: 'claude' });
+		expect(second).toMatchObject({
+			taskId: (await app.tasks.get('SHOP-1')).id,
+			author: 'repo:claude'
+		});
 
 		const counts = (await app.epics.detail('SHOP-E1')).tasks.map((t) => [t.key, t.commentCount]);
 		expect(counts).toEqual([
@@ -51,31 +54,29 @@ describe('task comments', () => {
 
 	it('lets an agent change only its own comments', async () => {
 		const { app } = await setup();
-		const comment = await app.comments.add('SHOP-1', { body: 'mine' }, 'claude');
+		const comment = await app.comments.add('SHOP-1', { body: 'mine' }, 'repo:claude');
 		expect(comment.authorKind).toBe('agent');
-		await expect(app.comments.update(comment.id, { body: 'hijack' }, 'codex')).rejects.toThrow(
+		await expect(app.comments.update(comment.id, { body: 'hijack' }, 'repo:codex')).rejects.toThrow(
 			expect.objectContaining({ status: 403, code: 'forbidden' })
 		);
-		await expect(app.comments.delete(comment.id, 'codex')).rejects.toThrow(
+		await expect(app.comments.delete(comment.id, 'repo:codex')).rejects.toThrow(
 			expect.objectContaining({ status: 403 })
 		);
-		const edited = await app.comments.update(comment.id, { body: 'edited' }, 'claude');
+		const edited = await app.comments.update(comment.id, { body: 'edited' }, 'repo:claude');
 		expect(edited.body).toBe('edited');
 		expect(edited.createdAt).toBe(comment.createdAt);
 		expect((await app.tasks.detail('SHOP-1')).comments[0].body).toBe('edited');
-		await app.comments.delete(comment.id, 'claude');
+		await app.comments.delete(comment.id, 'repo:claude');
 		expect((await app.tasks.detail('SHOP-1')).comments).toEqual([]);
-		await expect(app.comments.delete(comment.id, 'claude')).rejects.toThrow(/not found/);
+		await expect(app.comments.delete(comment.id, 'repo:claude')).rejects.toThrow(/not found/);
 	});
 
-	it('keeps a person comment editable by the person after a profile rename', async () => {
+	it('treats a name without a colon as a person', async () => {
 		const { app } = await setup();
-		await app.profile.update({ name: 'Nick', role: 'developer', codingLevel: 'expert' });
 		const comment = await app.comments.add('SHOP-1', { body: 'mine' }, 'Nick');
 		const viaDashboard = await app.comments.add('SHOP-1', { body: 'other' }, 'dashboard');
 		expect([comment.authorKind, viaDashboard.authorKind]).toEqual(['human', 'human']);
 
-		await app.profile.update({ name: 'Nicolas', role: 'developer', codingLevel: 'expert' });
 		expect((await app.comments.update(comment.id, { body: 'edited' }, 'Nicolas')).body).toBe(
 			'edited'
 		);
@@ -87,14 +88,14 @@ describe('task comments', () => {
 	it('keeps person and agent comments apart', async () => {
 		const { app } = await setup();
 		const person = await app.comments.add('SHOP-1', { body: 'p' }, 'dashboard');
-		const agent = await app.comments.add('SHOP-1', { body: 'a' }, 'claude');
-		await expect(app.comments.update(person.id, { body: 'x' }, 'claude')).rejects.toThrow(
+		const agent = await app.comments.add('SHOP-1', { body: 'a' }, 'repo:claude');
+		await expect(app.comments.update(person.id, { body: 'x' }, 'repo:claude')).rejects.toThrow(
 			expect.objectContaining({
 				status: 403,
 				message: "Only the person can edit a person's comment"
 			})
 		);
-		await expect(app.comments.delete(person.id, 'claude')).rejects.toThrow(
+		await expect(app.comments.delete(person.id, 'repo:claude')).rejects.toThrow(
 			expect.objectContaining({ status: 403 })
 		);
 		await expect(app.comments.update(agent.id, { body: 'x' }, 'dashboard')).rejects.toThrow(
@@ -152,9 +153,9 @@ describe('task comments', () => {
 		calls.length = 0;
 		const jobs = (await app.ticketing.jobs({ epicId: epic.id })).length;
 
-		const comment = await app.comments.add('SHOP-1', { body: 'note' }, 'claude');
-		await app.comments.update(comment.id, { body: 'note 2' }, 'claude');
-		await app.comments.delete(comment.id, 'claude');
+		const comment = await app.comments.add('SHOP-1', { body: 'note' }, 'repo:claude');
+		await app.comments.update(comment.id, { body: 'note 2' }, 'repo:claude');
+		await app.comments.delete(comment.id, 'repo:claude');
 		await app.ticketing.idle();
 
 		expect(calls).toEqual([]);

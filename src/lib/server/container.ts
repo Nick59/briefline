@@ -16,9 +16,15 @@ import { InboxRepository } from './modules/inbox/repository.ts';
 import { InboxService } from './modules/inbox/service.ts';
 import { ProfileRepository } from './modules/profile/repository.ts';
 import { PresenceRepository } from './modules/presence/repository.ts';
-import { isPresenceIgnored, PresenceService } from './modules/presence/service.ts';
-import { ANONYMOUS_ACTORS } from '#lib/shared/domain/actors.ts';
+import { PresenceService } from './modules/presence/service.ts';
 import { ProfileService } from './modules/profile/service.ts';
+import { SessionStore } from './auth/sessions.ts';
+import type { ScryptParams } from './auth/password.ts';
+import { seedDemo } from './seed.ts';
+import { TeamRepository } from './modules/teams/repository.ts';
+import { createMailer, type Mailer } from './modules/users/mailer.ts';
+import { UserRepository } from './modules/users/repository.ts';
+import { UserService } from './modules/users/service.ts';
 import { ProjectRepository } from './modules/projects/repository.ts';
 import { ProjectService } from './modules/projects/service.ts';
 import { TicketSearchService } from './modules/search/service.ts';
@@ -47,6 +53,8 @@ export interface ContainerOptions {
 	fetch?: typeof fetch;
 	registry?: TicketProviderRegistry;
 	clock?: () => number;
+	mailer?: Mailer;
+	passwordParams?: ScryptParams;
 }
 
 export function createContainer(
@@ -56,7 +64,9 @@ export function createContainer(
 		env = process.env,
 		fetch: fetchImpl = fetch,
 		registry = createDefaultRegistry(),
-		clock = Date.now
+		clock = Date.now,
+		mailer = createMailer(config.smtp, config.mailFile),
+		passwordParams
 	}: ContainerOptions
 ) {
 	const repos: Repositories = {
@@ -72,7 +82,9 @@ export function createContainer(
 		sessions: new SessionRepository(db),
 		profile: new ProfileRepository(db),
 		syncJobs: new SyncJobRepository(db),
-		connections: new ConnectionRepository(db)
+		connections: new ConnectionRepository(db),
+		users: new UserRepository(db),
+		teams: new TeamRepository(db)
 	};
 	const deps: ServiceDeps = { db, repos, events: new EventBus(db) };
 
@@ -96,10 +108,7 @@ export function createContainer(
 	const tasks = new TaskService(deps);
 	const specs = new SpecService(deps, briefs);
 	const profile = new ProfileService(deps);
-	const presence = new PresenceService(new PresenceRepository(db), {
-		clock,
-		isIgnored: isPresenceIgnored(async () => (await profile.get())?.name ?? null, ANONYMOUS_ACTORS)
-	});
+	const presence = new PresenceService(new PresenceRepository(db), { clock });
 	const comments = new CommentService(deps);
 	const epics = new EpicService(deps, tasks, specs);
 	const connections = new TicketingConnectionService(
@@ -109,8 +118,16 @@ export function createContainer(
 		{ env, fetch: fetchImpl }
 	);
 
-	return {
+	const users = new UserService(deps, {
+		sessions: new SessionStore(db, clock),
+		mailer,
+		clock,
+		passwordParams
+	});
+
+	const container = {
 		db,
+		users,
 		events: deps.events,
 		attachments,
 		projects: new ProjectService(deps, () => attachments.sweepOrphans()),
@@ -134,6 +151,10 @@ export function createContainer(
 			publicUrl: env.PM_PUBLIC_URL ?? null
 		})
 	};
+	users.afterFirstUser = async (teamId) => {
+		if (config.seedDemo) await seedDemo(container, teamId);
+	};
+	return container;
 }
 
 export type Container = ReturnType<typeof createContainer>;

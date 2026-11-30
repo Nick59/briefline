@@ -2,8 +2,10 @@ import * as env from '$app/env/private';
 import { readConfig } from './config.ts';
 import { createContainer, type Container } from './container.ts';
 import { openDatabase } from './db/connection.ts';
+import { asSystem } from './core/viewer.ts';
 import { installContainer, liveState } from './live.ts';
-import { seedDemo } from './seed.ts';
+
+const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 // A plain module-level instance, so a re-evaluation after a code change builds a container from the new code.
 let container: Container | undefined;
@@ -18,9 +20,13 @@ export async function startApp(): Promise<Container> {
 			createContainer(openDatabase(config.databaseUrl), { config, env })
 		);
 		await created.db.migrate();
-		await created.attachments.sweepOrphans();
-		created.ticketPull.start();
-		if (config.seedDemo) await seedDemo(created);
+		await asSystem(() => created.attachments.sweepOrphans());
+		let swept = 0;
+		created.ticketPull.start(async () => {
+			if (Date.now() - swept < SWEEP_EVERY_MS) return;
+			swept = Date.now();
+			await created.users.sweep();
+		});
 		container = created;
 		return created;
 	})().finally(() => (starting = undefined));
@@ -33,6 +39,7 @@ export function app(): Container {
 	return container;
 }
 
-export function apiToken(): string | null {
-	return readConfig(env).apiToken;
-}
+export const apiToken = (): string | null => readConfig(env).apiToken;
+
+/** Where links in emails point: the configured public URL, else the address the request came in on. */
+export const baseUrl = (url: URL): string => (env.PM_PUBLIC_URL || url.origin).replace(/\/+$/, '');

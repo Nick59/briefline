@@ -1,4 +1,5 @@
 import { all, one, run, type Db } from '../../db/connection.ts';
+import { projectVisible } from '../../core/viewer.ts';
 
 export interface Attachment {
 	id: string;
@@ -43,9 +44,13 @@ export class AttachmentRepository {
 	constructor(private readonly db: Db) {}
 
 	async find(id: string): Promise<Attachment | undefined> {
-		const row = await one<AttachmentRow>(this.db, 'SELECT * FROM attachments WHERE id = :id', {
-			id
-		});
+		const row = await one<AttachmentRow>(
+			this.db,
+			`SELECT * FROM attachments WHERE id = :id AND ${projectVisible('project_id')}`,
+			{
+				id
+			}
+		);
 		return row && toAttachment(row);
 	}
 

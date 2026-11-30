@@ -1,4 +1,5 @@
 import { all, one, run, type Db, type Params } from '../../db/connection.ts';
+import { epicVisible, taskVisible } from '../../core/viewer.ts';
 
 export type InboxTarget = { taskId: string } | { epicId: string };
 
@@ -43,6 +44,9 @@ const scope = (projectId?: string) =>
 
 const whereOf = (conditions: string[]) =>
 	conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+const VISIBLE = `((i.task_id IS NOT NULL AND ${taskVisible('i.task_id')})
+	OR (i.epic_id IS NOT NULL AND ${epicVisible('i.epic_id')}))`;
 
 // Epic items only watch thread events, as the activity list in the service does.
 const UNREAD = `EXISTS (
@@ -104,7 +108,7 @@ export class InboxRepository {
 				this.db,
 				`SELECT i.*, k.acked_seq FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
-			 ${whereOf([...where, UNREAD])} ORDER BY i.since_seq, i.id`,
+			 ${whereOf([...where, VISIBLE, UNREAD])} ORDER BY i.since_seq, i.id`,
 				{ ...params, viewer, exclude: JSON.stringify(exclude) }
 			)
 		).map(
@@ -127,7 +131,7 @@ export class InboxRepository {
 			this.db,
 			`SELECT COUNT(*) AS n FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
-			 ${whereOf([...where, UNREAD])}`,
+			 ${whereOf([...where, VISIBLE, UNREAD])}`,
 			{ ...params, viewer, exclude: JSON.stringify(exclude) }
 		))!.n;
 	}

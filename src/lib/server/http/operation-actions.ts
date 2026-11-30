@@ -1,6 +1,7 @@
 import { fail, type Actions } from '@sveltejs/kit';
 import { execute, toFailure } from '../api/execute.ts';
 import { operationsByName } from '../api/operations.ts';
+import { currentViewer } from '../core/viewer.ts';
 import { app } from '../runtime.ts';
 
 /**
@@ -21,9 +22,7 @@ export const operationActions: Actions = {
 		}
 
 		try {
-			const result = await execute(app(), op, input, {
-				actor: await app().profile.dashboardActor()
-			});
+			const result = await execute(app(), op, input, { actor: currentViewer().name });
 			return { result: JSON.parse(JSON.stringify(result ?? null)) };
 		} catch (error) {
 			const failure = toFailure(error);

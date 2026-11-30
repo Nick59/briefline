@@ -6,9 +6,9 @@ async function setup() {
 	const list = async (input: Parameters<typeof app.activity.list>[0] = {}) =>
 		app.activity.list(input);
 	await app.projects.create({ key: 'AA', name: 'Alpha' }, 'dashboard');
-	await app.projects.create({ key: 'BB', name: 'Beta' }, 'claude');
-	await app.epics.create('AA', { title: 'One' }, 'codex');
-	await app.epics.create('BB', { title: 'Two' }, 'claude');
+	await app.projects.create({ key: 'BB', name: 'Beta' }, 'repo:claude');
+	await app.epics.create('AA', { title: 'One' }, 'repo:codex');
+	await app.epics.create('BB', { title: 'Two' }, 'repo:claude');
 	await app.epics.create('BB', { title: 'Three' }, 'dashboard');
 	return { app, list };
 }
@@ -28,7 +28,7 @@ describe('activity list', () => {
 	it('filters by project, actor and who', async () => {
 		const { app, list } = await setup();
 		expect((await list({ project: 'BB' })).total).toBe(3);
-		expect((await list({ actor: 'claude' })).total).toBe(2);
+		expect((await list({ actor: 'repo:claude' })).total).toBe(2);
 		expect((await list({ who: 'people' })).items.map((i) => i.actor)).toEqual([
 			'dashboard',
 			'dashboard'
@@ -36,7 +36,6 @@ describe('activity list', () => {
 		expect((await list({ who: 'agents' })).total).toBe(3);
 		expect((await list({ project: 'BB', who: 'agents' })).total).toBe(2);
 
-		await app.profile.update({ name: 'Ada', role: 'developer', codingLevel: 'expert' });
 		await app.epics.create('AA', { title: 'Four' }, 'Ada');
 		expect((await list({ who: 'people' })).total).toBe(3);
 		expect((await list({ who: 'agents' })).total).toBe(3);
@@ -45,6 +44,6 @@ describe('activity list', () => {
 
 	it('lists the distinct actors', async () => {
 		const { app } = await setup();
-		expect(await app.activity.actors()).toEqual(['claude', 'codex', 'dashboard']);
+		expect(await app.activity.actors()).toEqual(['dashboard', 'repo:claude', 'repo:codex']);
 	});
 });

@@ -12,6 +12,8 @@ import type { SpecRepository } from '../modules/specs/repository.ts';
 import type { TaskRepository } from '../modules/tasks/repository.ts';
 import type { ConnectionRepository } from '../modules/ticketing/connection-repository.ts';
 import type { SyncJobRepository } from '../modules/ticketing/repository.ts';
+import type { TeamRepository } from '../modules/teams/repository.ts';
+import type { UserRepository } from '../modules/users/repository.ts';
 import type { EventBus } from './events.ts';
 
 export interface Repositories {
@@ -28,6 +30,8 @@ export interface Repositories {
 	profile: ProfileRepository;
 	syncJobs: SyncJobRepository;
 	connections: ConnectionRepository;
+	users: UserRepository;
+	teams: TeamRepository;
 }
 
 export interface ServiceDeps {

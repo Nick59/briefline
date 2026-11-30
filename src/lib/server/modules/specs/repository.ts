@@ -1,6 +1,7 @@
 import type { SpecKind } from '#lib/shared/domain/constants.ts';
 import type { HumanBrief, Spec, SpecSummary } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { epicVisible, projectVisible } from '../../core/viewer.ts';
 
 interface SpecRow {
 	id: string;
@@ -82,7 +83,7 @@ export class SpecRepository {
 	async find(id: string, lock = false): Promise<Spec | undefined> {
 		const row = await one<SpecRow>(
 			this.db,
-			`SELECT * FROM specs WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
+			`SELECT * FROM specs WHERE id = :id AND (${projectVisible('project_id')} OR ${epicVisible('epic_id')})${lock ? ' FOR UPDATE' : ''}`,
 			{ id }
 		);
 		return row && toSpec(row);

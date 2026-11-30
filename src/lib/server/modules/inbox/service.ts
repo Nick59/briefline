@@ -1,10 +1,11 @@
 import type { InboxItem } from '#lib/shared/domain/types.ts';
-import { HUMAN_ACTORS, isHumanActor } from '#lib/shared/domain/actors.ts';
+import { isHumanActor } from '#lib/shared/domain/actors.ts';
 import { transaction } from '../../db/connection.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { now } from '../../core/ids.ts';
 import { requireProject } from '../../core/lookup.ts';
+import { currentViewer } from '../../core/viewer.ts';
 import { MAX_ACTIVITY_LIST_SIZE } from '../activity/repository.ts';
 import type { InboxTarget } from './repository.ts';
 
@@ -36,22 +37,17 @@ export class InboxService {
 		});
 	}
 
-	/** The viewer of a person's dashboard; acknowledgements by any human actor are stored under it. */
-	static readonly PERSON = 'dashboard';
-
-	/** Whoever calls as a person sees the person's inbox; an agent sees its own. */
-	async #viewer(actor: string) {
-		const { repos } = this.deps;
-		const name = (await repos.profile.get())?.name;
-		return isHumanActor(actor, name)
-			? { ack: InboxService.PERSON, exclude: name ? [...HUMAN_ACTORS, name] : [...HUMAN_ACTORS] }
-			: { ack: actor, exclude: [actor] };
+	/** Whoever calls as a person sees that person's inbox, read per user; an agent sees its own. */
+	#viewer(actor: string) {
+		if (!isHumanActor(actor)) return { ack: actor, exclude: [actor] };
+		const { userId, name } = currentViewer();
+		return { ack: `person:${userId}`, exclude: ['dashboard', 'seed', name] };
 	}
 
 	/** Items with changes by others since the viewer's acknowledgement, oldest first. */
 	async list(viewer: string, project?: string): Promise<InboxItem[]> {
 		const { repos } = this.deps;
-		const { ack, exclude } = await this.#viewer(viewer);
+		const { ack, exclude } = this.#viewer(viewer);
 		const rows = await repos.inbox.list(
 			ack,
 			exclude,
@@ -91,7 +87,7 @@ export class InboxService {
 
 	async count(viewer: string, project?: string): Promise<number> {
 		const { repos } = this.deps;
-		const { ack, exclude } = await this.#viewer(viewer);
+		const { ack, exclude } = this.#viewer(viewer);
 		return await repos.inbox.count(
 			ack,
 			exclude,
@@ -101,7 +97,7 @@ export class InboxService {
 
 	/** Acknowledges for the person, up to each item's latest change. */
 	async markSeen(items: string[]): Promise<{ acknowledged: string[] }> {
-		return await this.#ack(InboxService.PERSON, items);
+		return await this.#ack(this.#viewer(currentViewer().name).ack, items);
 	}
 
 	/**
@@ -112,7 +108,7 @@ export class InboxService {
 		agent: string,
 		items: (string | { item: string; seq: number })[]
 	): Promise<{ acknowledged: string[] }> {
-		if ((await this.#viewer(agent)).ack === InboxService.PERSON)
+		if (isHumanActor(agent))
 			throw new InvalidInputError('People mark inbox items seen in the dashboard');
 		return await this.#ack(agent, items);
 	}

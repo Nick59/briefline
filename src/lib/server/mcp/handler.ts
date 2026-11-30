@@ -162,6 +162,8 @@ export const validSessionId = (id: string | null | undefined): string | null =>
 
 export interface McpReply {
 	body: unknown;
+	/** 404 when the Mcp-Session-Id names another user's session, so the client starts a new one. */
+	status?: number;
 	/** Set when the server opened a session; the transport returns it in the Mcp-Session-Id header. */
 	newSessionId: string | null;
 }
@@ -220,8 +222,8 @@ export async function handleMcpRequest(
 	let newSessionId: string | null = null;
 	if (init) {
 		sessionId = newSessionId = await app.sessions.start(actor, clientInfoOf(init));
-	} else if (sessionId) {
-		await app.sessions.touch(sessionId, actor);
+	} else if (sessionId && !(await app.sessions.touch(sessionId, actor))) {
+		return { body: null, status: 404, newSessionId: null };
 	}
 	if (sessionId) actor = (await app.sessions.actorOf(sessionId)) ?? actor;
 	const body = await runInRequestContext({ sessionId }, () =>

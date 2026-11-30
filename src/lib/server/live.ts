@@ -5,14 +5,16 @@ import { EventBus } from './core/events.ts';
 /** What survives a re-evaluation of runtime.ts: the relay bus and the means to retire the previous container. */
 export interface LiveState {
 	bus: EventBus;
-	presence: Set<(snapshot: PresenceSnapshot) => void>;
+	presence: Set<(snapshot: PresenceSnapshot, userId: string) => void>;
 	pulls: Set<(message: PullMessage) => void>;
 	dispose?: () => void;
 }
 
 interface Closable {
 	events: EventBus;
-	presence: { subscribe(listener: (snapshot: PresenceSnapshot) => void): () => void };
+	presence: {
+		subscribe(listener: (snapshot: PresenceSnapshot, userId: string) => void): () => void;
+	};
 	ticketPull: {
 		stop(): void;
 		subscribe(listener: (projectId: string, status: PullStatus) => void): () => void;
@@ -37,8 +39,8 @@ export function installContainer<T extends Closable>(state: LiveState, create: (
 	const unsubscribe = container.events.subscribe((event) => state.bus.emit(event), {
 		afterCommit: true
 	});
-	const unsubscribePresence = container.presence.subscribe((snapshot) => {
-		for (const listener of state.presence) listener(snapshot);
+	const unsubscribePresence = container.presence.subscribe((snapshot, userId) => {
+		for (const listener of state.presence) listener(snapshot, userId);
 	});
 	const unsubscribePull = container.ticketPull.subscribe((projectId, status) => {
 		for (const listener of state.pulls) listener({ projectId, status });

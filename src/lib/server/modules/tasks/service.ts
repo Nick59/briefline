@@ -200,8 +200,7 @@ export class TaskService {
 
 	/** Soft claim: an agent starting an unassigned task becomes its assignee; another agent's claim is reported, not overridden. */
 	async claim(task: Task, actor: string): Promise<Task & { claimedBy?: string }> {
-		const profileName = (await this.deps.repos.profile.get())?.name;
-		const person = (name: string) => ANONYMOUS_ACTORS.has(name) || isHumanActor(name, profileName);
+		const person = (name: string) => ANONYMOUS_ACTORS.has(name) || isHumanActor(name);
 		if (person(actor)) return task;
 		if (!task.assignee) return await this.update(task.id, { assignee: actor }, actor);
 		return task.assignee !== actor && !person(task.assignee)
@@ -344,7 +343,7 @@ export class TaskService {
 	/** Only a person lifts a block, so an agent cannot clear a blocker it was told to respect. Idempotent. */
 	async unblock(idOrKey: string, actor: string): Promise<Task> {
 		return await transaction(this.deps.db, async () => {
-			if (!isHumanActor(actor, (await this.deps.repos.profile.get())?.name))
+			if (!isHumanActor(actor))
 				throw new ForbiddenError('Only a person can unblock a task, from the Briefline UI');
 			const current = await requireTask(this.deps.repos, idOrKey, true);
 			if (!current.blockedAt) return current;

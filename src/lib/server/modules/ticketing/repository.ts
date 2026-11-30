@@ -1,6 +1,7 @@
 import type { SyncJobStatus } from '#lib/shared/domain/constants.ts';
 import type { SyncJob } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db, type Params } from '../../db/connection.ts';
+import { projectVisible } from '../../core/viewer.ts';
 
 interface SyncJobRow {
 	id: string;
@@ -85,12 +86,16 @@ export class SyncJobRepository {
 	}
 
 	async find(id: string): Promise<SyncJob | undefined> {
-		const row = await one<SyncJobRow>(this.db, 'SELECT * FROM sync_jobs WHERE id = :id', { id });
+		const row = await one<SyncJobRow>(
+			this.db,
+			`SELECT * FROM sync_jobs WHERE id = :id AND ${projectVisible('project_id')}`,
+			{ id }
+		);
 		return row && toJob(row);
 	}
 
 	async list(filter: SyncJobFilter): Promise<SyncJob[]> {
-		const where: string[] = [];
+		const where: string[] = [projectVisible('project_id')];
 		const params: Params = { limit: Math.min(filter.limit ?? 50, 500) };
 		for (const [column, key] of [
 			['project_id', 'projectId'],

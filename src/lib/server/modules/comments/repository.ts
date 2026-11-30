@@ -1,5 +1,6 @@
 import type { TaskComment } from '#lib/shared/domain/types.ts';
 import { all, one, run, type Db } from '../../db/connection.ts';
+import { taskVisible } from '../../core/viewer.ts';
 
 interface CommentRow {
 	id: string;
@@ -35,9 +36,13 @@ export class CommentRepository {
 	}
 
 	async find(id: string): Promise<TaskComment | undefined> {
-		const row = await one<CommentRow>(this.db, 'SELECT * FROM task_comments WHERE id = :id', {
-			id
-		});
+		const row = await one<CommentRow>(
+			this.db,
+			`SELECT * FROM task_comments WHERE id = :id AND ${taskVisible('task_id')}`,
+			{
+				id
+			}
+		);
 		return row && toComment(row);
 	}
 

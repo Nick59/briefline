@@ -71,3 +71,27 @@ export class TaskBlockedError extends DomainError {
 		);
 	}
 }
+
+export class UnauthenticatedError extends DomainError {
+	constructor(message = 'Sign in to continue') {
+		super(message, 401, 'unauthenticated');
+	}
+}
+
+export class TooManyAttemptsError extends DomainError {
+	constructor() {
+		super('Too many attempts. Try again in a few minutes.', 429, 'too_many_attempts');
+	}
+}
+
+export class InvalidCredentialsError extends DomainError {
+	constructor() {
+		super('Wrong email or password', 401, 'invalid_credentials');
+	}
+}
+
+export class EmailNotVerifiedError extends DomainError {
+	constructor() {
+		super('Verify your email address before signing in', 403, 'email_not_verified');
+	}
+}

@@ -21,7 +21,7 @@ export class CommentService {
 			id: newId(),
 			taskId: task.id,
 			author: actor,
-			authorKind: (await this.#isHuman(actor)) ? 'human' : 'agent',
+			authorKind: this.#isHuman(actor) ? 'human' : 'agent',
 			body,
 			createdAt: timestamp,
 			updatedAt: timestamp
@@ -46,8 +46,8 @@ export class CommentService {
 		await this.#emit('task.comment_deleted', task, comment, actor);
 	}
 
-	async #isHuman(actor: string) {
-		return isHumanActor(actor, (await this.deps.repos.profile.get())?.name);
+	#isHuman(actor: string) {
+		return isHumanActor(actor);
 	}
 
 	/** The person may change any person's comment; an agent only its own. */
@@ -58,7 +58,7 @@ export class CommentService {
 	): Promise<{ task: Task; comment: TaskComment }> {
 		const comment = await this.deps.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
-		if (await this.#isHuman(actor)) {
+		if (this.#isHuman(actor)) {
 			if (comment.authorKind !== 'human') {
 				throw new ForbiddenError(`Only ${comment.author} can ${verb} this comment`);
 			}

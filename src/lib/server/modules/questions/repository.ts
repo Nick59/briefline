@@ -1,6 +1,7 @@
 import type { QuestionStatus } from '#lib/shared/domain/constants.ts';
 import type { EpicQuestion, QuestionMessage } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { epicVisible } from '../../core/viewer.ts';
 
 interface QuestionRow {
 	id: string;
@@ -75,7 +76,7 @@ export class QuestionRepository {
 	async find(id: string, lock = false): Promise<EpicQuestion | undefined> {
 		const row = await one<QuestionRow>(
 			this.db,
-			`SELECT * FROM epic_questions WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
+			`SELECT * FROM epic_questions WHERE id = :id AND ${epicVisible('epic_id')}${lock ? ' FOR UPDATE' : ''}`,
 			{
 				id
 			}

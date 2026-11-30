@@ -200,8 +200,8 @@ The endpoint must return the same intent when called twice with the same \`cartI
 `;
 
 /** Creates a demo project the first time the app starts with an empty database. */
-export async function seedDemo(app: Container) {
-	if ((await app.projects.list()).length > 0) return;
+/** Fills a team with the demo project. The first account to sign up gets it in their personal team. */
+export async function seedDemo(app: Container, teamId: string) {
 	const actor = 'seed';
 	const createDemoEpic: typeof app.epics.create = async (project, input, actor) => {
 		const epic = await app.epics.create(
@@ -224,6 +224,7 @@ export async function seedDemo(app: Container) {
 
 	const project = await app.projects.create(
 		{
+			teamId,
 			key: 'SHOP',
 			name: 'Storefront',
 			description: 'Customer-facing web shop. Demo data — delete it whenever you like.'
@@ -231,6 +232,7 @@ export async function seedDemo(app: Container) {
 		actor
 	);
 	const connection = await app.connections.create({
+		teamId,
 		name: 'Demo tracker (dry run)',
 		provider: 'dry-run',
 		settings: { ticketUrlTemplate: 'https://tracker.example.com/browse/{key}' }

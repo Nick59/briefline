@@ -12,7 +12,7 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, requireTeam } from '../../core/lookup.ts';
 
 export class ProjectService {
 	constructor(
@@ -33,6 +33,11 @@ export class ProjectService {
 		return summaries;
 	}
 
+	/** Not scoped by the viewer: routes live events to the teams that may see them. */
+	async teamIdOf(projectId: string): Promise<string | undefined> {
+		return await this.deps.repos.projects.teamIdOf(projectId);
+	}
+
 	async get(idOrKey: string): Promise<Project> {
 		return await requireProject(this.deps.repos, idOrKey);
 	}
@@ -47,6 +52,7 @@ export class ProjectService {
 			const timestamp = now();
 			const project: Project = {
 				id: newId(),
+				teamId: await requireTeam(repos, data.teamId),
 				key: data.key,
 				name: data.name,
 				description: data.description,

@@ -1,5 +1,6 @@
 import type { Epic, ExternalRef } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { projectVisible } from '../../core/viewer.ts';
 
 interface EpicRow {
 	specs_approved_at: string | null;
@@ -61,7 +62,7 @@ export class EpicRepository {
 	async find(idOrKey: string, lock = false): Promise<Epic | undefined> {
 		const row = await one<EpicRow>(
 			this.db,
-			`SELECT * FROM epics WHERE id = :v OR key = upper(:v)${lock ? ' FOR UPDATE' : ''}`,
+			`SELECT * FROM epics WHERE (id = :v OR key = upper(:v)) AND ${projectVisible('project_id')}${lock ? ' FOR UPDATE' : ''}`,
 			{
 				v: idOrKey
 			}
@@ -76,7 +77,7 @@ export class EpicRepository {
 		return (
 			await all<EpicRow>(
 				this.db,
-				`SELECT * FROM epics WHERE lower((external_ref::jsonb)->>'key') IN (${marks}) ORDER BY key`,
+				`SELECT * FROM epics WHERE lower((external_ref::jsonb)->>'key') IN (${marks}) AND ${projectVisible('project_id')} ORDER BY key`,
 				params
 			)
 		).map(toEpic);

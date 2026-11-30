@@ -49,12 +49,12 @@ export class SessionService {
 		return id;
 	}
 
-	/** Records that the session made a request, creating it first when the id is unknown. */
-	async touch(id: string, actor: string) {
+	/** Records that the session made a request, creating it first when the id is unknown. False when the id is another user's. */
+	async touch(id: string, actor: string): Promise<boolean> {
 		const { sessions } = this.deps.repos;
 		const at = now();
 		if (!(await sessions.exists(id))) await this.#insert(id, actor, at);
-		await sessions.touch(id, at);
+		return await sessions.touch(id, at);
 	}
 
 	/** The actor a session acts as: its registered agent name, or the distinct one it was given. */
@@ -71,9 +71,6 @@ export class SessionService {
 				'This call is not part of an agent session. Call register_agent over MCP after initialize.'
 			);
 		const kept = (await repos.sessions.find(id))?.name;
-		const base = `${input.repo.split('/').pop()}:${input.name ?? kept ?? 'agent'}`;
-		if (await this.#isPerson(base))
-			throw new InvalidInputError(`'${base}' is the name of a person and cannot be an agent`);
 		const { agent, name } = await this.#withNameLock(() =>
 			this.#claim(id, input.repo, input.name ?? kept ?? 'agent', input.role ?? null)
 		);
@@ -84,10 +81,8 @@ export class SessionService {
 	async #insert(id: string, actor: string, at: string, client: ClientInfo = {}) {
 		const { sessions } = this.deps.repos;
 		const [, repo, name] = actor.match(/^([\w.-]{1,100}):([\w.-]{1,40})$/) ?? [];
-		if (!repo || (await this.#isPerson(actor))) {
-			await this.#withNameLock(async () =>
-				sessions.insert(id, await this.#distinctActor(actor, id), at, client)
-			);
+		if (!repo || this.#isPerson(actor)) {
+			await sessions.insert(id, actor, at, client);
 			return;
 		}
 		await this.#withNameLock(async () => {
@@ -104,11 +99,8 @@ export class SessionService {
 		});
 	}
 
-	async #isPerson(actor: string) {
-		return (
-			ANONYMOUS_ACTORS.has(actor) ||
-			isHumanActor(actor, (await this.deps.repos.profile.get())?.name)
-		);
+	#isPerson(actor: string) {
+		return ANONYMOUS_ACTORS.has(actor) || isHumanActor(actor);
 	}
 
 	async #claim(id: string, repo: string, name: string, role: string | null) {
@@ -155,19 +147,6 @@ export class SessionService {
 	async #held(actor: string, exceptId: string | null, withinMs = PRESENCE_OFFLINE_MS) {
 		const cutoff = new Date(Date.now() - withinMs).toISOString();
 		return await this.deps.repos.sessions.actorHeld(actor, exceptId, cutoff);
-	}
-
-	/** An unregistered agent that shares its header actor with a live session gets `<actor>-<n>`. */
-	async #distinctActor(actor: string, id: string): Promise<string> {
-		if (
-			ANONYMOUS_ACTORS.has(actor) ||
-			isHumanActor(actor, (await this.deps.repos.profile.get())?.name)
-		)
-			return actor;
-		for (let n = 1; ; n++) {
-			const candidate = n === 1 ? actor : `${actor}-${n}`;
-			if (!(await this.#held(candidate, id))) return candidate;
-		}
 	}
 
 	async end(id: string) {

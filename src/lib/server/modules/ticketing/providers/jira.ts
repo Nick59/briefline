@@ -33,7 +33,7 @@ interface Transition {
 
 function request(ctx: ProviderContext, path: string, init: RequestInit = {}) {
 	const base = requireSetting(ctx, 'baseUrl').replace(/\/+$/, '');
-	const email = ctx.settings.email?.trim() || ctx.env.JIRA_EMAIL;
+	const email = ctx.settings.email?.trim();
 	if (!email) throw new TicketProviderError('Missing Jira account email');
 	const auth = Buffer.from(`${email}:${requireSecret(ctx)}`).toString('base64');
 	return providerFetch(ctx, 'Jira', `${base}${path}`, {
@@ -71,10 +71,9 @@ export const jiraProvider: TicketProvider = {
 		{
 			name: 'email',
 			label: 'Account email',
-			required: false,
+			required: true,
 			scope: 'connection',
-			placeholder: 'you@example.com',
-			help: 'Falls back to the JIRA_EMAIL environment variable.'
+			placeholder: 'you@example.com'
 		},
 		{
 			name: 'projectKey',
@@ -93,9 +92,7 @@ export const jiraProvider: TicketProvider = {
 			help: 'Used only when the Done row of the status mapping is not set.'
 		}
 	],
-	envVars: ['JIRA_EMAIL', 'JIRA_API_TOKEN'],
 	secretLabel: 'API token',
-	secretEnvVar: 'JIRA_API_TOKEN',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		return settings.baseUrl ? `${settings.baseUrl.replace(/\/+$/, '')}/browse/${ref.key}` : null;

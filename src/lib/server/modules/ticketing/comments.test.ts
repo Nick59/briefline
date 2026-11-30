@@ -306,7 +306,6 @@ describe('provider comment operations', () => {
 				url: 'https://hooks.test/comments'
 			},
 			secret: 'secret',
-			secretEnvVar: null,
 			env: {},
 			headers: [],
 			mapped: null,

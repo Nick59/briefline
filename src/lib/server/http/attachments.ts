@@ -2,6 +2,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { toFailure } from '../api/execute.ts';
 import { InvalidInputError } from '../core/errors.ts';
+import { currentViewer } from '../core/viewer.ts';
 import type { Container } from '../container.ts';
 import { MAX_ATTACHMENT_BYTES } from '../modules/attachments/service.ts';
 import { errorResponse } from './responses.ts';
@@ -55,7 +56,7 @@ export async function uploadFromForm(app: Container, request: Request): Promise<
 				filename: file.name,
 				data: new Uint8Array(await file.arrayBuffer())
 			},
-			await app.profile.dashboardActor()
+			currentViewer().name
 		);
 		return Response.json(result, { status: 201 });
 	} catch (error) {

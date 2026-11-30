@@ -18,7 +18,7 @@ import { SecretError, type SecretBox } from '../../crypto/secrets.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, DomainError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, requireTeam } from '../../core/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import { validateHeaders, type HeaderEntry } from './headers.ts';
@@ -103,6 +103,7 @@ export class TicketingConnectionService {
 		const timestamp = now();
 		const connection: StoredConnection = {
 			id: newId(),
+			teamId: await requireTeam(this.deps.repos, data.teamId),
 			name: data.name,
 			provider: provider.id,
 			settings: validateFields(provider, 'connection', data.settings),
@@ -156,8 +157,9 @@ export class TicketingConnectionService {
 	}
 
 	async test(id: string): Promise<{ ok: boolean; message: string }> {
+		const connection = await this.#require(id);
 		try {
-			const { provider, context } = this.resolve(await this.#require(id), {});
+			const { provider, context } = this.resolve(connection, {});
 			await provider.testConnection(context);
 			return { ok: true, message: 'Connection works' };
 		} catch (error) {
@@ -222,6 +224,8 @@ export class TicketingConnectionService {
 				};
 			} else {
 				const connection = await this.#require(data.connectionId);
+				if (connection.teamId !== current.teamId)
+					throw new InvalidInputError('A project can only use a connection of its own team');
 				const provider = this.#provider(connection.provider);
 				const sameConnection = connection.id === current.ticketing.connectionId;
 				const statusMapping =
@@ -266,14 +270,13 @@ export class TicketingConnectionService {
 
 	resolve(connection: StoredConnection, target: Record<string, string>): ResolvedConnection {
 		const provider = this.#provider(connection.provider);
-		const { value: secret } = this.#secret(connection, provider);
+		const { value: secret } = this.#secret(connection);
 		return {
 			connection,
 			provider,
 			context: {
 				settings: { ...connection.settings, ...target },
 				secret,
-				secretEnvVar: provider.secretEnvVar,
 				headers: this.#storedHeaders(connection),
 				env: this.options.env,
 				fetch: this.options.fetch
@@ -281,10 +284,7 @@ export class TicketingConnectionService {
 		};
 	}
 
-	#secret(
-		connection: StoredConnection,
-		provider: TicketProvider
-	): { value: string | null; source: SecretSource } {
+	#secret(connection: StoredConnection): { value: string | null; source: SecretSource } {
 		if (connection.secretCiphertext && this.secrets.available) {
 			try {
 				return { value: this.secrets.decrypt(connection.secretCiphertext), source: 'stored' };
@@ -292,17 +292,14 @@ export class TicketingConnectionService {
 				throw new TicketProviderError(error instanceof Error ? error.message : String(error));
 			}
 		}
-		const fromEnv = provider.secretEnvVar ? this.options.env[provider.secretEnvVar] : undefined;
-		return fromEnv ? { value: fromEnv, source: 'env' } : { value: null, source: 'none' };
+		return { value: null, source: 'none' };
 	}
 
 	#toView(
 		connection: StoredConnection,
 		usedBy: TicketingConnection['usedBy']
 	): TicketingConnection {
-		const provider = this.registry.get(connection.provider);
 		const stored = Boolean(connection.secretCiphertext) && this.secrets.available;
-		const env = provider?.secretEnvVar ? this.options.env[provider.secretEnvVar] : undefined;
 		return {
 			id: connection.id,
 			name: connection.name,
@@ -313,7 +310,7 @@ export class TicketingConnectionService {
 				this.secrets.decrypt(c)
 			),
 			headersUnreadable: this.#readHeaders(connection) === null,
-			secretSource: stored ? 'stored' : env ? 'env' : 'none',
+			secretSource: stored ? 'stored' : 'none',
 			headers: (this.#readHeaders(connection) ?? []).map(({ name }) => ({ name, hasValue: true })),
 			usedBy,
 			createdAt: connection.createdAt,

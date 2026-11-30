@@ -38,25 +38,22 @@ describe('ticketing connections', () => {
 	});
 
 	it('refuses to save a secret without BRIEFLINE_SECRET_KEY', async () => {
-		const { app } = await setup({});
+		const { app } = await setup({ BRIEFLINE_SECRET_KEY: '' });
 		await expect(
 			app.connections.create({ name: 'x', provider: 'github', secret: SECRET })
 		).rejects.toThrow(/BRIEFLINE_SECRET_KEY is not set/);
 		expect(await app.connections.list()).toEqual([]);
 	});
 
-	it('falls back to the environment variable and reports it', async () => {
-		const { app } = await setup({ PLANE_API_KEY: 'from-env' });
-		const connection = await app.connections.create({
-			name: 'Plane',
-			provider: 'plane',
-			settings: { workspaceSlug: 'acme' }
+	it('ignores credential environment variables', async () => {
+		const { app, calls } = await testApp({ GITHUB_TOKEN: 'from-env' });
+		const connection = await app.connections.create({ name: 'n', provider: 'github' });
+		expect(connection).toMatchObject({ hasSecret: false, secretSource: 'none' });
+		expect(await app.connections.test(connection.id)).toMatchObject({
+			ok: false,
+			message: 'No API key saved for this connection'
 		});
-		expect(connection).toMatchObject({ hasSecret: false, secretSource: 'env' });
-		expect(
-			(await (await setup({})).app.connections.create({ name: 'n', provider: 'github' }))
-				.secretSource
-		).toBe('none');
+		expect(calls).toEqual([]);
 	});
 
 	it('keeps the secret on update unless it is replaced or cleared', async () => {
@@ -130,10 +127,14 @@ describe('ticketing connections', () => {
 		});
 		const bad = await failing.app.connections.test(connection.id);
 		expect(bad.ok).toBe(false);
-		expect(bad.message).toContain('GITHUB_TOKEN');
+		expect(bad.message).toContain('No API key');
 
-		const working = await testApp({ GITHUB_TOKEN: 't' });
-		const gh = await working.app.connections.create({ name: 'GH', provider: 'github' });
+		const working = await testApp();
+		const gh = await working.app.connections.create({
+			name: 'GH',
+			provider: 'github',
+			secret: 't'
+		});
 		expect(await working.app.connections.test(gh.id)).toMatchObject({ ok: true });
 		expect(working.calls[0].url).toBe('https://api.github.com/user');
 	});
@@ -304,7 +305,7 @@ describe('custom headers', () => {
 	});
 
 	it('needs BRIEFLINE_SECRET_KEY to store headers', async () => {
-		const { app } = await setup({});
+		const { app } = await setup({ BRIEFLINE_SECRET_KEY: '' });
 		await expect(
 			app.connections.create({
 				name: 'x',

@@ -40,9 +40,7 @@ export const webhookProvider: TicketProvider = {
 			placeholder: 'https://tracker/browse/{key}'
 		}
 	],
-	envVars: ['PM_WEBHOOK_SECRET'],
 	secretLabel: 'Signing secret (optional)',
-	secretEnvVar: 'PM_WEBHOOK_SECRET',
 	supportsStates: false,
 	ticketUrl(ref, settings) {
 		return settings.ticketUrlTemplate

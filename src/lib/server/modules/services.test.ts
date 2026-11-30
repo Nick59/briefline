@@ -4,7 +4,7 @@ import { ConflictError, InvalidInputError, NotFoundError } from '../core/errors.
 import { createContainer } from '../container.ts';
 import { one, run } from '../db/connection.ts';
 import { testDb } from '../testing/pglite.ts';
-import { testApp, testConfig, type TestApp } from '../testing/app.ts';
+import { testApp, testConfig, useTestUser, type TestApp } from '../testing/app.ts';
 
 async function withEpic() {
 	const ctx = await testApp();
@@ -473,6 +473,7 @@ describe('spec versions', () => {
 	it('is removed with the spec', async () => {
 		const db = await testDb();
 		const app = createContainer(db, { config: testConfig(), env: {}, fetch });
+		await useTestUser(app);
 		await app.projects.create({ key: 'pma', name: 'PM' }, 'test');
 		const epic = await app.epics.create(
 			'PMA',

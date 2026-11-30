@@ -1,6 +1,5 @@
 import type { Activity, Page } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
-import { HUMAN_ACTORS } from '#lib/shared/domain/actors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { currentSessionId } from '../../core/request-context.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
@@ -77,15 +76,12 @@ export class ActivityService {
 	async list(query: ActivityQuery = {}): Promise<Page<Activity>> {
 		const { repos } = this.deps;
 		const { project, epic, actor, who = 'all', ...paging } = query;
-		const name = (await repos.profile.get())?.name;
-		const people = name ? [...HUMAN_ACTORS, name] : [...HUMAN_ACTORS];
 		return rewrite(
 			await repos.activity.list({
 				projectId: project ? (await requireProject(repos, project)).id : undefined,
 				epicId: epic ? (await requireEpic(repos, epic)).id : undefined,
 				actor,
-				actorIn: who === 'people' ? people : undefined,
-				actorNotIn: who === 'agents' ? people : undefined,
+				who: who === 'all' ? undefined : who,
 				...paging
 			})
 		);

@@ -797,25 +797,30 @@ describe('task comments', () => {
 
 	it('lets agents change only their own comments and the person only theirs', async () => {
 		const app = await setup();
-		const comment = await run(app, 'add_task_comment', { task: 'SHOP-1', body: 'a' }, 'claude');
+		const comment = await run(
+			app,
+			'add_task_comment',
+			{ task: 'SHOP-1', body: 'a' },
+			'repo:claude'
+		);
 		await expect(
-			run(app, 'update_task_comment', { comment: comment.id, body: 'b' }, 'codex')
+			run(app, 'update_task_comment', { comment: comment.id, body: 'b' }, 'repo:codex')
 		).rejects.toMatchObject({ status: 403 });
 		await expect(
 			run(app, 'delete_task_comment', { comment: comment.id }, 'dashboard')
 		).rejects.toMatchObject({ status: 403 });
 		const human = await run(app, 'add_task_comment', { task: 'SHOP-1', body: 'h' });
 		await expect(
-			run(app, 'delete_task_comment', { comment: human.id }, 'claude')
+			run(app, 'delete_task_comment', { comment: human.id }, 'repo:claude')
 		).rejects.toMatchObject({ status: 403 });
 		const edited = await run(
 			app,
 			'update_task_comment',
 			{ comment: comment.id, body: 'b' },
-			'claude'
+			'repo:claude'
 		);
 		expect(edited.body).toBe('b');
-		expect(await run(app, 'delete_task_comment', { comment: comment.id }, 'claude')).toEqual({
+		expect(await run(app, 'delete_task_comment', { comment: comment.id }, 'repo:claude')).toEqual({
 			deleted: true
 		});
 		expect(await run(app, 'delete_task_comment', { comment: human.id })).toEqual({ deleted: true });
@@ -1191,7 +1196,7 @@ describe('blocking tasks', () => {
 	it('refuses an agent unblocking, with 403', async () => {
 		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', blocked: true });
-		for (const actor of ['claude', 'mcp', 'api'])
+		for (const actor of ['repo:claude', 'mcp', 'api'])
 			await expect(
 				run(app, 'update_task', { task: 'SHOP-1', blocked: false }, actor)
 			).rejects.toMatchObject({

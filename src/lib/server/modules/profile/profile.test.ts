@@ -6,14 +6,14 @@ import { profileGuidance } from '#lib/shared/domain/profile-guidance.ts';
 import { systemPrompt, userPrompt } from '../briefs/claude-translator.ts';
 import { BriefService } from '../briefs/service.ts';
 import type { BriefInput, BriefTranslator } from '../briefs/translator.ts';
-import { testApp, type TestApp } from '../../testing/app.ts';
+import { newUser, testApp, type TestApp } from '../../testing/app.ts';
 import type { UserProfile } from '#lib/shared/domain/types.ts';
 import { one } from '../../db/connection.ts';
 
 const run = async (app: TestApp, name: string, input: object = {}) =>
 	(await execute(app, operationsByName.get(name)!, input, { actor: 'claude' })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const base = { name: 'Nick', role: 'developer', codingLevel: 'expert' } as const;
+const base = { role: 'developer', codingLevel: 'expert' } as const;
 
 const initialize = async (app: TestApp) =>
 	(
@@ -36,7 +36,7 @@ describe('user profile', () => {
 			roleOther: 'ignored'
 		});
 		expect(saved.profile).toMatchObject({
-			name: 'Nick',
+			name: 'Tester',
 			role: 'developer',
 			roleOther: null,
 			codingLevel: 'expert',
@@ -47,7 +47,6 @@ describe('user profile', () => {
 		expect(await run(app, 'get_user_profile')).toEqual(saved);
 
 		const other = await run(app, 'update_user_profile', {
-			name: 'Sam',
 			role: 'other',
 			roleOther: 'data analyst',
 			codingLevel: 'none'
@@ -59,11 +58,9 @@ describe('user profile', () => {
 	it('rejects invalid input', async () => {
 		const { app } = await testApp();
 		for (const bad of [
-			{ ...base, name: '' },
-			{ ...base, name: 'x'.repeat(81) },
 			{ ...base, role: 'wizard' },
 			{ ...base, codingLevel: 'god' },
-			{ role: 'qa', codingLevel: 'none' }
+			{ codingLevel: 'none' }
 		]) {
 			await expect(run(app, 'update_user_profile', bad)).rejects.toMatchObject({
 				status: 400
@@ -106,7 +103,7 @@ describe('user profile', () => {
 		expect(before).not.toContain('Guidance:');
 		await run(app, 'update_user_profile', { ...base, language: 'French' });
 		const after = await initialize(app);
-		expect(after).toContain('User: Nick, developer, expert coder, prefers French. Guidance:');
+		expect(after).toContain('User: Tester, developer, expert coder, prefers French. Guidance:');
 		expect(after).toContain('Be concise and technical');
 	});
 
@@ -147,11 +144,17 @@ describe('user profile', () => {
 		expect(seen[1].audience).toContain('plain language');
 	});
 
-	it('logs dashboard actions under the profile name', async () => {
-		const { app } = await testApp();
-		await app.projects.create({ key: 'DB', name: 'Dash' }, 'test');
-		expect(await app.profile.dashboardActor()).toBe('dashboard');
-		await run(app, 'update_user_profile', base);
-		expect(await app.profile.dashboardActor()).toBe('Nick');
+	it('is kept per user, and each user is greeted by their account name', async () => {
+		const { app, as } = await testApp();
+		const ada = await newUser(app, 'Ada');
+		await run(app, 'update_user_profile', { ...base, language: 'French' });
+		expect(await as(ada, () => run(app, 'get_user_profile'))).toEqual({
+			profile: null,
+			guidance: null
+		});
+		await as(ada, () => run(app, 'update_user_profile', { role: 'designer', codingLevel: 'none' }));
+		expect(await as(ada, () => initialize(app))).toContain('User: Ada, designer');
+		expect(await initialize(app)).toContain('User: Tester, developer');
+		expect(await one(app.db, 'SELECT COUNT(*) AS n FROM user_profile')).toEqual({ n: 2 });
 	});
 });

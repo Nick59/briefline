@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { run } from '../../db/connection.ts';
-import { testDb } from '../../testing/pglite.ts';
+import { insertTeam, testDb } from '../../testing/pglite.ts';
 import { QuestionRepository } from './repository.ts';
 import type { EpicQuestion, QuestionMessage } from '#lib/shared/domain/types.ts';
 
@@ -33,7 +33,7 @@ describe('QuestionRepository messages', () => {
 		const db = await testDb();
 		await run(
 			db,
-			`INSERT INTO projects (id, key, name, created_at, updated_at) VALUES ('p1', 'PMA', 'PM', 't', 't')`
+			`INSERT INTO projects (id, team_id, key, name, created_at, updated_at) VALUES ('p1', '${await insertTeam(db)}', 'PMA', 'PM', 't', 't')`
 		);
 		await run(
 			db,

@@ -77,6 +77,9 @@ const connectionFields = {
 };
 
 export const createTicketingConnectionSchema = z.object({
+	teamId: text(100)
+		.optional()
+		.describe("Team that owns the connection; defaults to the caller's personal team"),
 	name: connectionFields.name,
 	provider: text(40).min(1).describe('Provider id from list_ticket_providers'),
 	settings: connectionFields.settings.default({}),
@@ -115,6 +118,9 @@ const projectFields = {
 };
 
 export const createProjectSchema = z.object({
+	teamId: text(100)
+		.optional()
+		.describe("Team that owns the project; defaults to the caller's personal team"),
 	key: projectKey,
 	...projectFields,
 	description: projectFields.description.default('')
@@ -341,7 +347,6 @@ export type UpdateTicketingConnectionInput = z.input<typeof updateTicketingConne
 export type SetProjectTicketingInput = z.input<typeof setProjectTicketingSchema>;
 
 export const userProfileSchema = z.object({
-	name: text(80).min(1).describe('How agents should address the user'),
 	role: z.enum(PROFILE_ROLES),
 	roleOther: text(80).optional().describe('Describes the role when role is "other"'),
 	codingLevel: z.enum(CODING_LEVELS).describe('How comfortable the user is reading code'),
@@ -349,3 +354,23 @@ export const userProfileSchema = z.object({
 });
 
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
+
+const RESERVED_NAMES = new Set(['api', 'mcp']);
+
+export const userNameSchema = text(60)
+	.min(1, 'Enter your name')
+	.refine((name) => !name.includes(':'), 'The name cannot contain ":"')
+	.refine((name) => !RESERVED_NAMES.has(name.toLowerCase()), 'That name is reserved');
+export const emailSchema = z.email('Enter a valid email address').trim().max(254);
+export const passwordSchema = z
+	.string()
+	.min(10, 'Use at least 10 characters')
+	.max(200, 'Use at most 200 characters');
+
+export const signupSchema = z.object({
+	name: userNameSchema,
+	email: emailSchema,
+	password: passwordSchema
+});
+
+export type SignupInput = z.input<typeof signupSchema>;

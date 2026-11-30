@@ -4,6 +4,7 @@ import { inject, onTestFinished } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { Db, NUMBER_PARSERS, type Executor, type QueryResult } from '../db/connection.ts';
+import { setFallbackViewer } from '../core/viewer.ts';
 
 type Queryable = Pick<PGlite, 'query'>;
 
@@ -61,4 +62,19 @@ export async function testDb(): Promise<Db> {
 		free.push(slot);
 	});
 	return slot.db;
+}
+
+/** A user with a personal team, for tests that insert rows with raw SQL; the test then acts as that user. Returns the team id. */
+export async function insertTeam(db: Db, id = 'team1'): Promise<string> {
+	await db.executor.query(
+		`INSERT INTO users (id, name, created_at) VALUES ('u-${id}', 'Raw', 't')`,
+		[]
+	);
+	await db.executor.query(
+		`INSERT INTO teams (id, name, is_personal, created_at) VALUES ('${id}', 'Raw', 1, 't')`,
+		[]
+	);
+	setFallbackViewer({ userId: `u-${id}`, name: 'Raw', teamIds: [id] });
+	onTestFinished(() => setFallbackViewer(null));
+	return id;
 }

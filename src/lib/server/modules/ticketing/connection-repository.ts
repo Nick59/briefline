@@ -1,7 +1,9 @@
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { inTeams } from '../../core/viewer.ts';
 
 export interface StoredConnection {
 	id: string;
+	teamId: string;
 	name: string;
 	provider: string;
 	settings: Record<string, string>;
@@ -14,6 +16,7 @@ export interface StoredConnection {
 
 interface ConnectionRow {
 	id: string;
+	team_id: string;
 	name: string;
 	provider: string;
 	settings: string;
@@ -25,6 +28,7 @@ interface ConnectionRow {
 
 const toConnection = (row: ConnectionRow): StoredConnection => ({
 	id: row.id,
+	teamId: row.team_id,
 	name: row.name,
 	provider: row.provider,
 	settings: fromJson<Record<string, string>>(row.settings, {}),
@@ -41,7 +45,7 @@ export class ConnectionRepository {
 		return (
 			await all<ConnectionRow>(
 				this.db,
-				'SELECT * FROM ticketing_connections ORDER BY lower(name), id'
+				`SELECT * FROM ticketing_connections WHERE ${inTeams('team_id')} ORDER BY lower(name), id`
 			)
 		).map(toConnection);
 	}
@@ -49,7 +53,7 @@ export class ConnectionRepository {
 	async find(id: string, lock = false): Promise<StoredConnection | undefined> {
 		const row = await one<ConnectionRow>(
 			this.db,
-			`SELECT * FROM ticketing_connections WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
+			`SELECT * FROM ticketing_connections WHERE id = :id AND ${inTeams('team_id')}${lock ? ' FOR UPDATE' : ''}`,
 			{
 				id
 			}
@@ -60,9 +64,9 @@ export class ConnectionRepository {
 	async insert(connection: StoredConnection): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO ticketing_connections (id, name, provider, settings, secret_ciphertext, headers_ciphertext, created_at, updated_at)
-			 VALUES (:id, :name, :provider, :settings, :secret, :headers, :createdAt, :updatedAt)`,
-			{ ...this.#params(connection), createdAt: connection.createdAt }
+			`INSERT INTO ticketing_connections (id, team_id, name, provider, settings, secret_ciphertext, headers_ciphertext, created_at, updated_at)
+			 VALUES (:id, :teamId, :name, :provider, :settings, :secret, :headers, :createdAt, :updatedAt)`,
+			{ ...this.#params(connection), teamId: connection.teamId, createdAt: connection.createdAt }
 		);
 	}
 
@@ -84,7 +88,7 @@ export class ConnectionRepository {
 		const rows = await all<{ connection_id: string; key: string; name: string }>(
 			this.db,
 			`SELECT ticketing_connection_id AS connection_id, key, name FROM projects
-			 WHERE ticketing_connection_id IS NOT NULL ORDER BY name`
+			 WHERE ticketing_connection_id IS NOT NULL AND ${inTeams('team_id')} ORDER BY name`
 		);
 		const usage = new Map<string, { key: string; name: string }[]>();
 		for (const { connection_id, key, name } of rows) {

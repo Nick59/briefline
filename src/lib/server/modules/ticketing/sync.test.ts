@@ -12,7 +12,10 @@ async function setup(
 	custom?: (call: FetchCall) => Response,
 	statusMapping?: Record<string, { id: string; name: string }>
 ) {
-	const ctx = await testApp(env, (call) =>
+	// The old environment fallbacks are gone: what the env names carried now lives on the connection.
+	const secret =
+		env.GITHUB_TOKEN ?? env.JIRA_API_TOKEN ?? env.PLANE_API_KEY ?? env.PM_WEBHOOK_SECRET ?? '';
+	const ctx = await testApp({}, (call) =>
 		custom
 			? custom(call)
 			: call.url.endsWith('/transitions') && !call.init.method
@@ -28,7 +31,13 @@ async function setup(
 				: new Response('{}', { status })
 	);
 	await ctx.app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
-	await connectProject(ctx.app, 'PMA', provider, settings, { statusMapping });
+	await connectProject(
+		ctx.app,
+		'PMA',
+		provider,
+		{ ...(env.JIRA_EMAIL && { email: env.JIRA_EMAIL }), ...settings },
+		{ statusMapping, secret }
+	);
 	const epic = await ctx.app.epics.create(
 		'PMA',
 		{ title: 'Launch', tasks: [{ title: 'API' }] },
@@ -108,7 +117,7 @@ describe('ticket sync', () => {
 		const [job] = await app.ticketing.jobs({ epicId: epic.id });
 		expect(job).toMatchObject({
 			status: 'failed',
-			lastError: expect.stringContaining('GITHUB_TOKEN is not set')
+			lastError: expect.stringContaining('No API key saved')
 		});
 		expect((await app.ticketing.retry(job.id)).attempts).toBe(2);
 		expect(
@@ -272,7 +281,7 @@ describe('plane provider', () => {
 		const { app, epic } = await planeSetup({});
 		await app.ticketing.idle();
 		expect((await app.ticketing.jobs({ epicId: epic.id }))[0].lastError).toContain(
-			'PLANE_API_KEY is not set'
+			'No API key saved'
 		);
 	});
 

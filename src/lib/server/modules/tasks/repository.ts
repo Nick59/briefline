@@ -1,6 +1,7 @@
 import type { Priority, WorkStatus } from '#lib/shared/domain/constants.ts';
 import type { ExternalRef, Task } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { epicVisible } from '../../core/viewer.ts';
 
 interface TaskRow {
 	id: string;
@@ -80,7 +81,7 @@ export class TaskRepository {
 	async find(idOrKey: string, lock = false): Promise<Task | undefined> {
 		const row = await one<TaskRow>(
 			this.db,
-			`${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)${lock ? ' FOR UPDATE OF t' : ''}`,
+			`${SELECT_TASK} WHERE (t.id = :v OR t.key = upper(:v)) AND ${epicVisible('t.epic_id')}${lock ? ' FOR UPDATE OF t' : ''}`,
 			{
 				v: idOrKey
 			}
@@ -95,7 +96,7 @@ export class TaskRepository {
 		return (
 			await all<TaskRow>(
 				this.db,
-				`${SELECT_TASK} WHERE lower((t.external_ref::jsonb)->>'key') IN (${marks}) ORDER BY t.key`,
+				`${SELECT_TASK} WHERE lower((t.external_ref::jsonb)->>'key') IN (${marks}) AND ${epicVisible('t.epic_id')} ORDER BY t.key`,
 				params
 			)
 		).map(toTask);
@@ -107,7 +108,7 @@ export class TaskRepository {
 			await all<TaskRow>(
 				this.db,
 				`${SELECT_TASK}
-			 WHERE t.key ILIKE :prefix ESCAPE '\\' OR t.title ILIKE :contains ESCAPE '\\'
+			 WHERE (t.key ILIKE :prefix ESCAPE '\\' OR t.title ILIKE :contains ESCAPE '\\') AND ${epicVisible('t.epic_id')}
 			 ORDER BY CASE WHEN t.key ILIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, t.updated_at DESC, t.key
 			 LIMIT :limit`,
 				{ prefix: `${text}%`, contains: `%${text}%`, limit }

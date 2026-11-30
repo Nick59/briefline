@@ -122,16 +122,9 @@ describe('agent registration', () => {
 		});
 	});
 
-	it('rejects a name equal to a person and a call without an MCP session', async () => {
+	it('rejects a call without an MCP session and an invalid repo', async () => {
 		const { app } = await testApp();
-		await app.profile.update({ name: 'proj:me', role: 'developer', codingLevel: 'expert' });
 		const session = await open(app, 'claude');
-		const reply = await call(app, 'claude', session, 'register_agent', {
-			repo: 'proj',
-			name: 'me'
-		});
-		expect(reply.result.isError).toBe(true);
-
 		await expect(
 			execute(
 				app,
@@ -144,18 +137,6 @@ describe('agent registration', () => {
 			(await call(app, 'claude', session, 'register_agent', { repo: 'a b', name: 'x' })).result
 				.isError
 		).toBe(true);
-	});
-
-	it('gives an unregistered second session a distinct actor', async () => {
-		const { app } = await testApp();
-		const first = await open(app, 'claude');
-		const second = await open(app, 'claude');
-		const third = await open(app, 'claude');
-		expect(await Promise.all([first, second, third].map((id) => app.sessions.actorOf(id)))).toEqual(
-			['claude', 'claude-2', 'claude-3']
-		);
-		await call(app, 'claude', second, 'create_project', { key: 'AI', name: 'Agents' });
-		expect((await app.activity.forProject('AI')).items[0].actor).toBe('claude-2');
 	});
 });
 
@@ -185,12 +166,11 @@ describe('header registration', () => {
 
 	it('leaves anonymous and person headers unregistered', async () => {
 		const { app } = await testApp();
-		await app.profile.update({ name: 'proj:me', role: 'developer', codingLevel: 'expert' });
 		const mcp = await open(app, 'mcp');
-		const me = await open(app, 'proj:me');
+		const me = await open(app, 'Tester');
 		expect(await Promise.all([mcp, me].map((id) => app.sessions.actorOf(id)))).toEqual([
 			'mcp',
-			'proj:me'
+			'Tester'
 		]);
 		expect((await registered(app)).size).toBe(0);
 	});

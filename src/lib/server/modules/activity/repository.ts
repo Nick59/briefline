@@ -9,6 +9,7 @@ import {
 	type Db,
 	type Params
 } from '../../db/connection.ts';
+import { projectVisible } from '../../core/viewer.ts';
 
 interface ActivityRow {
 	id: string;
@@ -72,8 +73,8 @@ export interface ActivityFilter {
 	/** Only entries with this sequence number or a higher one. */
 	sinceSeq?: number;
 	actor?: string;
-	/** Only entries by these actors. */
-	actorIn?: string[];
+	/** Only entries by people (no `:` in the actor), or only entries by agents. */
+	who?: 'people' | 'agents';
 	/** Leaves out entries by these actors. */
 	actorNotIn?: string[];
 	/** Oldest first instead of newest first. */
@@ -91,7 +92,10 @@ export class ActivityRepository {
 
 	async actors(): Promise<string[]> {
 		return (
-			await all<{ actor: string }>(this.db, 'SELECT DISTINCT actor FROM activity ORDER BY actor')
+			await all<{ actor: string }>(
+				this.db,
+				`SELECT DISTINCT actor FROM activity a WHERE ${projectVisible('a.project_id')} ORDER BY actor`
+			)
 		).map((row) => row.actor);
 	}
 
@@ -123,7 +127,7 @@ export class ActivityRepository {
 	}
 
 	async list(filter: ActivityFilter): Promise<Page<Activity>> {
-		const where: string[] = [];
+		const where: string[] = [projectVisible('a.project_id')];
 		const params: Params = {};
 		for (const [column, key] of [
 			['project_id', 'projectId'],
@@ -149,23 +153,16 @@ export class ActivityRepository {
 			where.push('a.actor = :actor');
 			params.actor = filter.actor;
 		}
-		for (const [list, negate] of [
-			[filter.actorIn, false],
-			[filter.actorNotIn, true]
-		] as const) {
-			if (!list) continue;
-			const names = list.map((name, i) => {
-				params[`${negate ? 'out' : 'in'}${i}`] = name;
-				return `:${negate ? 'out' : 'in'}${i}`;
+		if (filter.who) {
+			const person = "(position(':' in a.actor) = 0 AND a.actor NOT IN ('api', 'mcp'))";
+			where.push(filter.who === 'people' ? person : `NOT ${person}`);
+		}
+		if (filter.actorNotIn?.length) {
+			const names = filter.actorNotIn.map((name, i) => {
+				params[`out${i}`] = name;
+				return `:out${i}`;
 			});
-			// An empty list matches nobody, and excludes nobody.
-			where.push(
-				names.length
-					? `a.actor ${negate ? 'NOT ' : ''}IN (${names.join(', ')})`
-					: negate
-						? 'TRUE'
-						: 'FALSE'
-			);
+			where.push(`a.actor NOT IN (${names.join(', ')})`);
 		}
 		const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 		const total = (

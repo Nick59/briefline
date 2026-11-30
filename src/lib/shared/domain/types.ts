@@ -38,7 +38,7 @@ export interface ProjectTicketing {
 	pullMinutes: 5 | 10;
 }
 
-export type SecretSource = 'stored' | 'env' | 'none';
+export type SecretSource = 'stored' | 'none';
 
 /** A custom header of a connection. Only the name is exposed; the value is stored encrypted. */
 export interface TicketingConnectionHeader {
@@ -73,6 +73,7 @@ export interface TicketingState {
 
 export interface Project {
 	id: string;
+	teamId: string;
 	key: string;
 	name: string;
 	description: string;
@@ -362,12 +363,8 @@ export interface TicketProviderInfo {
 	label: string;
 	description: string;
 	settings: ProviderSetting[];
-	/** Environment variables used as a fallback when a connection has no stored credentials. */
-	envVars: string[];
 	/** Label of the API key field, or null when the provider needs no secret. */
 	secretLabel: string | null;
-	/** Environment variable holding the API key when none is stored. */
-	secretEnvVar: string | null;
 	/** False when the provider has no states that Briefline statuses can map to. */
 	supportsStates: boolean;
 	/** True when the provider can list its projects for the project target field. */
