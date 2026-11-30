@@ -114,4 +114,18 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		}
 		expect((await app.tasks.get(task.id)).title).toBe('Keeps its title');
 	});
+
+	it('leaves exactly one owner when the owner transfers the team twice in parallel', async () => {
+		const owner = (await app.users.viewerOf((await newUser(app, 'Giver')).userId))!;
+		const team = await runAs(owner, () => app.teams.create('Handover'));
+		const token = await runAs(owner, () => app.teams.createInvite(team.id));
+		const heirs = await Promise.all(['HeirA', 'HeirB'].map((name) => newUser(app, name)));
+		for (const heir of heirs) await runAs(heir, () => app.teams.join(token));
+		const results = await Promise.allSettled(
+			heirs.map((heir) => runAs(owner, () => app.teams.transfer(team.id, heir.userId)))
+		);
+		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+		const { members } = await runAs(heirs[0], () => app.teams.get(team.id));
+		expect(members.filter((m) => m.role === 'owner')).toHaveLength(1);
+	});
 });

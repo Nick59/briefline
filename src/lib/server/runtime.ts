@@ -20,6 +20,7 @@ export async function startApp(): Promise<Container> {
 			createContainer(openDatabase(config.databaseUrl), { config, env })
 		);
 		await created.db.migrate();
+		await created.presence.load();
 		await asSystem(() => created.attachments.sweepOrphans());
 		let swept = 0;
 		created.ticketPull.start(async () => {

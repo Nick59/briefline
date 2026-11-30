@@ -77,40 +77,46 @@ export class TeamService {
 
 	async rename(teamId: string, rawName: string): Promise<void> {
 		const name = teamNameSchema.parse(rawName);
-		const team = await this.#owned(teamId);
-		if (team.isPersonal) throw new ConflictError('A personal team is named after you');
-		await this.deps.repos.teams.rename(teamId, name);
+		await transaction(this.deps.db, async () => {
+			const team = await this.#owned(teamId);
+			if (team.isPersonal) throw new ConflictError('A personal team is named after you');
+			await this.deps.repos.teams.rename(teamId, name);
+		});
 	}
 
 	/** Returns the raw token once; only its hash is stored. */
 	async createInvite(teamId: string, rawMaxUses: number | null = null): Promise<string> {
 		const maxUses = inviteMaxUsesSchema.parse(rawMaxUses);
-		const team = await this.#owned(teamId);
-		this.#notPersonal(team, 'invite people to');
-		const token = newToken();
-		await this.deps.repos.invites.insert({
-			tokenHash: hashToken(token),
-			teamId,
-			createdBy: currentViewer().userId,
-			expiresAt: new Date(this.#clock() + INVITE_TTL_MS).toISOString(),
-			maxUses,
-			createdAt: this.#iso()
+		return await transaction(this.deps.db, async () => {
+			const team = await this.#owned(teamId);
+			this.#notPersonal(team, 'invite people to');
+			const token = newToken();
+			await this.deps.repos.invites.insert({
+				tokenHash: hashToken(token),
+				teamId,
+				createdBy: currentViewer().userId,
+				expiresAt: new Date(this.#clock() + INVITE_TTL_MS).toISOString(),
+				maxUses,
+				createdAt: this.#iso()
+			});
+			return token;
 		});
-		return token;
 	}
 
 	async revokeInvite(teamId: string, inviteId: string): Promise<void> {
-		await this.#owned(teamId);
-		if (!(await this.deps.repos.invites.revoke(teamId, inviteId, this.#iso())))
-			throw new NotFoundError('Invite', inviteId);
+		await transaction(this.deps.db, async () => {
+			await this.#owned(teamId);
+			if (!(await this.deps.repos.invites.revoke(teamId, inviteId, this.#iso())))
+				throw new NotFoundError('Invite', inviteId);
+		});
 	}
 
 	async removeMember(teamId: string, userId: string): Promise<void> {
-		const team = await this.#owned(teamId);
-		this.#notPersonal(team, 'remove people from');
-		if (userId === currentViewer().userId)
-			throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 		await transaction(this.deps.db, async () => {
+			const team = await this.#owned(teamId);
+			this.#notPersonal(team, 'remove people from');
+			if (userId === currentViewer().userId)
+				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			if (!(await this.deps.repos.teams.roleOf(teamId, userId)))
 				throw new NotFoundError('Member', userId);
 			await this.deps.repos.teams.removeMember(teamId, userId);
@@ -118,11 +124,13 @@ export class TeamService {
 	}
 
 	async leave(teamId: string): Promise<void> {
-		const team = await this.#member(teamId);
-		this.#notPersonal(team, 'leave');
-		if (team.role === 'owner')
-			throw new ConflictError('The owner cannot leave the team: transfer ownership first');
-		await this.deps.repos.teams.removeMember(teamId, currentViewer().userId);
+		await transaction(this.deps.db, async () => {
+			const team = await this.#member(teamId, true);
+			this.#notPersonal(team, 'leave');
+			if (team.role === 'owner')
+				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
+			await this.deps.repos.teams.removeMember(teamId, currentViewer().userId);
+		});
 	}
 
 	async transfer(teamId: string, userId: string): Promise<void> {
@@ -130,7 +138,6 @@ export class TeamService {
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
 			this.#notPersonal(team, 'transfer');
-			await teams.lock(teamId);
 			if (userId === currentViewer().userId)
 				throw new InvalidInputError('You already own this team');
 			if (!(await teams.roleOf(teamId, userId))) throw new NotFoundError('Member', userId);
@@ -141,10 +148,9 @@ export class TeamService {
 
 	async delete(teamId: string): Promise<void> {
 		const { teams } = this.deps.repos;
-		const team = await this.#owned(teamId);
-		this.#notPersonal(team, 'delete');
 		await transaction(this.deps.db, async () => {
-			await teams.lock(teamId);
+			const team = await this.#owned(teamId);
+			this.#notPersonal(team, 'delete');
 			if ((await teams.countProjects(teamId)) > 0)
 				throw new ConflictError('Move or delete the projects of this team first');
 			if ((await teams.countConnections(teamId)) > 0)
@@ -197,7 +203,9 @@ export class TeamService {
 		});
 	}
 
-	async #member(teamId: string) {
+	/** With `lock`, the team row is held until the transaction ends, so the role read here cannot go stale. */
+	async #member(teamId: string, lock = false) {
+		if (lock) await this.deps.repos.teams.lock(teamId);
 		const team = (await this.deps.repos.teams.teamsOf(currentViewer().userId)).find(
 			(t) => t.id === teamId
 		);
@@ -205,8 +213,9 @@ export class TeamService {
 		return team;
 	}
 
+	/** Must run inside a transaction. */
 	async #owned(teamId: string) {
-		const team = await this.#member(teamId);
+		const team = await this.#member(teamId, true);
 		if (team.role !== 'owner') throw new ForbiddenError('Only the team owner can do that');
 		return team;
 	}
