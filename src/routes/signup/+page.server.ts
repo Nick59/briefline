@@ -7,7 +7,7 @@ import { app, baseUrl } from '#lib/server/runtime.ts';
 export const load: PageServerLoad = ({ url, locals }) => {
 	const next = safeNext(url.searchParams.get('next'));
 	if (locals.viewer) redirect(303, next);
-	return { next };
+	return { next, oidc: app().oidcName };
 };
 
 export const actions: Actions = {

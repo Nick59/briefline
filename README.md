@@ -68,6 +68,15 @@ project belongs to one team: people only see the projects, epics, tasks, activit
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. Unconfirmed
 accounts are removed after 7 days, and a password reset signs the account out everywhere.
 
+### Single sign-on
+
+Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (and `BRIEFLINE_SECRET_KEY`) to add "Sign in with ..."
+to the login and signup pages for any OpenID Connect provider (authorization code flow with PKCE). Register
+`<PM_PUBLIC_URL>/login/oidc/callback` as the redirect URI. A person who signs in is matched by provider and subject.
+Otherwise, if the provider reports a verified email that an existing account uses, the identity is linked to it; an
+account that never confirmed that address loses its password and sessions first. Anyone else gets a new account with
+a personal team. SSO accounts never need email verification.
+
 ## Connect an AI agent
 
 Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to `repo:name` (any other value
@@ -385,20 +394,22 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 
 ## Configuration
 
-| Variable                    | Default                                                   | Purpose                                                                           |
-| --------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                             |
-| `BRIEFLINE_ATTACHMENTS_DIR` | `data/attachments`                                        | Where uploaded images are stored                                                  |
-| `PM_PUBLIC_URL`             | — (required in production)                                | Public URL: OAuth issuer, MCP resource, links in mails and ticket comments        |
-| `PM_SEED_DEMO`              | `true`                                                    | Give the first account to sign up the demo project                                |
-| `SMTP_HOST`, `SMTP_PORT`    | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
-| `SMTP_USER`, `SMTP_PASS`    | —                                                         | SMTP login                                                                        |
-| `SMTP_FROM`                 | —                                                         | Sender address; without `SMTP_HOST` and `SMTP_FROM` the links go to the log       |
-| `ADDRESS_HEADER`            | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients         |
-| `BRIEFLINE_SECRET_KEY`      | —                                                         | Encrypts API keys saved on ticketing connections                                  |
-| `BRIEFLINE_DEBUG_TICKETING` | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)         |
-| `ANTHROPIC_API_KEY`         | —                                                         | Use Claude for human briefs                                                       |
-| `PM_BRIEF_MODEL`            | `claude-opus-5-5`                                         | Claude model for briefs                                                           |
+| Variable                                              | Default                                                   | Purpose                                                                           |
+| ----------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                        | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                             |
+| `BRIEFLINE_ATTACHMENTS_DIR`                           | `data/attachments`                                        | Where uploaded images are stored                                                  |
+| `PM_PUBLIC_URL`                                       | — (required in production)                                | Public URL: OAuth issuer, MCP resource, links in mails and ticket comments        |
+| `PM_SEED_DEMO`                                        | `true`                                                    | Give the first account to sign up the demo project                                |
+| `SMTP_HOST`, `SMTP_PORT`                              | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
+| `SMTP_USER`, `SMTP_PASS`                              | —                                                         | SMTP login                                                                        |
+| `SMTP_FROM`                                           | —                                                         | Sender address; without `SMTP_HOST` and `SMTP_FROM` the links go to the log       |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | —                                                         | OpenID Connect single sign-on; all three enable it (see below)                    |
+| `OIDC_NAME`                                           | `SSO`                                                     | Label of the button: "Sign in with ..."                                           |
+| `ADDRESS_HEADER`                                      | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients         |
+| `BRIEFLINE_SECRET_KEY`                                | —                                                         | Encrypts API keys saved on ticketing connections                                  |
+| `BRIEFLINE_DEBUG_TICKETING`                           | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)         |
+| `ANTHROPIC_API_KEY`                                   | —                                                         | Use Claude for human briefs                                                       |
+| `PM_BRIEF_MODEL`                                      | `claude-opus-5-5`                                         | Claude model for briefs                                                           |
 
 Requests with an `Origin` header from another site are refused on `/api` and `/mcp`.
 

@@ -6,4 +6,4 @@
 </script>
 
 <svelte:head><title>Sign up · Briefline</title></svelte:head>
-<SignupPage next={data.next} {form} />
+<SignupPage next={data.next} oidc={data.oidc} {form} />

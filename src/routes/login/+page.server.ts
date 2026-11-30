@@ -5,13 +5,13 @@ import { setSessionCookie } from '#lib/server/http/principal.ts';
 import { safeNext } from '#lib/server/http/safe-next.ts';
 import { app, baseUrl } from '#lib/server/runtime.ts';
 
-const NOTICES = new Set(['check-email', 'verified', 'reset', 'invalid-link']);
+const NOTICES = new Set(['check-email', 'verified', 'reset', 'invalid-link', 'oidc-failed']);
 
 export const load: PageServerLoad = ({ url, locals }) => {
 	const next = safeNext(url.searchParams.get('next'));
 	if (locals.viewer) redirect(303, next);
 	const notice = url.searchParams.get('notice');
-	return { next, notice: notice && NOTICES.has(notice) ? notice : null };
+	return { next, notice: notice && NOTICES.has(notice) ? notice : null, oidc: app().oidcName };
 };
 
 export const actions: Actions = {

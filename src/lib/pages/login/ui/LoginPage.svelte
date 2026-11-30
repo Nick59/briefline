@@ -4,21 +4,23 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
-	import { AuthCard } from '#lib/shared/ui/auth-card/index.ts';
+	import { AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
 
 	interface Props {
 		next: string;
+		oidc: string | null;
 		notice: string | null;
 		form?: { error?: string; code?: string; email?: string; resent?: boolean } | null;
 	}
 
-	let { next, notice, form }: Props = $props();
+	let { next, notice, oidc, form }: Props = $props();
 
 	const NOTICES: Record<string, string> = {
 		'check-email': 'Check your inbox: we sent you a link to confirm your email address.',
 		verified: 'Your email address is confirmed. You can sign in now.',
 		reset: 'Your password has changed. Sign in with the new one.',
-		'invalid-link': 'That link is invalid or has expired.'
+		'invalid-link': 'That link is invalid or has expired.',
+		'oidc-failed': 'Single sign-on did not work. Try again, or sign in with your password.'
 	};
 	const signup = $derived(
 		resolve('/signup') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
@@ -60,6 +62,7 @@
 			<p class="text-sm" role="status">If the account needs it, a new link is on its way.</p>
 		{/if}
 	</form>
+	{#if oidc}<SsoButton name={oidc} {next} />{/if}
 	{#snippet footer()}
 		<p>
 			<a class="underline" href={resolve('/forgot-password')}>Forgot your password?</a>

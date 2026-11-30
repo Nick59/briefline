@@ -10,6 +10,14 @@ const unique = (label: string, project: string) =>
 	`${label}-${project}-${Date.now()}@e2e.test`.toLowerCase();
 
 test.describe('accounts', () => {
+	test('offers no single sign-on button while no provider is configured', async ({ page }) => {
+		for (const path of ['/login', '/signup']) {
+			await page.goto(path);
+			await expect(page.getByRole('heading')).toBeVisible();
+			await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
+		}
+	});
+
 	test('signs up, confirms the email, signs in and gets a personal team to create projects in', async ({
 		page
 	}, testInfo) => {

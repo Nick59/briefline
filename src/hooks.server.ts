@@ -9,7 +9,15 @@ const isMachineEndpoint = (path: string) => path.startsWith('/api/') || path ===
 
 // OAuth clients are programs without a browser session; they authenticate with codes and tokens.
 const OAUTH_CLIENT_PATHS = ['/oauth/register', '/oauth/token', '/oauth/revoke'];
-const PUBLIC_PATHS = ['/login', '/signup', '/logout', '/forgot-password', ...OAUTH_CLIENT_PATHS];
+const PUBLIC_PATHS = [
+	'/login',
+	'/login/oidc',
+	'/login/oidc/callback',
+	'/signup',
+	'/logout',
+	'/forgot-password',
+	...OAUTH_CLIENT_PATHS
+];
 const PUBLIC_PREFIXES = ['/verify-email/', '/reset-password/', '/.well-known/'];
 const FORM_TYPE = /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)/i;
 const isPublic = (path: string) =>

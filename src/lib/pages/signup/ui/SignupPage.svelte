@@ -4,14 +4,15 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
-	import { AuthCard } from '#lib/shared/ui/auth-card/index.ts';
+	import { AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
 
 	interface Props {
 		next: string;
+		oidc: string | null;
 		form?: { error?: string; name?: string; email?: string } | null;
 	}
 
-	let { next, form }: Props = $props();
+	let { next, oidc, form }: Props = $props();
 	const login = $derived(
 		resolve('/login') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
 	);
@@ -55,6 +56,7 @@
 		{#if form?.error}<p class="text-sm text-danger" role="alert">{form.error}</p>{/if}
 		<Button type="submit">Sign up</Button>
 	</form>
+	{#if oidc}<SsoButton name={oidc} {next} />{/if}
 	{#snippet footer()}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() plus a same-site next -->
 		<p>Already registered? <a class="underline" href={login}>Sign in</a></p>
