@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
@@ -28,6 +29,13 @@
 	let secret = $state('');
 	let headers = $state<{ name: string; value: string; saved: boolean }[]>([]);
 	let busy = $state(false);
+	let chosenTeam = $state<string | null>(null);
+
+	const teams = $derived(
+		(page.data.teams ?? []) as { id: string; name: string; isPersonal: boolean }[]
+	);
+	// Teams come personal first, so the default is the personal team.
+	const team = $derived(chosenTeam ?? teams[0]?.id ?? '');
 
 	const provider = $derived(providers.find((p) => p.id === providerId));
 	const fields = $derived(provider?.settings.filter((s) => s.scope === 'connection') ?? []);
@@ -38,6 +46,7 @@
 		name = connection?.name ?? '';
 		settings = { ...connection?.settings };
 		secret = '';
+		chosenTeam = null;
 		headers = (connection?.headers ?? []).map((h) => ({ name: h.name, value: '', saved: true }));
 	}
 
@@ -71,6 +80,7 @@
 					'create_ticketing_connection',
 					{
 						name,
+						teamId: team || undefined,
 						provider: providerId,
 						settings: clean(),
 						headers: cleanHeaders(),
@@ -127,6 +137,19 @@
 				{/if}
 			</Field>
 			{#if provider}<p class="-mt-2 text-sm text-muted-foreground">{provider.description}</p>{/if}
+
+			{#if !connection && teams.length > 1}
+				<Field label="Team" for="connection-team" hint="Only projects of this team can use it.">
+					<ChoiceSelect
+						id="connection-team"
+						bind:value={() => team, (value) => (chosenTeam = value)}
+						options={teams.map((t) => ({
+							value: t.id,
+							label: t.isPersonal ? `${t.name} (personal)` : t.name
+						}))}
+					/>
+				</Field>
+			{/if}
 
 			<Field label="Name" for="connection-name" hint="Shown when a project picks a connection.">
 				<Input

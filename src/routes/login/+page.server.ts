@@ -35,7 +35,8 @@ export const actions: Actions = {
 		try {
 			await app().users.resendVerification(String(form.get('email') ?? ''), {
 				ip: clientIp(event),
-				baseUrl: baseUrl(event.url)
+				baseUrl: baseUrl(event.url),
+				next: safeNext(form.get('next'))
 			});
 		} catch (error) {
 			return formFailure(error);

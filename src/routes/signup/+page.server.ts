@@ -15,17 +15,15 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const name = String(form.get('name') ?? '');
 		const email = String(form.get('email') ?? '');
+		const next = safeNext(form.get('next'));
 		try {
 			await app().users.signup(
 				{ name, email, password: String(form.get('password') ?? '') },
-				{ ip: clientIp(event), baseUrl: baseUrl(event.url) }
+				{ ip: clientIp(event), baseUrl: baseUrl(event.url), next }
 			);
 		} catch (error) {
 			return formFailure(error, { name, email });
 		}
-		redirect(
-			303,
-			`/login?notice=check-email&next=${encodeURIComponent(safeNext(form.get('next')))}`
-		);
+		redirect(303, `/login?notice=check-email&next=${encodeURIComponent(next)}`);
 	}
 };

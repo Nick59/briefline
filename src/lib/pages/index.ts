@@ -17,3 +17,6 @@ export { default as ResetPasswordPage } from './reset-password/ui/ResetPasswordP
 export { default as VerifyEmailPage } from './verify-email/ui/VerifyEmailPage.svelte';
 export { default as OAuthConsentPage } from './oauth-consent/ui/OAuthConsentPage.svelte';
 export { default as ConnectedAppsPage } from './connected-apps/ui/ConnectedAppsPage.svelte';
+export { default as TeamsPage } from './teams/ui/TeamsPage.svelte';
+export { default as TeamSettingsPage } from './team-settings/ui/TeamSettingsPage.svelte';
+export { default as InvitePage } from './invite/ui/InvitePage.svelte';

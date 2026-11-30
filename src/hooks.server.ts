@@ -18,7 +18,7 @@ const PUBLIC_PATHS = [
 	'/forgot-password',
 	...OAUTH_CLIENT_PATHS
 ];
-const PUBLIC_PREFIXES = ['/verify-email/', '/reset-password/', '/.well-known/'];
+const PUBLIC_PREFIXES = ['/invite/', '/verify-email/', '/reset-password/', '/.well-known/'];
 const FORM_TYPE = /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)/i;
 const isPublic = (path: string) =>
 	PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));

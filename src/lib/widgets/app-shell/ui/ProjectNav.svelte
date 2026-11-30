@@ -16,6 +16,8 @@
 	import { StatusIcon } from '#lib/entities/work-status/index.ts';
 	import { ReadinessBadge } from '#lib/entities/epic/index.ts';
 	import { CreateProjectDialog } from '#lib/features/project-form/index.ts';
+	import * as Sidebar from '#lib/shared/ui/primitives/sidebar/index.js';
+	import { groupByTeam } from '../model/group-by-team.ts';
 	import { PROJECT_ZONE, useProjectOrder } from '#lib/features/reorder-projects/index.ts';
 	import { useEpicOrder } from '#lib/features/reorder-epics/index.ts';
 	import { pathIsWithin } from '#lib/shared/lib/path-match.ts';
@@ -34,7 +36,17 @@
 	const path = $derived(page.url.pathname);
 	const order = useProjectOrder(() => projects);
 	const { sortable } = order;
-	const dropBefore = $derived(sortable.active ? sortable.over?.beforeId : undefined);
+	const teams = $derived((page.data.teams ?? []) as { id: string; name: string }[]);
+	const grouped = $derived(teams.length > 1 && order.projects.length > 0);
+	const groups = $derived(
+		grouped
+			? groupByTeam(order.projects, teams)
+			: [{ teamId: '', name: '', projects: order.projects }]
+	);
+	// Each team is its own drop zone, so a drag never moves a project into another team.
+	const zoneOf = (teamId: string) => (teamId ? `${PROJECT_ZONE}:${teamId}` : PROJECT_ZONE);
+	const dropBeforeIn = (zone: string) =>
+		sortable.active && sortable.over?.zone === zone ? sortable.over.beforeId : undefined;
 
 	const EPIC_ZONE = 'nav-epics';
 	const HIDE_DONE_KEY = 'briefline:sidebar-hide-done';
@@ -155,94 +167,101 @@
 	<div
 		class="flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] flex-col overflow-y-auto"
 	>
-		<ul class="flex min-h-0 flex-col gap-0.5" {@attach sortable.zone(PROJECT_ZONE)}>
-			{#each order.projects as project (project.id)}
-				{@const active = project.key === activeProjectKey}
-				{@const showToggle = active && hasDone}
-				{@const projectHref = resolve('/projects/[project]', { project: project.key })}
-				<li class={active ? 'flex min-h-24 flex-col' : 'shrink-0'}>
-					{#if dropBefore === project.id}{@render dropLine()}{/if}
-					<div class="relative shrink-0">
-						<a
-							href={projectHref}
-							{@attach sortable.item(project.id, PROJECT_ZONE)}
-							onclick={onnavigate}
-							aria-current={path === projectHref ? 'page' : undefined}
-							class={cn(
-								'flex cursor-grab touch-manipulation items-center gap-2.5 rounded-md px-2 py-1 text-sm transition-colors duration-150 select-none [-webkit-touch-callout:none] hover:bg-sidebar-accent',
-								sortable.active?.id === project.id && 'opacity-40',
-								active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-							)}
-						>
-							<span
+		{#each groups as group (group.teamId)}
+			{@const zone = zoneOf(group.teamId)}
+			{@const dropBefore = dropBeforeIn(zone)}
+			{#if grouped}
+				<Sidebar.GroupLabel class="h-6 truncate text-[11px]">{group.name}</Sidebar.GroupLabel>
+			{/if}
+			<ul class="flex min-h-0 flex-col gap-0.5" {@attach sortable.zone(zone)}>
+				{#each group.projects as project (project.id)}
+					{@const active = project.key === activeProjectKey}
+					{@const showToggle = active && hasDone}
+					{@const projectHref = resolve('/projects/[project]', { project: project.key })}
+					<li class={active ? 'flex min-h-24 flex-col' : 'shrink-0'}>
+						{#if dropBefore === project.id}{@render dropLine()}{/if}
+						<div class="relative shrink-0">
+							<a
+								href={projectHref}
+								{@attach sortable.item(project.id, zone)}
+								onclick={onnavigate}
+								aria-current={path === projectHref ? 'page' : undefined}
 								class={cn(
-									'grid size-5 shrink-0 place-items-center rounded font-mono text-[9px] font-semibold',
-									active ? 'bg-brand text-brand-foreground' : 'bg-muted text-muted-foreground'
+									'flex cursor-grab touch-manipulation items-center gap-2.5 rounded-md px-2 py-1 text-sm transition-colors duration-150 select-none [-webkit-touch-callout:none] hover:bg-sidebar-accent',
+									sortable.active?.id === project.id && 'opacity-40',
+									active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
 								)}
 							>
-								{project.key.slice(0, 3)}
-							</span>
-							<span class="min-w-0 flex-1 truncate">{project.name}</span>
-							<span class={cn('flex shrink-0', showToggle && 'ml-7')}>
-								<ProgressRing
-									value={project.progress.percent}
-									size={16}
-									stroke={2.5}
-									tone="status-done"
-									showLabel={false}
-								/>
-							</span>
-						</a>
-						{#if showToggle}
-							<button
-								type="button"
-								onclick={toggleHideDone}
-								aria-pressed={hideDone}
-								aria-label={hideDone ? 'Show all epics' : 'Show in-progress epics only'}
-								title={hideDone ? 'Show all epics' : 'Show in-progress epics only'}
-								class="absolute top-1/2 right-7 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground"
-							>
-								{#if hideDone}
-									<SquareCodeIcon class="size-3.5" aria-hidden="true" />
-								{:else}
-									<ListIcon class="size-3.5" aria-hidden="true" />
-								{/if}
-							</button>
-						{/if}
-					</div>
-					{#if active}
-						<ul
-							class="my-1 ml-3 min-h-0 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] space-y-0.5 overflow-y-auto overscroll-contain border-l pl-1.5"
-							{@attach epicSortable.zone(EPIC_ZONE)}
-						>
-							{#each visibleEpics as epic (epic.id)}
-								{@render epicRow(epic, project.key)}
-							{:else}
-								<li class="px-2 py-1 text-xs text-muted-foreground">
-									{epicOrder.epics.length > 0 ? 'All epics done' : 'No epics yet'}
-								</li>
-							{/each}
-							{#if epicDropBefore === null}
-								<li aria-hidden="true">{@render dropLine()}</li>
-							{/if}
-							<li>
-								<a
-									href={resolve('/projects/[project]/settings', { project: project.key })}
-									onclick={onnavigate}
-									class="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground"
+								<span
+									class={cn(
+										'grid size-5 shrink-0 place-items-center rounded font-mono text-[9px] font-semibold',
+										active ? 'bg-brand text-brand-foreground' : 'bg-muted text-muted-foreground'
+									)}
 								>
-									<SettingsIcon class="size-3" />Settings
-								</a>
-							</li>
-						</ul>
-					{/if}
-				</li>
-			{:else}
-				<li class="px-2 py-1 text-xs text-muted-foreground">No projects yet</li>
-			{/each}
-			{#if order.projects.length > 0 && dropBefore === null}
-				<li aria-hidden="true">{@render dropLine()}</li>
-			{/if}
-		</ul>
+									{project.key.slice(0, 3)}
+								</span>
+								<span class="min-w-0 flex-1 truncate">{project.name}</span>
+								<span class={cn('flex shrink-0', showToggle && 'ml-7')}>
+									<ProgressRing
+										value={project.progress.percent}
+										size={16}
+										stroke={2.5}
+										tone="status-done"
+										showLabel={false}
+									/>
+								</span>
+							</a>
+							{#if showToggle}
+								<button
+									type="button"
+									onclick={toggleHideDone}
+									aria-pressed={hideDone}
+									aria-label={hideDone ? 'Show all epics' : 'Show in-progress epics only'}
+									title={hideDone ? 'Show all epics' : 'Show in-progress epics only'}
+									class="absolute top-1/2 right-7 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground"
+								>
+									{#if hideDone}
+										<SquareCodeIcon class="size-3.5" aria-hidden="true" />
+									{:else}
+										<ListIcon class="size-3.5" aria-hidden="true" />
+									{/if}
+								</button>
+							{/if}
+						</div>
+						{#if active}
+							<ul
+								class="my-1 ml-3 min-h-0 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] space-y-0.5 overflow-y-auto overscroll-contain border-l pl-1.5"
+								{@attach epicSortable.zone(EPIC_ZONE)}
+							>
+								{#each visibleEpics as epic (epic.id)}
+									{@render epicRow(epic, project.key)}
+								{:else}
+									<li class="px-2 py-1 text-xs text-muted-foreground">
+										{epicOrder.epics.length > 0 ? 'All epics done' : 'No epics yet'}
+									</li>
+								{/each}
+								{#if epicDropBefore === null}
+									<li aria-hidden="true">{@render dropLine()}</li>
+								{/if}
+								<li>
+									<a
+										href={resolve('/projects/[project]/settings', { project: project.key })}
+										onclick={onnavigate}
+										class="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground"
+									>
+										<SettingsIcon class="size-3" />Settings
+									</a>
+								</li>
+							</ul>
+						{/if}
+					</li>
+				{:else}
+					<li class="px-2 py-1 text-xs text-muted-foreground">No projects yet</li>
+				{/each}
+				{#if group.projects.length > 0 && dropBefore === null}
+					<li aria-hidden="true">{@render dropLine()}</li>
+				{/if}
+			</ul>
+		{/each}
 	</div>
 </div>
