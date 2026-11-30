@@ -36,10 +36,11 @@ describe('compile', () => {
 describe('transactions', () => {
 	const setup = async () => {
 		const db = await testDb();
+		await run(db, 'DROP TABLE IF EXISTS t');
 		await run(db, 'CREATE TABLE t (n integer)');
 		return db;
 	};
-	const count = async (db: Awaited<ReturnType<typeof setup>>) =>
+	const count = async (db: Awaited<Awaited<ReturnType<typeof setup>>>) =>
 		(await one<{ n: number }>(db, 'SELECT COUNT(*) AS n FROM t'))!.n;
 
 	it('rolls back when the callback throws', async () => {

@@ -6,15 +6,16 @@ import { profileGuidance } from '#lib/shared/domain/profile-guidance.ts';
 import { systemPrompt, userPrompt } from '../briefs/claude-translator.ts';
 import { BriefService } from '../briefs/service.ts';
 import type { BriefInput, BriefTranslator } from '../briefs/translator.ts';
-import { testApp } from '../../testing/app.ts';
+import { testApp, type TestApp } from '../../testing/app.ts';
 import type { UserProfile } from '#lib/shared/domain/types.ts';
+import { one } from '../../db/connection.ts';
 
-const run = (app: ReturnType<typeof testApp>['app'], name: string, input: object = {}) =>
-	execute(app, operationsByName.get(name)!, input, { actor: 'claude' }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const run = async (app: TestApp, name: string, input: object = {}) =>
+	(await execute(app, operationsByName.get(name)!, input, { actor: 'claude' })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const base = { name: 'Nick', role: 'developer', codingLevel: 'expert' } as const;
 
-const initialize = async (app: ReturnType<typeof testApp>['app']) =>
+const initialize = async (app: TestApp) =>
 	(
 		(await handleMcp(
 			app,
@@ -27,7 +28,7 @@ const initialize = async (app: ReturnType<typeof testApp>['app']) =>
 
 describe('user profile', () => {
 	it('is null before it is set, then stored and returned with guidance', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		expect(await run(app, 'get_user_profile')).toEqual({ profile: null, guidance: null });
 		const saved = await run(app, 'update_user_profile', {
 			...base,
@@ -52,11 +53,11 @@ describe('user profile', () => {
 			codingLevel: 'none'
 		});
 		expect(other.profile).toMatchObject({ roleOther: 'data analyst', language: null });
-		expect(app.db.prepare('SELECT COUNT(*) AS n FROM user_profile').get()).toEqual({ n: 1 });
+		expect(await one(app.db, 'SELECT COUNT(*) AS n FROM user_profile')).toEqual({ n: 1 });
 	});
 
 	it('rejects invalid input', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		for (const bad of [
 			{ ...base, name: '' },
 			{ ...base, name: 'x'.repeat(81) },
@@ -64,7 +65,9 @@ describe('user profile', () => {
 			{ ...base, codingLevel: 'god' },
 			{ role: 'qa', codingLevel: 'none' }
 		]) {
-			await expect(run(app, 'update_user_profile', bad)).rejects.toMatchObject({ status: 400 });
+			await expect(run(app, 'update_user_profile', bad)).rejects.toMatchObject({
+				status: 400
+			});
 		}
 		expect(await run(app, 'get_user_profile')).toEqual({ profile: null, guidance: null });
 	});
@@ -91,7 +94,7 @@ describe('user profile', () => {
 	});
 
 	it('is added to the MCP initialize instructions only when set', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		const before = await initialize(app);
 		expect(before).toContain('get_last_session');
 		expect(before).toContain('register_agent');
@@ -122,9 +125,9 @@ describe('user profile', () => {
 	});
 
 	it('passes the guidance to the translator when a spec is translated', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'PR', name: 'Profile' }, 'test');
-		const spec = app.specs.createForProject('PR', { title: 'S', content: 'Body' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'PR', name: 'Profile' }, 'test');
+		const spec = await app.specs.createForProject('PR', { title: 'S', content: 'Body' }, 'test');
 		const seen: BriefInput[] = [];
 		const translator: BriefTranslator = {
 			id: 'fake',
@@ -145,10 +148,10 @@ describe('user profile', () => {
 	});
 
 	it('logs dashboard actions under the profile name', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'DB', name: 'Dash' }, 'test');
-		expect(app.profile.dashboardActor()).toBe('dashboard');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'DB', name: 'Dash' }, 'test');
+		expect(await app.profile.dashboardActor()).toBe('dashboard');
 		await run(app, 'update_user_profile', base);
-		expect(app.profile.dashboardActor()).toBe('Nick');
+		expect(await app.profile.dashboardActor()).toBe('Nick');
 	});
 });

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { testApp } from '../testing/app.ts';
+import { testApp, type TestApp } from '../testing/app.ts';
 import { compactSchema, handleMcp } from '../mcp/handler.ts';
 import { matchRoute } from './router.ts';
 import { buildOpenApi } from './openapi.ts';
 import { operations, operationsByName } from './operations.ts';
 import { execute } from './execute.ts';
+import { one } from '../db/connection.ts';
 
 describe('router', () => {
 	it('matches operations and reports allowed methods', () => {
@@ -33,17 +34,22 @@ describe('openapi', () => {
 type McpReply = Record<string, any>;
 
 describe('mcp', () => {
-	const call = (
-		app: ReturnType<typeof testApp>['app'],
+	const call = async (
+		app: TestApp,
 		method: string,
 		params?: object,
 		id: number | undefined = 1,
 		options?: { allTools?: boolean }
 	) =>
-		handleMcp(app, { jsonrpc: '2.0', id, method, params }, 'claude', options) as Promise<McpReply>;
+		(await handleMcp(
+			app,
+			{ jsonrpc: '2.0', id, method, params },
+			'claude',
+			options
+		)) as Promise<McpReply>;
 
 	it('initializes with instructions and lists every operation as a tool', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		const init = await call(app, 'initialize', { protocolVersion: '2025-06-18' });
 		expect(init.result.protocolVersion).toBe('2025-06-18');
 		expect(init.result.instructions).toContain('set_task_stage_status');
@@ -58,7 +64,7 @@ describe('mcp', () => {
 	describe('tool list', () => {
 		type Tool = { name: string; description: string; inputSchema: object };
 		const list = async (allTools?: boolean) => {
-			const { app } = testApp();
+			const { app } = await testApp();
 			return (await call(app, 'tools/list', undefined, 1, { allTools })).result.tools as Tool[];
 		};
 
@@ -72,7 +78,7 @@ describe('mcp', () => {
 		});
 
 		it('lists set_project_ticketing nowhere and refuses to call it', async () => {
-			const { app } = testApp();
+			const { app } = await testApp();
 			for (const allTools of [false, true])
 				expect((await list(allTools)).map((t) => t.name)).not.toContain('set_project_ticketing');
 			const result = await call(app, 'tools/call', {
@@ -84,7 +90,7 @@ describe('mcp', () => {
 		});
 
 		it('keeps hidden tools callable', async () => {
-			const { app } = testApp();
+			const { app } = await testApp();
 			const result = (
 				await call(app, 'tools/call', { name: 'list_ticketing_connections', arguments: {} })
 			).result;
@@ -136,13 +142,13 @@ describe('mcp', () => {
 	});
 
 	it('runs tools and reports domain errors as tool errors', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		const created = await call(app, 'tools/call', {
 			name: 'create_project',
 			arguments: { key: 'AI', name: 'Agents' }
 		});
 		expect(created.result.structuredContent.key).toBe('AI');
-		expect(app.activity.forProject('AI').items[0].actor).toBe('claude');
+		expect((await app.activity.forProject('AI')).items[0].actor).toBe('claude');
 
 		const missing = await call(app, 'tools/call', {
 			name: 'get_epic',
@@ -158,9 +164,9 @@ describe('mcp', () => {
 	});
 
 	it('requires the agent to write the human brief over MCP only', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'BR', name: 'Briefs' }, 'test');
-		app.epics.create('BR', { title: 'E' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'BR', name: 'Briefs' }, 'test');
+		await app.epics.create('BR', { title: 'E' }, 'test');
 		const brief = {
 			summary: 'Checkout gets faster.',
 			whyItMatters: 'Fewer abandoned carts.',
@@ -222,8 +228,8 @@ describe('mcp', () => {
 		});
 		expect(epicPlan.isError).toBe(true);
 
-		const http = (name: string, input: object) =>
-			execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' }) as Promise<{
+		const http = async (name: string, input: object) =>
+			(await execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' })) as Promise<{
 				brief: unknown;
 			}>;
 		const plain = await http('add_spec', { epic: 'BR-E1', title: 'Human', content: 'text' });
@@ -237,7 +243,7 @@ describe('mcp', () => {
 	});
 
 	it('answers notifications with nothing and supports batches', async () => {
-		const { app } = testApp();
+		const { app } = await testApp();
 		expect(await call(app, 'notifications/initialized', undefined, undefined)).toBeNull();
 		const batch = await handleMcp(
 			app,
@@ -263,14 +269,14 @@ describe('project specs', () => {
 		effort: 'S',
 		readingMinutes: 1
 	};
-	const run = (app: ReturnType<typeof testApp>['app'], name: string, input: object) =>
-		execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' }) as Promise<
+	const run = async (app: TestApp, name: string, input: object) =>
+		(await execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' })) as Promise<
 			Record<string, unknown> & { id: string }
 		>;
 
 	it('creates project specs and includes them in get_project', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
 		const created = await run(app, 'add_spec', {
 			project: 'SHOP',
 			title: 'Conventions',
@@ -282,21 +288,21 @@ describe('project specs', () => {
 		expect(specs.map((s) => s.id)).toEqual([created.id]);
 		expect(specs[0]).not.toHaveProperty('content');
 		expect(
-			app.activity.forProject('SHOP').items.find((item) => item.action === 'spec.created')
+			(await app.activity.forProject('SHOP')).items.find((item) => item.action === 'spec.created')
 		).toMatchObject({ epicId: null });
 	});
 
 	it('does not leak project specs into epics', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.epics.create('SHOP', { title: 'E' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.epics.create('SHOP', { title: 'E' }, 'test');
 		await run(app, 'add_spec', { project: 'SHOP', title: 'P', content: 'x' });
-		expect(app.specs.listForEpic('SHOP-E1', true)).toEqual([]);
+		expect(await app.specs.listForEpic('SHOP-E1', true)).toEqual([]);
 	});
 
 	it('updates, translates and deletes a project spec', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
 		const { id } = await run(app, 'add_spec', {
 			project: 'SHOP',
 			title: 'Arch',
@@ -317,18 +323,18 @@ describe('project specs', () => {
 	});
 
 	it('removes project specs with the project', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
 		await run(app, 'add_spec', { project: 'SHOP', title: 'P', content: 'x' });
-		app.projects.delete('SHOP');
-		expect(app.db.prepare('SELECT COUNT(*) AS n FROM specs').get()).toEqual({ n: 0 });
+		await app.projects.delete('SHOP');
+		expect(await one(app.db, 'SELECT COUNT(*) AS n FROM specs')).toEqual({ n: 0 });
 	});
 
 	it('requires a brief over MCP', async () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		const tool = (args: object) =>
-			handleMcp(
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		const tool = async (args: object) =>
+			(await handleMcp(
 				app,
 				{
 					jsonrpc: '2.0',
@@ -337,7 +343,7 @@ describe('project specs', () => {
 					params: { name: 'add_spec', arguments: args }
 				},
 				'claude'
-			) as Promise<McpReply>;
+			)) as Promise<McpReply>;
 		const list = (await handleMcp(
 			app,
 			{ jsonrpc: '2.0', id: 1, method: 'tools/list' },
@@ -355,10 +361,10 @@ describe('project specs', () => {
 });
 
 describe('viewed specs', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		const spec = app.specs.createForProject('SHOP', { title: 'S', content: 'one' }, 'test');
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		const spec = await app.specs.createForProject('SHOP', { title: 'S', content: 'one' }, 'test');
 		return { app, id: spec.id };
 	};
 	const brief = {
@@ -374,71 +380,71 @@ describe('viewed specs', () => {
 	};
 
 	it('is marked by opening in the dashboard, not by API reads', async () => {
-		const { app, id } = setup();
-		const get = () =>
-			execute(
+		const { app, id } = await setup();
+		const get = async () =>
+			(await execute(
 				app,
 				operationsByName.get('get_spec')!,
 				{ spec: id },
 				{ actor: 'claude' }
-			) as Promise<{
+			)) as Promise<{
 				viewedAt: string | null;
 			}>;
 		expect((await get()).viewedAt).toBeNull();
-		expect(app.specs.listForProject('SHOP')[0].viewedAt).toBeNull();
-		const before = app.activity.forProject('SHOP').total;
-		app.specs.markViewed(id);
+		expect((await app.specs.listForProject('SHOP'))[0].viewedAt).toBeNull();
+		const before = (await app.activity.forProject('SHOP')).total;
+		await app.specs.markViewed(id);
 		expect((await get()).viewedAt).not.toBeNull();
-		expect(app.specs.listForProject('SHOP')[0].viewedAt).not.toBeNull();
-		expect(app.activity.forProject('SHOP').total).toBe(before);
+		expect((await app.specs.listForProject('SHOP'))[0].viewedAt).not.toBeNull();
+		expect((await app.activity.forProject('SHOP')).total).toBe(before);
 	});
 
-	it('resets when the content changes but not for brief-only changes', () => {
-		const { app, id } = setup();
-		app.specs.markViewed(id);
-		app.specs.update(id, { brief }, 'claude');
-		expect(app.specs.get(id).viewedAt).not.toBeNull();
-		app.specs.update(id, { title: 'Renamed' }, 'claude');
-		expect(app.specs.get(id).viewedAt).not.toBeNull();
-		app.specs.update(id, { content: 'two' }, 'claude');
-		expect(app.specs.get(id).viewedAt).toBeNull();
+	it('resets when the content changes but not for brief-only changes', async () => {
+		const { app, id } = await setup();
+		await app.specs.markViewed(id);
+		await app.specs.update(id, { brief }, 'claude');
+		expect((await app.specs.get(id)).viewedAt).not.toBeNull();
+		await app.specs.update(id, { title: 'Renamed' }, 'claude');
+		expect((await app.specs.get(id)).viewedAt).not.toBeNull();
+		await app.specs.update(id, { content: 'two' }, 'claude');
+		expect((await app.specs.get(id)).viewedAt).toBeNull();
 	});
 
 	it('keeps the viewed state when a brief is translated', async () => {
-		const { app, id } = setup();
-		app.specs.markViewed(id);
+		const { app, id } = await setup();
+		await app.specs.markViewed(id);
 		await app.specs.translate(id, 'dashboard', 'heuristic');
-		expect(app.specs.get(id).viewedAt).not.toBeNull();
+		expect((await app.specs.get(id)).viewedAt).not.toBeNull();
 	});
 });
 
 describe('epic questions', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.epics.create(
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.epics.create(
 			'SHOP',
 			{ title: 'Checkout', tasks: [{ title: 'One' }, { title: 'Two' }] },
 			'test'
 		);
-		app.epics.approveSpecs('SHOP-E1', 'dashboard');
+		await app.epics.approveSpecs('SHOP-E1', 'dashboard');
 		return app;
 	};
-	type App = ReturnType<typeof setup>;
-	const run = (app: App, name: string, input: object, actor = 'dashboard') =>
-		execute(app, operationsByName.get(name)!, input, { actor }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-	const ask = (app: App, ...questions: string[]) =>
-		run(
+	type App = Awaited<ReturnType<typeof setup>>;
+	const run = async (app: App, name: string, input: object, actor = 'dashboard') =>
+		(await execute(app, operationsByName.get(name)!, input, { actor })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	const ask = async (app: App, ...questions: string[]) =>
+		(await run(
 			app,
 			'add_epic_questions',
 			{ epic: 'SHOP-E1', questions: questions.map((question) => ({ question })) },
 			'claude'
-		) as Promise<{ id: string }[]>;
+		)) as Promise<{ id: string }[]>;
 	const start = (app: App, task = 'SHOP-1') =>
 		run(app, 'set_task_stage_status', { task, stage: 'dev', status: 'in_progress' });
 
 	it('adds, lists, filters and returns questions with the epic', async () => {
-		const app = setup();
+		const app = await setup();
 		const [first] = await run(
 			app,
 			'add_epic_questions',
@@ -485,10 +491,10 @@ describe('epic questions', () => {
 	});
 
 	it('lists a short question message with the question id in activity', async () => {
-		const app = setup();
+		const app = await setup();
 		const [q] = await ask(app, '**Which** database should we use?');
 		await run(app, 'update_question', { question: q.id, answer: 'Postgres' }, 'nick');
-		const { items } = app.activity.list({});
+		const { items } = await app.activity.list({});
 		const answered = items.find((i) => i.action === 'question.answered')!;
 		expect(answered.message).toBe('Answered \u201cWhich database should we use?\u201d: Postgres');
 		expect(answered.data.questionId).toBe(q.id);
@@ -497,7 +503,7 @@ describe('epic questions', () => {
 	});
 
 	it('answers, ignores, reopens, updates and deletes', async () => {
-		const app = setup();
+		const app = await setup();
 		const [q] = await ask(app, 'Which?');
 		const answered = await run(
 			app,
@@ -530,7 +536,7 @@ describe('epic questions', () => {
 	});
 
 	it('replies in a thread without changing its status', async () => {
-		const app = setup();
+		const app = await setup();
 		const [q] = await ask(app, 'Which?');
 		const first = await run(app, 'reply_to_question', { question: q.id, body: 'More **detail**' });
 		expect(first).toMatchObject({ questionId: q.id, author: 'dashboard', body: 'More **detail**' });
@@ -543,9 +549,9 @@ describe('epic questions', () => {
 			'dashboard',
 			'claude'
 		]);
-		expect(app.questions.get(q.id).messages).toHaveLength(2);
+		expect((await app.questions.get(q.id)).messages).toHaveLength(2);
 
-		const { items } = app.activity.list({});
+		const { items } = await app.activity.list({});
 		const replied = items.find((i) => i.action === 'question.replied')!;
 		expect(replied.message).toBe('Replied in thread \u201cWhich?\u201d');
 		expect(replied.data).toMatchObject({ questionId: q.id, body: 'Noted' });
@@ -557,7 +563,7 @@ describe('epic questions', () => {
 	});
 
 	it('replies over MCP', async () => {
-		const app = setup();
+		const app = await setup();
 		const [q] = await ask(app, 'Which?');
 		const reply = (await handleMcp(
 			app,
@@ -570,11 +576,11 @@ describe('epic questions', () => {
 			'claude'
 		)) as McpReply;
 		expect(reply.result.structuredContent).toMatchObject({ author: 'claude', body: 'From agent' });
-		expect(app.questions.get(q.id).messages).toHaveLength(1);
+		expect((await app.questions.get(q.id)).messages).toHaveLength(1);
 	});
 
 	it('refuses to start a task while questions are open', async () => {
-		const app = setup();
+		const app = await setup();
 		const [a, b] = await ask(app, 'One?', 'Two?');
 		const blocked = await start(app).catch((e) => e);
 		expect(blocked).toMatchObject({
@@ -596,7 +602,7 @@ describe('epic questions', () => {
 		await expect(
 			run(app, 'update_task', { task: 'SHOP-1', stages: { test: 'in_progress' } })
 		).rejects.toMatchObject({ status: 409 });
-		expect(app.tasks.get('SHOP-1').stages.dev).toBe('todo');
+		expect((await app.tasks.get('SHOP-1')).stages.dev).toBe('todo');
 		await run(app, 'move_task', { task: 'SHOP-1', beforeTask: null });
 
 		await run(app, 'update_question', { question: a.id, answer: 'x' });
@@ -606,7 +612,7 @@ describe('epic questions', () => {
 	});
 
 	it('lets started work continue and allows moving back to todo', async () => {
-		const app = setup();
+		const app = await setup();
 		await start(app);
 		await ask(app, 'Late question?');
 		await expect(
@@ -622,7 +628,7 @@ describe('epic questions', () => {
 	});
 
 	it('blocks over MCP and reports the message as a tool error', async () => {
-		const app = setup();
+		const app = await setup();
 		await ask(app, 'Which?');
 		const reply = (await handleMcp(
 			app,
@@ -648,23 +654,22 @@ describe('epic questions', () => {
 	});
 
 	it('is removed with the epic', async () => {
-		const app = setup();
+		const app = await setup();
 		await ask(app, 'Which?');
-		app.epics.delete('SHOP-E1', 'test');
-		expect(app.db.prepare('SELECT COUNT(*) AS n FROM epic_questions').get()).toEqual({ n: 0 });
+		await app.epics.delete('SHOP-E1', 'test');
+		expect(await one(app.db, 'SELECT COUNT(*) AS n FROM epic_questions')).toEqual({ n: 0 });
 	});
 
 	it('logs who asked, edited, answered, ignored, reopened and deleted', async () => {
-		const app = setup();
+		const app = await setup();
 		const [a, b] = await ask(app, 'Which?', 'Why?');
 		await run(app, 'update_question', { question: a.id, context: 'More' }, 'nick');
 		await run(app, 'update_question', { question: a.id, answer: 'x' }, 'nick');
 		await run(app, 'update_question', { question: b.id, status: 'ignored' }, 'nick');
 		await run(app, 'update_question', { question: b.id, status: 'open' }, 'nick');
 		await run(app, 'delete_question', { question: b.id }, 'nick');
-		const entries = app.activity
-			.forEpic('SHOP-E1')
-			.items.filter((i) => i.action.startsWith('question.'))
+		const entries = (await app.activity.forEpic('SHOP-E1')).items
+			.filter((i) => i.action.startsWith('question.'))
 			.map((i) => [i.action, i.actor, i.message])
 			.sort((x, y) => x[0].localeCompare(y[0]));
 		expect(entries).toEqual([
@@ -679,30 +684,34 @@ describe('epic questions', () => {
 });
 
 describe('project order', () => {
-	const run = (app: ReturnType<typeof testApp>['app'], name: string, input: object) =>
-		execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' }) as Promise<
+	const run = async (app: TestApp, name: string, input: object) =>
+		(await execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' })) as Promise<
 			Record<string, unknown>
 		>;
-	const keys = async (app: ReturnType<typeof testApp>['app']) =>
+	const keys = async (app: TestApp) =>
 		((await run(app, 'list_projects', {})) as unknown as { key: string }[]).map((p) => p.key);
-	function setup() {
-		const { app } = testApp();
-		for (const key of ['AAA', 'BBB', 'CCC', 'DDD']) app.projects.create({ key, name: key }, 'test');
+	async function setup() {
+		const { app } = await testApp();
+		for (const key of ['AAA', 'BBB', 'CCC', 'DDD'])
+			await app.projects.create({ key, name: key }, 'test');
 		return app;
 	}
 
 	it('puts new projects last', async () => {
-		const app = setup();
+		const app = await setup();
 		expect(await keys(app)).toEqual(['AAA', 'BBB', 'CCC', 'DDD']);
-		app.projects.create({ key: 'ABB', name: 'Abb' }, 'test');
+		await app.projects.create({ key: 'ABB', name: 'Abb' }, 'test');
 		expect(await keys(app)).toEqual(['AAA', 'BBB', 'CCC', 'DDD', 'ABB']);
 	});
 
 	it('moves a project before another one, by key or id, and reflects it in list_projects', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'move_project', { project: 'DDD', beforeProject: 'BBB' });
 		expect(await keys(app)).toEqual(['AAA', 'DDD', 'BBB', 'CCC']);
-		await run(app, 'move_project', { project: 'AAA', beforeProject: app.projects.get('CCC').id });
+		await run(app, 'move_project', {
+			project: 'AAA',
+			beforeProject: (await app.projects.get('CCC')).id
+		});
 		expect(await keys(app)).toEqual(['DDD', 'BBB', 'AAA', 'CCC']);
 		expect(await run(app, 'move_project', { project: 'bbb', beforeProject: 'DDD' })).toMatchObject({
 			key: 'BBB',
@@ -711,7 +720,7 @@ describe('project order', () => {
 	});
 
 	it('moves a project last with null or no target', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'move_project', { project: 'AAA', beforeProject: null });
 		expect(await keys(app)).toEqual(['BBB', 'CCC', 'DDD', 'AAA']);
 		await run(app, 'move_project', { project: 'BBB' });
@@ -719,13 +728,13 @@ describe('project order', () => {
 	});
 
 	it('leaves the order alone when moving before itself', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'move_project', { project: 'BBB', beforeProject: 'BBB' });
 		expect(await keys(app)).toEqual(['AAA', 'BBB', 'CCC', 'DDD']);
 	});
 
 	it('rejects unknown projects and targets', async () => {
-		const app = setup();
+		const app = await setup();
 		await expect(run(app, 'move_project', { project: 'NOPE' })).rejects.toMatchObject({
 			status: 404
 		});
@@ -736,9 +745,9 @@ describe('project order', () => {
 	});
 
 	it('does not log a reorder and keeps order valid after a delete', async () => {
-		const app = setup();
+		const app = await setup();
 		const totals = () =>
-			['AAA', 'BBB', 'CCC', 'DDD'].map((key) => app.activity.forProject(key).total);
+			['AAA', 'BBB', 'CCC', 'DDD'].map(async (key) => (await app.activity.forProject(key)).total);
 		const before = totals();
 		await run(app, 'move_project', { project: 'DDD', beforeProject: 'AAA' });
 		expect(totals()).toEqual(before);
@@ -749,18 +758,18 @@ describe('project order', () => {
 });
 
 describe('task comments', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.epics.create('SHOP', { title: 'Checkout', tasks: [{ title: 'One' }] }, 'test');
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.epics.create('SHOP', { title: 'Checkout', tasks: [{ title: 'One' }] }, 'test');
 		return app;
 	};
-	type App = ReturnType<typeof setup>;
-	const run = (app: App, name: string, input: object, actor = 'dashboard') =>
-		execute(app, operationsByName.get(name)!, input, { actor }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	type App = Awaited<ReturnType<typeof setup>>;
+	const run = async (app: App, name: string, input: object, actor = 'dashboard') =>
+		(await execute(app, operationsByName.get(name)!, input, { actor })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 	it('adds a comment over REST with 201 and shows it in get_task and get_epic', async () => {
-		const app = setup();
+		const app = await setup();
 		expect(operationsByName.get('add_task_comment')).toMatchObject({
 			method: 'POST',
 			path: '/tasks/{task}/comments',
@@ -787,7 +796,7 @@ describe('task comments', () => {
 	});
 
 	it('lets agents change only their own comments and the person only theirs', async () => {
-		const app = setup();
+		const app = await setup();
 		const comment = await run(app, 'add_task_comment', { task: 'SHOP-1', body: 'a' }, 'claude');
 		await expect(
 			run(app, 'update_task_comment', { comment: comment.id, body: 'b' }, 'codex')
@@ -813,7 +822,7 @@ describe('task comments', () => {
 	});
 
 	it('comments over MCP', async () => {
-		const app = setup();
+		const app = await setup();
 		const reply = (await handleMcp(
 			app,
 			{
@@ -828,7 +837,7 @@ describe('task comments', () => {
 			author: 'claude',
 			body: 'Blocked on API'
 		});
-		expect(app.tasks.detail('SHOP-1').comments).toHaveLength(1);
+		expect((await app.tasks.detail('SHOP-1')).comments).toHaveLength(1);
 		const init = (await handleMcp(
 			app,
 			{ jsonrpc: '2.0', id: 2, method: 'initialize', params: {} },
@@ -839,32 +848,32 @@ describe('task comments', () => {
 });
 
 describe('epic order', () => {
-	const run = (app: ReturnType<typeof testApp>['app'], name: string, input: object) =>
-		execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' }) as Promise<
+	const run = async (app: TestApp, name: string, input: object) =>
+		(await execute(app, operationsByName.get(name)!, input, { actor: 'dashboard' })) as Promise<
 			Record<string, unknown>
 		>;
-	const keys = async (app: ReturnType<typeof testApp>['app'], project = 'AAA') =>
+	const keys = async (app: TestApp, project = 'AAA') =>
 		(
 			(await run(app, 'get_project', { project })) as unknown as { epics: { key: string }[] }
 		).epics.map((e) => e.key);
-	function setup() {
-		const { app } = testApp();
+	async function setup() {
+		const { app } = await testApp();
 		for (const key of ['AAA', 'BBB']) {
-			app.projects.create({ key, name: key }, 'test');
-			for (const title of ['One', 'Two', 'Three']) app.epics.create(key, { title }, 'test');
+			await app.projects.create({ key, name: key }, 'test');
+			for (const title of ['One', 'Two', 'Three']) await app.epics.create(key, { title }, 'test');
 		}
 		return app;
 	}
 
 	it('lists epics in creation order and puts new epics last', async () => {
-		const app = setup();
+		const app = await setup();
 		expect(await keys(app)).toEqual(['AAA-E1', 'AAA-E2', 'AAA-E3']);
-		app.epics.create('AAA', { title: 'Four' }, 'test');
+		await app.epics.create('AAA', { title: 'Four' }, 'test');
 		expect(await keys(app)).toEqual(['AAA-E1', 'AAA-E2', 'AAA-E3', 'AAA-E4']);
 	});
 
 	it('moves an epic before another one or last, without touching other projects', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'move_epic', { epic: 'AAA-E3', beforeEpic: 'AAA-E1' });
 		expect(await keys(app)).toEqual(['AAA-E3', 'AAA-E1', 'AAA-E2']);
 		await run(app, 'move_epic', { epic: 'AAA-E3', beforeEpic: null });
@@ -875,12 +884,20 @@ describe('epic order', () => {
 	});
 
 	it('lists the epics ready to work on, in the user order', async () => {
-		const app = setup();
-		app.questions.add('AAA-E1', { questions: [{ question: 'Which?' }] }, 'claude');
-		app.epics.create('AAA', { title: 'Unapproved', specs: [{ title: 'S', content: 'x' }] }, 'test');
-		app.epics.create('AAA', { title: 'Approved', specs: [{ title: 'S', content: 'x' }] }, 'test');
-		app.epics.approveSpecs('AAA-E5', 'test');
-		app.epics.create('AAA', { title: 'Finished', tasks: [{ title: 'T' }] }, 'test');
+		const app = await setup();
+		await app.questions.add('AAA-E1', { questions: [{ question: 'Which?' }] }, 'claude');
+		await app.epics.create(
+			'AAA',
+			{ title: 'Unapproved', specs: [{ title: 'S', content: 'x' }] },
+			'test'
+		);
+		await app.epics.create(
+			'AAA',
+			{ title: 'Approved', specs: [{ title: 'S', content: 'x' }] },
+			'test'
+		);
+		await app.epics.approveSpecs('AAA-E5', 'test');
+		await app.epics.create('AAA', { title: 'Finished', tasks: [{ title: 'T' }] }, 'test');
 		for (const stage of ['dev', 'test', 'deploy'])
 			await run(app, 'set_task_stage_status', { task: 'AAA-1', stage, status: 'done' });
 		const todo = async () =>
@@ -896,7 +913,7 @@ describe('epic order', () => {
 	});
 
 	it('rejects a target from another project and unknown epics', async () => {
-		const app = setup();
+		const app = await setup();
 		await expect(
 			run(app, 'move_epic', { epic: 'AAA-E1', beforeEpic: 'BBB-E1' })
 		).rejects.toMatchObject({ status: 400 });
@@ -907,33 +924,33 @@ describe('epic order', () => {
 	});
 
 	it('does not log a reorder', async () => {
-		const app = setup();
-		const before = app.activity.forProject('AAA').total;
+		const app = await setup();
+		const before = (await app.activity.forProject('AAA')).total;
 		await run(app, 'move_epic', { epic: 'AAA-E2', beforeEpic: 'AAA-E1' });
-		expect(app.activity.forProject('AAA').total).toBe(before);
+		expect((await app.activity.forProject('AAA')).total).toBe(before);
 	});
 });
 
 describe('cancelling tasks', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.epics.create(
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.epics.create(
 			'SHOP',
 			{ title: 'Checkout', tasks: [{ title: 'One' }, { title: 'Two' }] },
 			'test'
 		);
-		app.epics.approveSpecs('SHOP-E1', 'dashboard');
+		await app.epics.approveSpecs('SHOP-E1', 'dashboard');
 		return app;
 	};
-	type App = ReturnType<typeof setup>;
-	const run = (app: App, name: string, input: object) =>
-		execute(app, operationsByName.get(name)!, input, { actor: 'claude' }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	type App = Awaited<ReturnType<typeof setup>>;
+	const run = async (app: App, name: string, input: object) =>
+		(await execute(app, operationsByName.get(name)!, input, { actor: 'claude' })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 	it('leaves a cancelled task out of progress until it is restored', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'set_task_stage_status', { task: 'SHOP-1', stage: 'dev', status: 'done' });
-		expect(app.epics.detail('SHOP-E1').progress.stages.dev.total).toBe(2);
+		expect((await app.epics.detail('SHOP-E1')).progress.stages.dev.total).toBe(2);
 
 		const cancelled = await run(app, 'update_task', {
 			task: 'SHOP-2',
@@ -941,21 +958,21 @@ describe('cancelling tasks', () => {
 			cancelReason: 'Out of scope'
 		});
 		expect(cancelled.cancelledAt).not.toBeNull();
-		const epic = app.epics.detail('SHOP-E1');
+		const epic = await app.epics.detail('SHOP-E1');
 		expect(epic.tasks).toHaveLength(2);
 		expect(epic.progress.stages.dev).toMatchObject({ total: 1, done: 1, percent: 100 });
-		expect(app.projects.list()[0].progress.stages.dev.total).toBe(1);
-		expect(app.activity.forProject('SHOP').items[0].message).toBe(
+		expect((await app.projects.list())[0].progress.stages.dev.total).toBe(1);
+		expect((await app.activity.forProject('SHOP')).items[0].message).toBe(
 			'Cancelled task SHOP-2 — Out of scope'
 		);
 
 		const restored = await run(app, 'update_task', { task: 'SHOP-2', cancelled: false });
 		expect(restored.cancelledAt).toBeNull();
-		expect(app.epics.detail('SHOP-E1').progress.stages.dev.total).toBe(2);
+		expect((await app.epics.detail('SHOP-E1')).progress.stages.dev.total).toBe(2);
 	});
 
 	it('refuses stage changes on a cancelled task', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', cancelled: true });
 		await expect(
 			run(app, 'set_task_stage_status', { task: 'SHOP-1', stage: 'dev', status: 'done' })
@@ -972,7 +989,7 @@ describe('cancelling tasks', () => {
 	});
 
 	it('is idempotent and logs once', async () => {
-		const app = setup();
+		const app = await setup();
 		const first = await run(app, 'update_task', { task: 'SHOP-1', cancelled: true });
 		const again = await run(app, 'update_task', {
 			task: 'SHOP-1',
@@ -982,15 +999,14 @@ describe('cancelling tasks', () => {
 		expect(again.cancelledAt).toBe(first.cancelledAt);
 		await run(app, 'update_task', { task: 'SHOP-1', cancelled: false });
 		await run(app, 'update_task', { task: 'SHOP-1', cancelled: false });
-		const types = app.activity
-			.forProject('SHOP')
-			.items.map((item) => item.action)
+		const types = (await app.activity.forProject('SHOP')).items
+			.map((item) => item.action)
 			.filter((action) => action === 'task.cancelled' || action === 'task.restored');
 		expect(types.sort()).toEqual(['task.cancelled', 'task.restored']);
 	});
 
 	it('restores and changes a stage in one call, and refuses cancelling with a stage change', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', cancelled: true });
 		const task = await run(app, 'update_task', {
 			task: 'SHOP-1',
@@ -1001,11 +1017,11 @@ describe('cancelling tasks', () => {
 		await expect(
 			run(app, 'update_task', { task: 'SHOP-1', cancelled: true, stages: { test: 'done' } })
 		).rejects.toThrow('Task SHOP-1 is cancelled; restore it first');
-		expect(app.tasks.get('SHOP-1').cancelledAt).toBeNull();
+		expect((await app.tasks.get('SHOP-1')).cancelledAt).toBeNull();
 	});
 
 	it('refuses cancelReason without cancelled: true', async () => {
-		const app = setup();
+		const app = await setup();
 		await expect(run(app, 'update_task', { task: 'SHOP-1', cancelReason: 'x' })).rejects.toThrow(
 			'cancelReason'
 		);
@@ -1016,19 +1032,19 @@ describe('cancelling tasks', () => {
 });
 
 describe('merged operations', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.projects.create({ key: 'other', name: 'Other' }, 'test');
-		app.epics.create('SHOP', { title: 'E', tasks: [{ title: 'T' }] }, 'test');
-		app.epics.create('OTHER', { title: 'F' }, 'test');
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.projects.create({ key: 'other', name: 'Other' }, 'test');
+		await app.epics.create('SHOP', { title: 'E', tasks: [{ title: 'T' }] }, 'test');
+		await app.epics.create('OTHER', { title: 'F' }, 'test');
 		return app;
 	};
-	const run = (app: ReturnType<typeof setup>, name: string, input: object) =>
-		execute(app, operationsByName.get(name)!, input, { actor: 'claude' }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	const run = async (app: Awaited<ReturnType<typeof setup>>, name: string, input: object) =>
+		(await execute(app, operationsByName.get(name)!, input, { actor: 'claude' })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 	it('add_spec works for each owner and get_project, get_epic and get_task list them', async () => {
-		const app = setup();
+		const app = await setup();
 		const p = await run(app, 'add_spec', { project: 'SHOP', title: 'P' });
 		const e = await run(app, 'add_spec', { epic: 'SHOP-E1', title: 'E' });
 		const t = await run(app, 'add_spec', { task: 'SHOP-1', title: 'T' });
@@ -1044,7 +1060,7 @@ describe('merged operations', () => {
 	});
 
 	it('rejects zero or several spec owners', async () => {
-		const app = setup();
+		const app = await setup();
 		const message = 'Send exactly one of project, epic or task';
 		await expect(run(app, 'add_spec', { title: 'x' })).rejects.toThrow(message);
 		await expect(
@@ -1053,8 +1069,12 @@ describe('merged operations', () => {
 	});
 
 	it('update_question answers, ignores and reopens through status', async () => {
-		const app = setup();
-		const [q] = app.questions.add('SHOP-E1', { questions: [{ question: 'Which?' }] }, 'claude');
+		const app = await setup();
+		const [q] = await app.questions.add(
+			'SHOP-E1',
+			{ questions: [{ question: 'Which?' }] },
+			'claude'
+		);
 		await expect(
 			run(app, 'update_question', { question: q.id, status: 'answered' })
 		).rejects.toThrow('answer');
@@ -1077,7 +1097,7 @@ describe('merged operations', () => {
 	});
 
 	it('no longer knows the removed operations', async () => {
-		const app = setup();
+		const app = await setup();
 		for (const name of [
 			'add_project_spec',
 			'add_epic_spec',
@@ -1105,23 +1125,23 @@ describe('merged operations', () => {
 });
 
 describe('blocking tasks', () => {
-	const setup = () => {
-		const { app } = testApp();
-		app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-		app.epics.create(
+	const setup = async () => {
+		const { app } = await testApp();
+		await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+		await app.epics.create(
 			'SHOP',
 			{ title: 'Checkout', tasks: [{ title: 'One' }, { title: 'Two' }] },
 			'test'
 		);
-		app.epics.approveSpecs('SHOP-E1', 'dashboard');
+		await app.epics.approveSpecs('SHOP-E1', 'dashboard');
 		return app;
 	};
-	type App = ReturnType<typeof setup>;
-	const run = (app: App, name: string, input: object, actor = 'claude') =>
-		execute(app, operationsByName.get(name)!, input, { actor }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	type App = Awaited<ReturnType<typeof setup>>;
+	const run = async (app: App, name: string, input: object, actor = 'claude') =>
+		(await execute(app, operationsByName.get(name)!, input, { actor })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 	it('blocks as an agent, unblocks as a person, and logs both', async () => {
-		const app = setup();
+		const app = await setup();
 		const blocked = await run(app, 'update_task', {
 			task: 'SHOP-1',
 			blocked: true,
@@ -1129,7 +1149,7 @@ describe('blocking tasks', () => {
 		});
 		expect(blocked).toMatchObject({ blockedBy: 'claude', blockReason: 'Waiting on API keys' });
 		expect(blocked.blockedAt).not.toBeNull();
-		expect(app.activity.forProject('SHOP').items[0].message).toBe(
+		expect((await app.activity.forProject('SHOP')).items[0].message).toBe(
 			'Blocked task SHOP-1: Waiting on API keys'
 		);
 
@@ -1140,11 +1160,11 @@ describe('blocking tasks', () => {
 			'dashboard'
 		);
 		expect(unblocked).toMatchObject({ blockedAt: null, blockedBy: null, blockReason: null });
-		expect(app.activity.forProject('SHOP').items[0].message).toBe('Unblocked task SHOP-1');
+		expect((await app.activity.forProject('SHOP')).items[0].message).toBe('Unblocked task SHOP-1');
 	});
 
 	it('refuses every stage change with 409 task_blocked while blocked', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', blocked: true, blockReason: 'No keys' });
 		const refused = expect.objectContaining({
 			status: 409,
@@ -1169,7 +1189,7 @@ describe('blocking tasks', () => {
 	});
 
 	it('refuses an agent unblocking, with 403', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', blocked: true });
 		for (const actor of ['claude', 'mcp', 'api'])
 			await expect(
@@ -1178,21 +1198,21 @@ describe('blocking tasks', () => {
 				status: 403,
 				message: 'Only a person can unblock a task, from the Briefline UI'
 			});
-		expect(app.tasks.get('SHOP-1').blockedAt).not.toBeNull();
+		expect((await app.tasks.get('SHOP-1')).blockedAt).not.toBeNull();
 	});
 
 	it('refuses blocking a cancelled task with 409', async () => {
-		const app = setup();
+		const app = await setup();
 		await run(app, 'update_task', { task: 'SHOP-1', cancelled: true });
 		await expect(run(app, 'update_task', { task: 'SHOP-1', blocked: true })).rejects.toMatchObject({
 			status: 409,
 			body: { error: { message: 'Task SHOP-1 is cancelled; restore it first' } }
 		});
-		expect(app.tasks.get('SHOP-1').blockedAt).toBeNull();
+		expect((await app.tasks.get('SHOP-1')).blockedAt).toBeNull();
 	});
 
 	it('is idempotent, and rejects blockReason without blocked: true', async () => {
-		const app = setup();
+		const app = await setup();
 		const first = await run(app, 'update_task', { task: 'SHOP-1', blocked: true });
 		const again = await run(app, 'update_task', {
 			task: 'SHOP-1',
@@ -1200,7 +1220,9 @@ describe('blocking tasks', () => {
 			blockReason: 'x'
 		});
 		expect(again.blockedAt).toBe(first.blockedAt);
-		const logged = app.activity.forProject('SHOP').items.filter((i) => i.action === 'task.blocked');
+		const logged = (await app.activity.forProject('SHOP')).items.filter(
+			(i) => i.action === 'task.blocked'
+		);
 		expect(logged).toHaveLength(1);
 		await expect(run(app, 'update_task', { task: 'SHOP-1', blockReason: 'x' })).rejects.toThrow(
 			'blockReason'
@@ -1208,11 +1230,11 @@ describe('blocking tasks', () => {
 	});
 
 	it('leaves an epic with only blocked unfinished tasks out of the ready list', async () => {
-		const app = setup();
-		expect(app.epics.workToDo('SHOP').map((e) => e.key)).toEqual(['SHOP-E1']);
+		const app = await setup();
+		expect((await app.epics.workToDo('SHOP')).map((e) => e.key)).toEqual(['SHOP-E1']);
 		await run(app, 'update_task', { task: 'SHOP-1', blocked: true });
-		expect(app.epics.workToDo('SHOP')).toHaveLength(1);
+		expect(await app.epics.workToDo('SHOP')).toHaveLength(1);
 		await run(app, 'update_task', { task: 'SHOP-2', blocked: true });
-		expect(app.epics.workToDo('SHOP')).toHaveLength(0);
+		expect(await app.epics.workToDo('SHOP')).toHaveLength(0);
 	});
 });

@@ -44,16 +44,16 @@ describe('installContainer', () => {
 		expect(seenEvents).not.toHaveBeenCalled();
 	});
 
-	it('forwards events of the container to the relay bus', () => {
+	it('forwards events of the container to the relay bus', async () => {
 		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
 		const seen = vi.fn();
 		state.bus.subscribe(seen);
 		const container = installContainer(state, fake);
-		container.events.emit(event);
+		await container.events.emit(event);
 		expect(seen).toHaveBeenCalledTimes(1);
 	});
 
-	it('retires the previous container: no forwarding, database closed', () => {
+	it('retires the previous container: no forwarding, database closed', async () => {
 		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
 		const seen = vi.fn();
 		state.bus.subscribe(seen);
@@ -61,9 +61,9 @@ describe('installContainer', () => {
 		const second = installContainer(state, fake);
 		expect(first.db.close).toHaveBeenCalledTimes(1);
 		expect(second.db.close).not.toHaveBeenCalled();
-		first.events.emit(event);
+		await first.events.emit(event);
 		expect(seen).not.toHaveBeenCalled();
-		second.events.emit(event);
+		await second.events.emit(event);
 		expect(seen).toHaveBeenCalledTimes(1);
 	});
 

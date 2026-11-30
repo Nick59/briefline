@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { inject, onTestFinished } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { Db, NUMBER_PARSERS, type Executor, type QueryResult } from '../db/connection.ts';
@@ -24,18 +26,39 @@ export function pgliteDb(client: PGlite): Db {
 	});
 }
 
-let template: Promise<Blob> | undefined;
+interface Slot {
+	client: PGlite;
+	db: Db;
+}
 
-/** One migrated data directory per worker, so each test boots from a copy instead of migrating again. */
-export async function testDb(): Promise<Db> {
-	template ??= (async () => {
-		const seed = newPglite();
-		await pgliteDb(seed).migrate();
-		const dump = await seed.dumpDataDir('none');
-		await seed.close();
-		return dump;
-	})();
-	const client = newPglite(await template);
+const free: Slot[] = [];
+
+async function boot(): Promise<Slot> {
+	const client = newPglite(new Blob([readFileSync(inject('pgliteTemplate'))]));
 	await client.waitReady;
-	return pgliteDb(client);
+	return { client, db: pgliteDb(client) };
+}
+
+async function reset({ client }: Slot) {
+	await client.exec(`
+		DO $$ DECLARE tables text;
+		BEGIN
+			SELECT string_agg(format('%I', tablename), ', ') INTO tables FROM pg_tables WHERE schemaname = 'public';
+			EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';
+		END $$;
+		INSERT INTO activity_counter (id, value) VALUES (1, 0);
+	`);
+}
+
+/**
+ * An empty migrated database. Booting Postgres in WASM is slow, so instances are cleaned and reused
+ * once the test that took one has finished.
+ */
+export async function testDb(): Promise<Db> {
+	const slot = free.pop() ?? (await boot());
+	onTestFinished(async () => {
+		await reset(slot);
+		free.push(slot);
+	});
+	return slot.db;
 }

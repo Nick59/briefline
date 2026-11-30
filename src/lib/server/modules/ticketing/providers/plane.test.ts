@@ -10,13 +10,13 @@ const projects = [
 	{ id: 'other', name: 'Ops', identifier: 'OPS' }
 ];
 
-function setup(
+async function setup(
 	baseUrl: string | undefined,
 	projectId: string,
 	respond?: (call: FetchCall) => Response,
 	env: Record<string, string> = {}
 ) {
-	const ctx = testApp(
+	const ctx = await testApp(
 		env,
 		respond ??
 			((call) =>
@@ -24,8 +24,8 @@ function setup(
 					? Response.json({ results: states })
 					: Response.json({ results: projects }))
 	);
-	ctx.app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
-	connectProject(
+	await ctx.app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
+	await connectProject(
 		ctx.app,
 		'PMA',
 		'plane',
@@ -41,7 +41,7 @@ describe('plane listStates', () => {
 	it.each(['https://plane.example.com', 'https://plane.example.com/'])(
 		'builds the states URL from %s',
 		async (baseUrl) => {
-			const { app, calls } = setup(baseUrl, UUID, undefined, { PLANE_API_KEY: KEY });
+			const { app, calls } = await setup(baseUrl, UUID, undefined, { PLANE_API_KEY: KEY });
 			await app.connections.listStates('PMA');
 			expect(calls.map((c) => c.url)).toEqual([
 				`https://plane.example.com/api/v1/workspaces/acme/projects/${UUID}/states/`
@@ -50,7 +50,7 @@ describe('plane listStates', () => {
 	);
 
 	it('extracts the UUID from a pasted Plane URL', async () => {
-		const { app, calls } = setup(
+		const { app, calls } = await setup(
 			undefined,
 			` https://app.plane.so/acme/projects/${UUID}/issues/ `,
 			undefined,
@@ -63,7 +63,7 @@ describe('plane listStates', () => {
 	});
 
 	it('resolves a project identifier to its UUID', async () => {
-		const { app, calls } = setup(undefined, 'soft', undefined, { PLANE_API_KEY: KEY });
+		const { app, calls } = await setup(undefined, 'soft', undefined, { PLANE_API_KEY: KEY });
 		await app.connections.listStates('PMA');
 		expect(calls.map((c) => c.url)).toEqual([
 			'https://api.plane.so/api/v1/workspaces/acme/projects/',
@@ -72,7 +72,7 @@ describe('plane listStates', () => {
 	});
 
 	it('rejects an unknown identifier without asking for states', async () => {
-		const { app, calls } = setup(undefined, 'NOPE', undefined, { PLANE_API_KEY: KEY });
+		const { app, calls } = await setup(undefined, 'NOPE', undefined, { PLANE_API_KEY: KEY });
 		await expect(app.connections.listStates('PMA')).rejects.toThrow(
 			'Use the Plane project ID (UUID), not the identifier.'
 		);
@@ -80,7 +80,7 @@ describe('plane listStates', () => {
 	});
 
 	it('refuses an empty project ID before any request', async () => {
-		const { app, calls } = setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY });
+		const { app, calls } = await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY });
 		await expect(
 			app.connections.listStates('PMA', { target: { projectId: '  ' } })
 		).rejects.toThrow(/Missing provider setting 'projectId'/);
@@ -89,7 +89,7 @@ describe('plane listStates', () => {
 
 	it('explains an HTML response with its status and hides the key', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const { app } = setup(
+		const { app } = await setup(
 			'https://app.plane.so',
 			UUID,
 			() =>
@@ -106,20 +106,22 @@ describe('plane listStates', () => {
 			'-> 200 text/html <!DOCTYPE html> <html> app </html>'
 		);
 		expect(JSON.stringify(warn.mock.calls) + (error as Error).message).not.toContain(KEY);
-		const test = await app.connections.test(app.connections.list()[0].id);
+		const test = await app.connections.test((await app.connections.list())[0].id);
 		expect(test.ok).toBe(false);
 	});
 
 	it('logs successful requests only when debugging is on', async () => {
 		const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-		await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY }).app.connections.listStates(
-			'PMA'
-		);
+		await (
+			await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY })
+		).app.connections.listStates('PMA');
 		expect(debug).not.toHaveBeenCalled();
-		await setup(undefined, UUID, undefined, {
-			PLANE_API_KEY: KEY,
-			BRIEFLINE_DEBUG_TICKETING: '1'
-		}).app.connections.listStates('PMA');
+		await (
+			await setup(undefined, UUID, undefined, {
+				PLANE_API_KEY: KEY,
+				BRIEFLINE_DEBUG_TICKETING: '1'
+			})
+		).app.connections.listStates('PMA');
 		expect(debug.mock.calls[0][0]).toMatch(
 			/^\[ticketing\] Plane GET https:\/\/api\.plane\.so\S+ -> 200 \d+ms$/
 		);
@@ -128,21 +130,21 @@ describe('plane listStates', () => {
 
 describe('plane listProjects', () => {
 	it('maps projects to id, name and identifier', async () => {
-		const { app } = setup(
+		const { app } = await setup(
 			undefined,
 			UUID,
 			() => Response.json({ results: [{ ...projects[0], extra: 1 }] }),
 			{ PLANE_API_KEY: KEY }
 		);
-		const connection = app.connections.list()[0];
+		const connection = (await app.connections.list())[0];
 		expect(await app.connections.listProjects(connection.id)).toEqual([projects[0]]);
 		expect(app.ticketing.providers().find((p) => p.id === 'plane')?.supportsProjects).toBe(true);
 	});
 });
 
 describe('plane fetchTicket html bodies', () => {
-	function fetchRemote(item: object, comments: object[]) {
-		const { app } = setup(
+	async function fetchRemote(item: object, comments: object[]) {
+		const { app } = await setup(
 			undefined,
 			UUID,
 			(call) =>
@@ -151,7 +153,7 @@ describe('plane fetchTicket html bodies', () => {
 					: Response.json({ id: 'wi', name: 'P', state: { id: 's1', group: 'started' }, ...item }),
 			{ PLANE_API_KEY: KEY }
 		);
-		const resolved = app.connections.forProject(app.projects.get('PMA'))!;
+		const resolved = (await app.connections.forProject(await app.projects.get('PMA')))!;
 		return (): Promise<RemoteTicket> =>
 			resolved.provider.fetchTicket!({
 				...resolved.context,
@@ -161,7 +163,7 @@ describe('plane fetchTicket html bodies', () => {
 	}
 
 	it('maps a comment that only has comment_html to plain text', async () => {
-		const run = fetchRemote({}, [
+		const run = await fetchRemote({}, [
 			{
 				id: 'k1',
 				comment_html: '<p>Fix &amp; ship</p><p>a&nbsp;&lt;b&gt;<br>&quot;it&#39;s&quot;</p>',
@@ -172,7 +174,7 @@ describe('plane fetchTicket html bodies', () => {
 	});
 
 	it('maps a work item that only has description_html to a plain text description', async () => {
-		const run = fetchRemote(
+		const run = await fetchRemote(
 			{ description_html: '<h2>Title</h2><ul><li>one</li><li>two</li></ul>' },
 			[]
 		);
@@ -182,7 +184,7 @@ describe('plane fetchTicket html bodies', () => {
 
 describe('plane pushDescription', () => {
 	it('PATCHes description_html with the code block intact', async () => {
-		const { app, calls } = setup(
+		const { app, calls } = await setup(
 			undefined,
 			UUID,
 			(call) =>
@@ -191,7 +193,7 @@ describe('plane pushDescription', () => {
 					: Response.json({ results: [] }),
 			{ PLANE_API_KEY: KEY }
 		);
-		const resolved = app.connections.forProject(app.projects.get('PMA'))!;
+		const resolved = (await app.connections.forProject(await app.projects.get('PMA')))!;
 		await resolved.provider.pushDescription!(
 			{
 				...resolved.context,

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { onTestFinished } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readConfig, type ServerConfig } from '../config.ts';
@@ -35,10 +36,15 @@ export async function testApp(
 		clock
 	});
 	await app.presence.load();
+	// Background pushes must not write into the next test's recycled database.
+	onTestFinished(async () => {
+		await app.ticketing.idle();
+		await app.ticketPull.idle();
+	});
 	return { app, calls };
 }
 
-type TestApp = Awaited<ReturnType<typeof testApp>>['app'];
+export type TestApp = Awaited<ReturnType<typeof testApp>>['app'];
 
 /** Creates a connection and selects it for the project. Flat settings are split by field scope. */
 export async function connectProject(

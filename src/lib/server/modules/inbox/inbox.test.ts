@@ -3,19 +3,19 @@ import { execute } from '../../api/execute.ts';
 import { operationsByName } from '../../api/operations.ts';
 import { testApp } from '../../testing/app.ts';
 
-function setup() {
-	const { app } = testApp();
-	const run = (name: string, input: object = {}, actor = 'dashboard') =>
-		execute(app, operationsByName.get(name)!, input, { actor }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-	app.projects.create({ key: 'AA', name: 'Alpha' }, 'seed');
-	const epic = app.epics.create('AA', { title: 'Epic' }, 'claude');
+async function setup() {
+	const { app } = await testApp();
+	const run = async (name: string, input: object = {}, actor = 'dashboard') =>
+		(await execute(app, operationsByName.get(name)!, input, { actor })) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	await app.projects.create({ key: 'AA', name: 'Alpha' }, 'seed');
+	const epic = await app.epics.create('AA', { title: 'Epic' }, 'claude');
 	const actions = (item: { changes: { action: string }[] }) => item.changes.map((c) => c.action);
 	return { app, run, epic, actions };
 }
 
 describe('inbox', () => {
 	it('shows an agent the changes of others, never its own, and shows only new changes after an ack', async () => {
-		const { app, run, epic, actions } = setup();
+		const { app, run, epic, actions } = await setup();
 		const mine = await run('create_task', { epic: epic.key, title: 'Mine' });
 		await run('add_task_comment', { task: mine.key, body: 'Please look' });
 		await run('set_task_stage_status', { task: mine.key, stage: 'dev', status: 'in_progress' });
@@ -35,22 +35,22 @@ describe('inbox', () => {
 		});
 		expect(actions(inbox[0])).toEqual(['task.created', 'task.commented', 'task.stage_changed']);
 		expect(await run('get_inbox', { project: 'AA' }, 'claude')).toHaveLength(1);
-		expect(app.inbox.count('claude')).toBe(1);
+		expect(await app.inbox.count('claude')).toBe(1);
 
 		expect(await run('ack_inbox', { items: [mine.key] }, 'claude')).toEqual({
 			acknowledged: [mine.key]
 		});
 		expect(await run('ack_inbox', { items: [mine.key] }, 'claude')).toEqual({ acknowledged: [] });
 		expect(await run('get_inbox', {}, 'claude')).toEqual([]);
-		expect(app.inbox.count('claude')).toBe(0);
+		expect(await app.inbox.count('claude')).toBe(0);
 
 		await run('add_task_comment', { task: mine.key, body: 'Again' });
-		expect(app.inbox.count('claude')).toBe(1);
+		expect(await app.inbox.count('claude')).toBe(1);
 		expect(actions((await run('get_inbox', {}, 'claude'))[0])).toEqual(['task.commented']);
 	});
 
 	it('keeps an acknowledgement per agent and reports who is up to date', async () => {
-		const { run, epic, actions } = setup();
+		const { run, epic, actions } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		expect(await run('get_inbox', {}, 'a')).toHaveLength(1);
 		expect(await run('get_inbox', {}, 'b')).toHaveLength(1);
@@ -69,7 +69,7 @@ describe('inbox', () => {
 	});
 
 	it('does not acknowledge a change newer than the seq the agent saw', async () => {
-		const { run, epic, actions } = setup();
+		const { run, epic, actions } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		const [seen] = await run('get_inbox', {}, 'a');
 		await run('add_task_comment', { task: task.key, body: 'Arrived in between' });
@@ -85,7 +85,7 @@ describe('inbox', () => {
 	});
 
 	it('repeats and interleaves acknowledgements safely', async () => {
-		const { run, epic } = setup();
+		const { run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		const results = await Promise.all(
 			['a', 'b', 'a', 'b'].map((agent) => run('ack_inbox', { items: [task.key] }, agent))
@@ -96,14 +96,14 @@ describe('inbox', () => {
 	});
 
 	it('flags an epic for the others of whoever opens a thread', async () => {
-		const { app, run, epic, actions } = setup();
+		const { app, run, epic, actions } = await setup();
 		await run(
 			'add_epic_questions',
 			{ epic: epic.key, questions: [{ question: 'Which?' }] },
 			'claude'
 		);
 		expect(await run('get_inbox', {}, 'claude')).toEqual([]);
-		expect(app.inbox.list('dashboard')).toHaveLength(1);
+		expect(await app.inbox.list('dashboard')).toHaveLength(1);
 
 		await run('add_epic_questions', { epic: epic.key, questions: [{ question: 'Why?' }] });
 		const [item] = await run('get_inbox', {}, 'claude');
@@ -124,7 +124,7 @@ describe('inbox', () => {
 	});
 
 	it('acknowledges several items at once and nothing when one key is unknown', async () => {
-		const { run, epic } = setup();
+		const { run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		await run('add_epic_questions', { epic: epic.key, questions: [{ question: 'Why?' }] });
 		expect(await run('get_inbox', {}, 'a')).toHaveLength(2);
@@ -141,8 +141,8 @@ describe('inbox', () => {
 	});
 
 	it('keeps the first flag time, scopes by project and drops deleted tasks', async () => {
-		const { app, run, epic } = setup();
-		app.projects.create({ key: 'BB', name: 'Beta' }, 'seed');
+		const { app, run, epic } = await setup();
+		await app.projects.create({ key: 'BB', name: 'Beta' }, 'seed');
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		const first = (await run('get_inbox', {}, 'a'))[0].flaggedAt;
 		await run('add_task_comment', { task: task.key, body: 'x' });
@@ -153,20 +153,20 @@ describe('inbox', () => {
 
 		await run('delete_task', { task: task.key });
 		expect(await run('get_inbox', {}, 'a')).toEqual([]);
-		expect(app.inbox.count('a')).toBe(0);
+		expect(await app.inbox.count('a')).toBe(0);
 	});
 
 	it('shows a person the changes of agents, never their own', async () => {
-		const { app, run, epic, actions } = setup();
+		const { app, run, epic, actions } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
-		expect(app.inbox.list('dashboard')).toEqual([]);
-		expect(app.inbox.count('dashboard')).toBe(0);
+		expect(await app.inbox.list('dashboard')).toEqual([]);
+		expect(await app.inbox.count('dashboard')).toBe(0);
 
 		await run('add_task_comment', { task: task.key, body: 'From A' }, 'a');
-		const seen = app.inbox.list('dashboard');
+		const seen = await app.inbox.list('dashboard');
 		expect(seen).toHaveLength(1);
 		expect(actions(seen[0])).toEqual(['task.commented']);
-		expect(app.inbox.count('dashboard')).toBe(1);
+		expect(await app.inbox.count('dashboard')).toBe(1);
 		expect(actions((await run('get_inbox', {}, 'b'))[0])).toEqual([
 			'task.created',
 			'task.commented'
@@ -175,37 +175,37 @@ describe('inbox', () => {
 	});
 
 	it('does not count an item whose new changes are all the viewer own', async () => {
-		const { app, run, epic } = setup();
+		const { app, run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' }, 'a');
 		await run('add_task_comment', { task: task.key, body: 'Mine' }, 'a');
 		expect(await run('get_inbox', {}, 'a')).toEqual([]);
-		expect(app.inbox.count('a')).toBe(0);
-		expect(app.inbox.list('dashboard')).toHaveLength(1);
+		expect(await app.inbox.count('a')).toBe(0);
+		expect(await app.inbox.list('dashboard')).toHaveLength(1);
 
 		await run('add_task_comment', { task: task.key, body: 'Mine too' });
-		expect(app.inbox.list('dashboard')).toHaveLength(1);
-		app.inbox.markSeen([task.key]);
+		expect(await app.inbox.list('dashboard')).toHaveLength(1);
+		await app.inbox.markSeen([task.key]);
 		await run('add_task_comment', { task: task.key, body: 'Person own' });
-		expect(app.inbox.list('dashboard')).toEqual([]);
-		expect(app.inbox.count('dashboard')).toBe(0);
-		expect(app.inbox.count('a')).toBe(1);
+		expect(await app.inbox.list('dashboard')).toEqual([]);
+		expect(await app.inbox.count('dashboard')).toBe(0);
+		expect(await app.inbox.count('a')).toBe(1);
 	});
 
 	it('marks seen for the person only', async () => {
-		const { app, run, epic } = setup();
+		const { app, run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' }, 'a');
 		expect(await run('mark_inbox_seen', { items: [task.key] })).toEqual({
 			acknowledged: [task.key]
 		});
-		expect(app.inbox.count('dashboard')).toBe(0);
+		expect(await app.inbox.count('dashboard')).toBe(0);
 		expect(await run('get_inbox', {}, 'b')).toHaveLength(1);
 
 		await run('add_task_comment', { task: task.key, body: 'More' }, 'b');
-		expect(app.inbox.count('dashboard')).toBe(1);
+		expect(await app.inbox.count('dashboard')).toBe(1);
 	});
 
 	it('shows an item again to an agent when another agent changes it after its ack', async () => {
-		const { run, epic, actions } = setup();
+		const { run, epic, actions } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' });
 		await run('ack_inbox', { items: [task.key] }, 'a');
 		expect(await run('get_inbox', {}, 'a')).toEqual([]);
@@ -214,8 +214,10 @@ describe('inbox', () => {
 	});
 
 	it('refuses acknowledgements under a person name', async () => {
-		const { run, epic } = setup();
+		const { run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' }, 'a');
-		await expect(run('ack_inbox', { items: [task.key] })).rejects.toMatchObject({ status: 400 });
+		await expect(run('ack_inbox', { items: [task.key] })).rejects.toMatchObject({
+			status: 400
+		});
 	});
 });
