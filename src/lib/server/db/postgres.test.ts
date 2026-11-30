@@ -1,10 +1,32 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContainer } from '../container.ts';
 import { openDatabase, run, type Db } from './connection.ts';
-import { newUser, testConfig } from '../testing/app.ts';
+import { PresenceRepository } from '../modules/presence/repository.ts';
+import { newUser, testAttachmentsDir, testConfig } from '../testing/app.ts';
 import { runAs, setFallbackViewer } from '../core/viewer.ts';
 
 const url = process.env.TEST_DATABASE_URL;
+
+// Vitest throws on an export the factory does not name, so every variable the config reads is listed.
+vi.mock('$app/env/private', () => ({
+	DATABASE_URL: process.env.TEST_DATABASE_URL,
+	BRIEFLINE_ATTACHMENTS_DIR: process.env.TEST_ATTACHMENTS_DIR,
+	PM_SEED_DEMO: 'false',
+	PM_PUBLIC_URL: undefined,
+	ANTHROPIC_API_KEY: undefined,
+	PM_BRIEF_MODEL: undefined,
+	SMTP_HOST: undefined,
+	SMTP_FROM: undefined,
+	SMTP_PORT: undefined,
+	SMTP_USER: undefined,
+	SMTP_PASS: undefined,
+	OIDC_ISSUER: undefined,
+	OIDC_CLIENT_ID: undefined,
+	OIDC_CLIENT_SECRET: undefined,
+	OIDC_NAME: undefined,
+	BRIEFLINE_MAIL_FILE: undefined,
+	BRIEFLINE_SECRET_KEY: undefined
+}));
 
 // Real connections run transactions in parallel, which PGlite's single connection cannot show.
 describe.skipIf(!url)('node-postgres pool', () => {
@@ -145,9 +167,47 @@ describe.skipIf(!url)('node-postgres pool', () => {
 				expect(started.reason).toMatchObject({ code: 'open_questions' });
 				continue;
 			}
-			const { items } = await app.activity.list({ epic: epic.id, ascending: true, limit: 50 });
-			const seq = (action: string) => items.findIndex((e) => e.action === action);
-			expect(seq('task.stage_changed')).toBeLessThan(seq('question.added'));
+			// Newest first: the started task is older than the question.
+			const actions = (await app.activity.list({ epic: epic.id, limit: 50 })).items.map(
+				(e) => e.action
+			);
+			expect(actions.indexOf('task.stage_changed')).toBeGreaterThan(
+				actions.indexOf('question.added')
+			);
 		}
+	});
+});
+
+// Shares this file's database, so it cannot run beside the pool tests.
+describe.skipIf(!url)('startApp against the real pool', () => {
+	afterAll(async () => {
+		const { app } = await import('../runtime.ts');
+		app().ticketPull.stop();
+		await app().db.close();
+	});
+
+	it('restores the presence saved before a restart', async () => {
+		if (!/(test|e2e)$/.test(new URL(url!).pathname.slice(1)))
+			throw new Error('TEST_DATABASE_URL must name a database ending in test or e2e');
+		process.env.TEST_ATTACHMENTS_DIR = testAttachmentsDir();
+		const db = openDatabase(url!);
+		await run(db, 'DROP SCHEMA IF EXISTS public CASCADE');
+		await run(db, 'DROP SCHEMA IF EXISTS drizzle CASCADE');
+		await run(db, 'CREATE SCHEMA public');
+		await db.migrate();
+		await run(db, "INSERT INTO users (id, name, created_at) VALUES ('u1', 'Ada', 't')");
+		await new PresenceRepository(db).save('u1', {
+			actor: 'repo:agent',
+			lastSeenAt: new Date().toISOString(),
+			transport: 'mcp'
+		});
+		await db.close();
+
+		const { startApp } = await import('../runtime.ts');
+		const started = await startApp();
+		const viewer = { userId: 'u1', name: 'Ada', teamIds: [] };
+		expect(runAs(viewer, () => started.presence.list()).map((a) => a.actor)).toEqual([
+			'repo:agent'
+		]);
 	});
 });
