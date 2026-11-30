@@ -15,6 +15,13 @@
       "when": 1796049680316,
       "tag": "0001_seed_and_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796051966705,
+      "tag": "0002_users_teams",
+      "breakpoints": true
     }
   ]
 }

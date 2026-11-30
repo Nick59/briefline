@@ -1,7 +1,7 @@
 import { is } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
-import { newPglite, pgliteDb, testDb } from '../testing/pglite.ts';
+import { insertTeam, newPglite, pgliteDb, testDb } from '../testing/pglite.ts';
 import { all, run } from './connection.ts';
 import * as schema from './schema.ts';
 
@@ -36,7 +36,7 @@ describe('schema', () => {
 		const db = await testDb();
 		await run(
 			db,
-			`INSERT INTO projects (id, key, name, created_at, updated_at) VALUES ('p', 'P', 'P', 't', 't')`
+			`INSERT INTO projects (id, team_id, key, name, created_at, updated_at) VALUES ('p', '${await insertTeam(db)}', 'P', 'P', 't', 't')`
 		);
 		await run(
 			db,

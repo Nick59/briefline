@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createContainer } from '../container.ts';
 import { openDatabase, run, type Db } from './connection.ts';
-import { testConfig } from '../testing/app.ts';
+import { newUser, testConfig } from '../testing/app.ts';
+import { runAs, setFallbackViewer } from '../core/viewer.ts';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -20,11 +21,15 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		await run(db, 'CREATE SCHEMA public');
 		await db.migrate();
 		app = createContainer(db, { config: testConfig(), env: {} });
+		setFallbackViewer(await newUser(app, 'Pg'));
 		await app.projects.create({ key: 'PG', name: 'Postgres' }, 'test');
 		await app.epics.create('PG', { title: 'Epic' }, 'test');
 	});
 
-	afterAll(() => db.close());
+	afterAll(async () => {
+		setFallbackViewer(null);
+		await db.close();
+	});
 
 	it('gives parallel task creates distinct keys and positions without deadlocks', async () => {
 		await Promise.all(
@@ -33,6 +38,13 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		const tasks = (await app.epics.detail('PG-E1')).tasks;
 		expect(new Set(tasks.map((t) => t.key)).size).toBe(24);
 		expect(tasks.map((t) => t.position).sort((a, b) => a - b)).toEqual([...tasks.keys()]);
+	});
+
+	it('scopes queries by the viewer teams through the real driver', async () => {
+		const other = await newUser(app, 'Other');
+		expect(await runAs(other, () => app.projects.list())).toEqual([]);
+		await expect(runAs(other, () => app.tasks.get('PG-1'))).rejects.toMatchObject({ status: 404 });
+		expect((await app.projects.list()).map((p) => p.key)).toEqual(['PG']);
 	});
 
 	it('keeps parallel edits of one task from overwriting each other', async () => {

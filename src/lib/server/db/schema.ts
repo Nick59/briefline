@@ -5,8 +5,89 @@ import { check, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'd
 // so the repositories keep the values they had on SQLite. `ord` columns give rows a stable
 // insertion order where the SQLite code relied on rowid.
 
+export const users = pgTable(
+	'users',
+	{
+		id: text().primaryKey(),
+		email: text(),
+		emailVerifiedAt: text('email_verified_at'),
+		name: text().notNull(),
+		passwordHash: text('password_hash'),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('users_email')
+			.on(sql`lower(${t.email})`)
+			.where(sql`${t.email} IS NOT NULL`),
+		check(
+			'users_name_check',
+			sql`char_length(${t.name}) BETWEEN 1 AND 60 AND position(':' in ${t.name}) = 0`
+		)
+	]
+);
+
+export const teams = pgTable('teams', {
+	id: text().primaryKey(),
+	name: text().notNull(),
+	isPersonal: integer('is_personal').notNull().default(0),
+	createdAt: text('created_at').notNull()
+});
+
+export const teamMembers = pgTable(
+	'team_members',
+	{
+		teamId: text('team_id')
+			.notNull()
+			.references(() => teams.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		role: text().notNull(),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.teamId, t.userId] }),
+		index('team_members_user').on(t.userId),
+		check('team_members_role_check', sql`${t.role} IN ('owner', 'member')`)
+	]
+);
+
+export const loginSessions = pgTable(
+	'login_sessions',
+	{
+		tokenHash: text('token_hash').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		expiresAt: text('expires_at').notNull(),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [index('login_sessions_user').on(t.userId)]
+);
+
+export const emailTokens = pgTable(
+	'email_tokens',
+	{
+		tokenHash: text('token_hash').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		kind: text().notNull(),
+		expiresAt: text('expires_at').notNull(),
+		usedAt: text('used_at'),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		index('email_tokens_user').on(t.userId, t.kind),
+		check('email_tokens_kind_check', sql`${t.kind} IN ('verify', 'reset')`)
+	]
+);
+
 export const ticketingConnections = pgTable('ticketing_connections', {
 	id: text().primaryKey(),
+	teamId: text('team_id')
+		.notNull()
+		.references(() => teams.id, { onDelete: 'restrict' }),
 	name: text().notNull(),
 	provider: text().notNull(),
 	settings: text().notNull().default('{}'),
@@ -20,6 +101,9 @@ export const projects = pgTable(
 	'projects',
 	{
 		id: text().primaryKey(),
+		teamId: text('team_id')
+			.notNull()
+			.references(() => teams.id, { onDelete: 'restrict' }),
 		key: text().notNull().unique(),
 		name: text().notNull(),
 		description: text().notNull().default(''),
@@ -39,7 +123,10 @@ export const projects = pgTable(
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
-	(t) => [index('projects_ticketing_connection').on(t.ticketingConnectionId)]
+	(t) => [
+		index('projects_ticketing_connection').on(t.ticketingConnectionId),
+		index('projects_team').on(t.teamId)
+	]
 );
 
 export const epics = pgTable(
@@ -225,30 +312,37 @@ export const questionMessages = pgTable(
 	(t) => [index('question_messages_question').on(t.questionId, t.createdAt)]
 );
 
-export const userProfile = pgTable(
-	'user_profile',
-	{
-		id: integer().primaryKey(),
-		name: text().notNull(),
-		role: text().notNull(),
-		roleOther: text('role_other'),
-		codingLevel: text('coding_level').notNull(),
-		language: text(),
-		updatedAt: text('updated_at').notNull()
-	},
-	(t) => [check('user_profile_id_check', sql`${t.id} = 1`)]
-);
-
-export const agentPresence = pgTable('agent_presence', {
-	actor: text().primaryKey(),
-	lastSeenAt: text('last_seen_at').notNull(),
-	transport: text().notNull()
+export const userProfile = pgTable('user_profile', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	role: text().notNull(),
+	roleOther: text('role_other'),
+	codingLevel: text('coding_level').notNull(),
+	language: text(),
+	updatedAt: text('updated_at').notNull()
 });
+
+export const agentPresence = pgTable(
+	'agent_presence',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		actor: text().notNull(),
+		lastSeenAt: text('last_seen_at').notNull(),
+		transport: text().notNull()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.actor] })]
+);
 
 export const agentSessions = pgTable(
 	'agent_sessions',
 	{
 		id: text().primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
 		actor: text().notNull(),
 		clientName: text('client_name'),
 		clientVersion: text('client_version'),

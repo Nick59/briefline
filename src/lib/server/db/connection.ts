@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
+import { currentViewer, viewerTeams } from '../core/viewer.ts';
 
 export type Params = Record<string, unknown> | unknown[];
 
@@ -194,8 +195,17 @@ export function compile(sql: string, params: Params = {}): { text: string; value
 
 const normalize = (value: unknown) => (value === undefined ? null : value);
 
+/** Binds the viewer-scoped parameters, so scoped SQL never runs without a viewer. */
+function scoped(sql: string, params: Params): Params {
+	if (Array.isArray(params)) return params;
+	let bound = params;
+	if (sql.includes(':viewerTeams')) bound = { ...bound, viewerTeams: viewerTeams() };
+	if (sql.includes(':viewerUserId')) bound = { ...bound, viewerUserId: currentViewer().userId };
+	return bound;
+}
+
 export async function all<T>(db: Db, sql: string, params: Params = {}): Promise<T[]> {
-	const { text, values } = compile(sql, params);
+	const { text, values } = compile(sql, scoped(sql, params));
 	return (await db.executor.query(text, values)).rows as T[];
 }
 
@@ -205,7 +215,7 @@ export async function one<T>(db: Db, sql: string, params: Params = {}): Promise<
 
 /** `changes` is the number of rows the statement inserted, updated or deleted. */
 export async function run(db: Db, sql: string, params: Params = {}): Promise<{ changes: number }> {
-	const { text, values } = compile(sql, params);
+	const { text, values } = compile(sql, scoped(sql, params));
 	return { changes: (await db.executor.query(text, values)).rowCount };
 }
 
