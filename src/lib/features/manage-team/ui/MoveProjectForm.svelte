@@ -18,17 +18,16 @@
 		(page.data.teams ?? []) as { id: string; name: string; isPersonal: boolean; role: string }[]
 	);
 	const current = $derived(teams.find((t) => t.id === teamId));
-	let target = $state('');
+	let picked = $state<string | null>(null);
+	const target = $derived(picked ?? teamId);
 	const options = $derived(
-		teams
-			.filter((t) => t.id !== teamId)
-			.map((t) => ({ value: t.id, label: t.isPersonal ? `${t.name} (personal)` : t.name }))
+		teams.map((t) => ({ value: t.id, label: t.isPersonal ? `${t.name} (personal)` : t.name }))
 	);
 	const chosen = $derived(options.find((o) => o.value === target));
 
 	async function move() {
 		const outcome = await postAction('move', { team: target }, 'Project moved');
-		if (outcome.ok) target = '';
+		if (outcome.ok) picked = null;
 	}
 </script>
 
@@ -36,12 +35,16 @@
 	<p class="text-sm text-muted-foreground">
 		Only the owner of {current?.name ?? 'the team'} can move this project.
 	</p>
-{:else if options.length === 0}
+{:else if options.length < 2}
 	<p class="text-sm text-muted-foreground">Join or create another team to move this project.</p>
 {:else}
 	<div class="flex items-end gap-3">
 		<Field label="Team" for="project-move-team" class="flex-1">
-			<ChoiceSelect id="project-move-team" bind:value={target} {options} />
+			<ChoiceSelect
+				id="project-move-team"
+				bind:value={() => target, (v) => (picked = v)}
+				{options}
+			/>
 		</Field>
 		<ConfirmAction
 			title="Move to {chosen?.label}?"
@@ -50,7 +53,7 @@
 			onconfirm={move}
 		>
 			{#snippet trigger({ props })}
-				<Button {...props} variant="outline" disabled={!target || linked}>Move</Button>
+				<Button {...props} variant="outline" disabled={target === teamId || linked}>Move</Button>
 			{/snippet}
 		</ConfirmAction>
 	</div>

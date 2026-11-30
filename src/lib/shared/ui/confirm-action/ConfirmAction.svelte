@@ -13,13 +13,11 @@
 
 	let { title, description, confirmLabel = 'Delete', onconfirm, trigger }: Props = $props();
 	let open = $state(false);
-	let busy = $state(false);
 
+	// Closed first: a refusal is reported by a toast, which a modal would cover.
 	async function confirm() {
-		busy = true;
-		await onconfirm();
-		busy = false;
 		open = false;
+		await onconfirm();
 	}
 </script>
 
@@ -36,7 +34,7 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-			<Button variant="destructive" disabled={busy} onclick={confirm}>{confirmLabel}</Button>
+			<Button variant="destructive" onclick={confirm}>{confirmLabel}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

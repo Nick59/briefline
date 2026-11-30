@@ -46,6 +46,8 @@
 	}
 
 	const firstLaunch = $derived(data.profile === null);
+	// The dialog would cover the Join button.
+	const onInvite = $derived(page.url.pathname.startsWith('/invite/'));
 
 	$effect(() => {
 		if (!streaming) return;
@@ -82,7 +84,7 @@
 		</AppShell>
 		<QuickJump />
 		<ProfileDialog
-			open={firstLaunch && !later}
+			open={firstLaunch && !later && !onInvite}
 			profile={data.profile}
 			onlater={postpone}
 			onclose={postpone}

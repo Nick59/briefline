@@ -65,6 +65,13 @@ test('an invited person joins a team through the link and loses it when removed'
 	// Ada removes Bob: his next request is a 404.
 	await page.reload();
 	await page.waitForLoadState('networkidle');
+
+	// A team that still holds a project cannot be deleted, and the dialog does not stay open.
+	await page.getByRole('button', { name: 'Delete team' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('dialog')).toBeHidden();
+	await expect(page).toHaveURL(new RegExp(`/settings/teams/${teamId}$`));
+
 	await page
 		.getByTestId('member')
 		.filter({ hasText: bob.name })
