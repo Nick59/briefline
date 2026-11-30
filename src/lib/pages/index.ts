@@ -15,3 +15,5 @@ export { default as SignupPage } from './signup/ui/SignupPage.svelte';
 export { default as ForgotPasswordPage } from './forgot-password/ui/ForgotPasswordPage.svelte';
 export { default as ResetPasswordPage } from './reset-password/ui/ResetPasswordPage.svelte';
 export { default as VerifyEmailPage } from './verify-email/ui/VerifyEmailPage.svelte';
+export { default as OAuthConsentPage } from './oauth-consent/ui/OAuthConsentPage.svelte';
+export { default as ConnectedAppsPage } from './connected-apps/ui/ConnectedAppsPage.svelte';

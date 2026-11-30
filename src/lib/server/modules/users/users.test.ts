@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { all, one, run } from '../../db/connection.ts';
-import { asSystem } from '../../core/viewer.ts';
 import { hashToken } from '../../auth/sessions.ts';
 import { testApp } from '../../testing/app.ts';
 import { RESET_TTL_MS, UNVERIFIED_MAX_AGE_MS, VERIFY_TTL_MS } from './service.ts';
@@ -309,16 +308,6 @@ describe('users and viewers', () => {
 		);
 		expect(viewer).toEqual({ userId, name: 'Ada', teamIds: [personal!.id] });
 		expect(await app.users.viewerOf('missing')).toBeNull();
-	});
-
-	it('picks the oldest account for the temporary machine token', async () => {
-		const { app, signup, verify, time } = await setup();
-		expect(await asSystem(() => app.users.oldestViewer())).toBeNull();
-		await signup();
-		time.now += 1000;
-		await signup({ name: 'Bob', email: 'bob@example.com' });
-		await verify();
-		expect((await app.users.oldestViewer())?.name).toBe('Ada');
 	});
 
 	it('keeps a user email unique ignoring case, and allows several users without one', async () => {

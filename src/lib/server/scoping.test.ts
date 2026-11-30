@@ -3,7 +3,14 @@ import { execute } from './api/execute.ts';
 import { operations } from './api/operations.ts';
 import { handleMcpRequest } from './mcp/handler.ts';
 import { serveAttachment } from './http/attachments.ts';
-import { connectProject, newUser, testApp, type TestApp } from './testing/app.ts';
+import {
+	connectProject,
+	newUser,
+	oauthLogin,
+	testApp,
+	viewerOfToken,
+	type TestApp
+} from './testing/app.ts';
 
 const PNG = Buffer.concat([
 	Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -43,8 +50,24 @@ async function setup() {
 	await app.ticketing.idle();
 	const [job] = await app.ticketing.jobs({ epicId: epic.id });
 	const session = await app.sessions.start('repo:alice');
-	const bob = await newUser(app, 'Bob');
-	return { ...ctx, alice, bob, epic, comment, spec, question, upload, connection, job, session };
+	const bobUser = await newUser(app, 'Bob');
+	// Both people act through the viewer their OAuth access token resolves to, as on /mcp and /api/v1.
+	const viaToken = async (viewer: typeof alice) =>
+		(await viewerOfToken(app, (await oauthLogin(app, viewer)).access_token))!;
+	const bob = await viaToken(bobUser);
+	return {
+		...ctx,
+		alice: await viaToken(alice),
+		bob,
+		epic,
+		comment,
+		spec,
+		question,
+		upload,
+		connection,
+		job,
+		session
+	};
 }
 
 type Fixture = Awaited<ReturnType<typeof setup>>;

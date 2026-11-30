@@ -15,8 +15,6 @@
 	}
 
 	let { origin, operations }: { origin: string; operations: OperationInfo[] } = $props();
-	// Until OAuth replaces it, machine endpoints always need the bearer token.
-	const tokenRequired = true;
 
 	const methodTone: Record<string, Tone> = {
 		GET: 'success',
@@ -29,7 +27,6 @@
 
 	const fence = (lang: string, body: string) => '```' + lang + '\n' + body + '\n```';
 	const url = $derived(`${origin}/mcp`);
-	const bearer = '"Authorization: Bearer $PM_API_TOKEN"';
 
 	const AGENTS = ['claude-code', 'codex', 'cursor', 'gemini-cli', 'other'] as const;
 	type AgentId = (typeof AGENTS)[number];
@@ -63,10 +60,10 @@
 	const connect = $derived<Record<AgentId, string>>({
 		'claude-code': `${fence(
 			'bash',
-			`claude mcp add --scope user --transport http briefline ${url}${tokenRequired ? ` --header ${bearer}` : ''} --header "X-Actor: myrepo:claude-code"`
+			`claude mcp add --scope user --transport http briefline ${url} --header "X-Actor: myrepo:claude-code"`
 		)}
 
-\`--scope user\` makes the server available in every repository. Restart Claude Code after adding it.
+\`--scope user\` makes the server available in every repository. Restart Claude Code, then run \`/mcp\` and choose \`briefline\` to sign in: your browser opens a consent page and Claude Code stores the token.
 
 - Instructions: put the rules in \`~/.claude/CLAUDE.md\`. In each repository, \`CLAUDE.md\` contains \`@AGENTS.md\`.
 - Verify: run \`claude mcp list\`, or \`/mcp\` inside Claude Code. \`briefline\` should be connected.`,
@@ -77,10 +74,10 @@ ${fence(
 	'toml',
 	`[mcp_servers.briefline]
 url = "${url}"
-${tokenRequired ? 'bearer_token_env_var = "PM_API_TOKEN"\n' : ''}http_headers = { "X-Actor" = "myrepo:codex" }`
+http_headers = { "X-Actor" = "myrepo:codex" }`
 )}
 
-${tokenRequired ? 'Codex reads the token from the `PM_API_TOKEN` environment variable. ' : ''}\`codex mcp add\` is not used here because the docs only show it without custom headers.
+Sign in once with \`codex mcp login briefline\`. \`codex mcp add\` is not used here because the docs only show it without custom headers.
 
 - Instructions: put the rules in \`~/.codex/AGENTS.md\`. In each repository, \`AGENTS.md\` names the project.
 - Verify: run \`codex mcp list\`, or \`/mcp\` inside the Codex TUI.`,
@@ -94,7 +91,7 @@ ${fence(
     "briefline": {
       "url": "${url}",
       "headers": {
-${tokenRequired ? '        "Authorization": "Bearer ${env:PM_API_TOKEN}",\n' : ''}        "X-Actor": "myrepo:cursor"
+        "X-Actor": "myrepo:cursor"
       }
     }
   }
@@ -106,7 +103,7 @@ ${tokenRequired ? '        "Authorization": "Bearer ${env:PM_API_TOKEN}",\n' : '
 
 		'gemini-cli': `${fence(
 			'bash',
-			`gemini mcp add -s user --transport http --header "X-Actor: myrepo:gemini-cli"${tokenRequired ? ` --header ${bearer}` : ''} briefline ${url}`
+			`gemini mcp add -s user --transport http --header "X-Actor: myrepo:gemini-cli" briefline ${url}`
 		)}
 
 Or add this to \`~/.gemini/settings.json\`:
@@ -118,7 +115,7 @@ ${fence(
     "briefline": {
       "httpUrl": "${url}",
       "headers": {
-${tokenRequired ? '        "Authorization": "Bearer <token>",\n' : ''}        "X-Actor": "myrepo:gemini-cli"
+        "X-Actor": "myrepo:gemini-cli"
       }
     }
   }
@@ -133,7 +130,7 @@ ${tokenRequired ? '        "Authorization": "Bearer <token>",\n' : ''}        "X
 ${fence(
 	'text',
 	`URL:      ${url}
-Header:   X-Actor: <repo>:<agent-name>${tokenRequired ? '\nHeader:   Authorization: Bearer <token>' : ''}`
+Header:   X-Actor: <repo>:<agent-name>`
 )}
 
 Recommended: make the name \`<repo>:<name>\` and set it in the client config, e.g. in \`.mcp.json\`: \`"headers": { "X-Actor": "briefline:agent" }\`. The session is then registered from its first request and \`register_agent { repo }\` keeps that name; \`.briefline/agent\` stays the fallback for clients without headers.
@@ -146,7 +143,7 @@ The server speaks JSON-RPC over \`POST /mcp\` and returns an \`Mcp-Session-Id\` 
 
 	const intro = $derived(`## Connect your agent
 
-Briefline works with any MCP client. Pick yours. Every REST operation below is also an MCP tool with the same name and input.`);
+The MCP URL is \`${url}\`. Add it to your client, for example with \`claude mcp add --transport http briefline ${url}\`. Nothing to copy: the first use opens your browser to sign in and approve the client (OAuth). Briefline works with any MCP client. Pick yours. Every REST operation below is also an MCP tool with the same name and input.`);
 
 	const rules = `## Agent rules
 
@@ -197,10 +194,12 @@ Every MCP connection is an agent session. The server opens one on \`initialize\`
 
 \`\`\`bash
 curl -X PUT ${origin}/api/v1/tasks/SHOP-3/stages/dev \\
-  -H "content-type: application/json" -H "x-actor: myrepo:my-agent"${tokenRequired ? ' \\\n  -H "authorization: Bearer $PM_API_TOKEN"' : ''} \\
+  -H "content-type: application/json" -H "x-actor: myrepo:my-agent" \\
+  -H "authorization: Bearer $ACCESS_TOKEN" \\
   -d '{"status":"done","note":"Merged in #128"}'
 \`\`\`
 
+- \`ACCESS_TOKEN\` is an OAuth access token for \`${origin}/mcp\`, issued to the person it acts for. A cookie is not accepted here.
 - OpenAPI 3.1: [\`/api/v1/openapi.json\`](${origin}/api/v1/openapi.json)
 - Ids and keys are interchangeable: \`SHOP\`, \`SHOP-E1\` and \`SHOP-12\` work wherever an id is expected.
 - Send \`X-Actor\` as \`repo:name\` so the activity log and ticket comments show which agent made the change. Any other value is ignored.
@@ -214,8 +213,9 @@ curl -X PUT ${origin}/api/v1/tasks/SHOP-3/stages/dev \\
 
 <div class="max-w-5xl space-y-10">
 	<p class="text-sm text-muted-foreground">
-		Everything in the dashboard is available to AI agents and scripts. Agents send the server's
-		bearer token (PM_API_TOKEN) and act as its oldest account.
+		Everything in the dashboard is available to AI agents and scripts. Agents sign in with OAuth,
+		once per client, and act as the person who approved them. Revoke a client under Settings,
+		Connected apps.
 	</p>
 
 	<div class="space-y-4">

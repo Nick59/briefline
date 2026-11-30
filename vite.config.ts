@@ -13,7 +13,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// The hook checks the origin itself, because the built-in check rejects origin-less OAuth clients.
+			csrf: { trustedOrigins: ['*'] }
 		})
 	],
 	server: {

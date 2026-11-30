@@ -172,12 +172,6 @@ export class UserService {
 		return (await this.deps.repos.users.count()) > 0;
 	}
 
-	/** The account that machine tokens act as until OAuth replaces them. */
-	async oldestViewer(): Promise<Viewer | null> {
-		const user = await this.deps.repos.users.oldest();
-		return user ? await this.viewerOf(user.id) : null;
-	}
-
 	async verifyEmail(token: string): Promise<boolean> {
 		const { users } = this.deps.repos;
 		return await transaction(this.deps.db, async () => {

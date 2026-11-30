@@ -26,6 +26,7 @@ export async function startApp(): Promise<Container> {
 			if (Date.now() - swept < SWEEP_EVERY_MS) return;
 			swept = Date.now();
 			await created.users.sweep();
+			await created.oauth.sweep();
 		});
 		container = created;
 		return created;
@@ -39,7 +40,5 @@ export function app(): Container {
 	return container;
 }
 
-export const apiToken = (): string | null => readConfig(env).apiToken;
-
-/** Where links in emails point: the configured public URL, else the address the request came in on. */
-export const baseUrl = (url: URL): string => (env.PM_PUBLIC_URL || url.origin).replace(/\/+$/, '');
+/** The server's own origin: the configured public URL, else (development only) the address the request came in on. */
+export const baseUrl = (url: URL): string => readConfig(env).publicUrl ?? url.origin;

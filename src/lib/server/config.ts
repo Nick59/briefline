@@ -3,7 +3,8 @@ import type { SmtpConfig } from './modules/users/mailer.ts';
 export interface ServerConfig {
 	databaseUrl: string;
 	attachmentsDir: string;
-	apiToken: string | null;
+	/** Issuer of OAuth tokens and origin of mailed links; null in development, where the request origin stands in. */
+	publicUrl: string | null;
 	anthropicApiKey: string | null;
 	anthropicModel: string;
 	seedDemo: boolean;
@@ -12,11 +13,16 @@ export interface ServerConfig {
 	mailFile: string | null;
 }
 
-export function readConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
+export function readConfig(
+	env: Record<string, string | undefined> = process.env,
+	production = process.env.NODE_ENV === 'production'
+): ServerConfig {
+	// The Host header is client-controlled, so a production server must not build issuer or mail links from it.
+	if (production && !env.PM_PUBLIC_URL) throw new Error('PM_PUBLIC_URL must be set in production');
 	return {
 		databaseUrl: env.DATABASE_URL || 'postgres://briefline:briefline@localhost:5432/briefline',
 		attachmentsDir: env.BRIEFLINE_ATTACHMENTS_DIR || 'data/attachments',
-		apiToken: env.PM_API_TOKEN || null,
+		publicUrl: env.PM_PUBLIC_URL?.replace(/\/+$/, '') || null,
 		anthropicApiKey: env.ANTHROPIC_API_KEY || null,
 		anthropicModel: env.PM_BRIEF_MODEL || 'claude-opus-5-5',
 		seedDemo: env.PM_SEED_DEMO !== 'false',

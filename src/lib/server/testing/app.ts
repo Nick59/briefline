@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,4 +114,53 @@ export async function connectProject(
 		'test'
 	);
 	return connection;
+}
+
+export const TEST_ORIGIN = 'https://briefline.test';
+
+/** Walks the real authorization-code flow for `viewer` and returns the issued tokens. */
+export async function oauthLogin(
+	app: TestApp,
+	viewer: Viewer,
+	{ redirectUri = 'https://agent.test/callback' } = {}
+) {
+	const registered = await app.oauth.register(
+		{ client_name: 'Test agent', redirect_uris: [redirectUri] },
+		'test'
+	);
+	const clientId = registered.client_id as string;
+	const verifier = randomBytes(32).toString('base64url');
+	const params = new Map([
+		['client_id', clientId],
+		['redirect_uri', redirectUri],
+		['response_type', 'code'],
+		['state', 'xyz'],
+		['code_challenge', createHash('sha256').update(verifier).digest('base64url')],
+		['code_challenge_method', 'S256']
+	]);
+	const check = await app.oauth.checkAuthorize((name) => params.get(name), TEST_ORIGIN);
+	if (check.kind !== 'ok') throw new Error(`authorize failed: ${JSON.stringify(check)}`);
+	const location = await runAs(viewer, () => app.oauth.approve(check.request));
+	const code = new URL(location).searchParams.get('code')!;
+	const tokens = await app.oauth.token(
+		formOf({
+			grant_type: 'authorization_code',
+			client_id: clientId,
+			code,
+			redirect_uri: redirectUri,
+			code_verifier: verifier
+		}),
+		TEST_ORIGIN,
+		'test'
+	);
+	return { ...tokens, clientId, verifier, code, redirectUri };
+}
+
+export const formOf = (values: Record<string, string>) => (name: string) => values[name];
+
+export const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
+
+/** The viewer an access token resolves to on the machine endpoints. */
+export async function viewerOfToken(app: TestApp, token: string) {
+	return await app.oauth.resolveBearer(bearer(token), TEST_ORIGIN);
 }

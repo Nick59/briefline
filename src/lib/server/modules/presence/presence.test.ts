@@ -4,7 +4,7 @@ import { presenceStatus, type PresenceSnapshot } from '#lib/shared/domain/presen
 import { testConfig, useTestUser } from '../../testing/app.ts';
 import { asSystem, setFallbackViewer } from '../../core/viewer.ts';
 import { createContainer } from '../../container.ts';
-import { all, type Db } from '../../db/connection.ts';
+import { all, one, type Db } from '../../db/connection.ts';
 import { testDb } from '../../testing/pglite.ts';
 import { handleMcp } from '../../mcp/handler.ts';
 import { execute } from '../../api/execute.ts';
@@ -16,8 +16,10 @@ async function setup(db?: Db, start = Date.parse('2026-01-01T00:00:00Z')) {
 	const time = { now: start };
 	const app = createContainer(db, { config: testConfig(), env: {}, clock: () => time.now });
 	await app.presence.load();
-	if (reuse) setFallbackViewer(await asSystem(() => app.users.oldestViewer()));
-	else await useTestUser(app);
+	if (reuse) {
+		const user = await one<{ id: string }>(db, 'SELECT id FROM users ORDER BY created_at LIMIT 1');
+		setFallbackViewer(await asSystem(() => app.users.viewerOf(user!.id)));
+	} else await useTestUser(app);
 	const events: PresenceSnapshot[] = [];
 	app.presence.subscribe((s) => {
 		events.push(s);

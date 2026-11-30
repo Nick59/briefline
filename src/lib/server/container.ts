@@ -14,6 +14,8 @@ import { EpicRepository } from './modules/epics/repository.ts';
 import { EpicService } from './modules/epics/service.ts';
 import { InboxRepository } from './modules/inbox/repository.ts';
 import { InboxService } from './modules/inbox/service.ts';
+import { OAuthRepository } from './modules/oauth/repository.ts';
+import { OAuthService } from './modules/oauth/service.ts';
 import { ProfileRepository } from './modules/profile/repository.ts';
 import { PresenceRepository } from './modules/presence/repository.ts';
 import { PresenceService } from './modules/presence/service.ts';
@@ -128,6 +130,7 @@ export function createContainer(
 	const container = {
 		db,
 		users,
+		oauth: new OAuthService(db, new OAuthRepository(db), (id) => users.viewerOf(id), clock),
 		events: deps.events,
 		attachments,
 		projects: new ProjectService(deps, () => attachments.sweepOrphans()),

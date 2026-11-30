@@ -71,7 +71,9 @@ accounts are removed after 7 days, and a password reset signs the account out ev
 ## Connect an AI agent
 
 Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to `repo:name` (any other value
-is ignored) and `Authorization: Bearer <token>` (`PM_API_TOKEN`; agents act as the first account). Examples use `http://localhost:5173/mcp`; in Docker, use
+is ignored). Authentication is OAuth 2.1: the first use opens your browser to sign in and approve the client, and the
+agent then acts as you, with access to all your teams' projects. Revoke a client under **Settings, Connected apps**.
+`/mcp` and `/api/v1` accept OAuth access tokens only, never the login cookie. Examples use `http://localhost:5173/mcp`; in Docker, use
 `http://briefline.localhost/mcp` (or your `BRIEFLINE_DOMAIN`). The in-app page **API & MCP** (`/docs`) shows the same
 snippets with your server's address filled in.
 
@@ -79,10 +81,9 @@ snippets with your server's address filled in.
 
 ```bash
 claude mcp add --scope user --transport http briefline http://localhost:5173/mcp --header "X-Actor: claude-code"
-# with PM_API_TOKEN set, add: --header "Authorization: Bearer <token>"
 ```
 
-`--scope user` makes the server available in every repository. Restart Claude Code after adding it. Verify with
+`--scope user` makes the server available in every repository. Restart Claude Code, run `/mcp` and choose `briefline` to sign in. Verify with
 `claude mcp list` or `/mcp`. Put the rules in `~/.claude/CLAUDE.md`; in each repository, `CLAUDE.md` contains `@AGENTS.md`.
 
 ### Codex
@@ -92,11 +93,10 @@ Add to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.briefline]
 url = "http://localhost:5173/mcp"
-# with PM_API_TOKEN set (read from the environment): bearer_token_env_var = "PM_API_TOKEN"
 http_headers = { "X-Actor" = "codex" }
 ```
 
-Verify with `codex mcp list` or `/mcp` in the TUI. Put the rules in `~/.codex/AGENTS.md`; each repository's `AGENTS.md`
+Sign in with `codex mcp login briefline`. Verify with `codex mcp list` or `/mcp` in the TUI. Put the rules in `~/.codex/AGENTS.md`; each repository's `AGENTS.md`
 names the project.
 
 ### Cursor
@@ -109,7 +109,6 @@ Add to `~/.cursor/mcp.json` (or `.cursor/mcp.json` for one project):
 		"briefline": {
 			"url": "http://localhost:5173/mcp",
 			"headers": {
-				"Authorization": "Bearer ${env:PM_API_TOKEN}",
 				"X-Actor": "cursor"
 			}
 		}
@@ -117,14 +116,13 @@ Add to `~/.cursor/mcp.json` (or `.cursor/mcp.json` for one project):
 }
 ```
 
-Drop the `Authorization` line when no token is set. Put the rules in Cursor's user rules (Customize, then Rules);
+Cursor signs in on first use. Put the rules in Cursor's user rules (Customize, then Rules);
 Cursor reads `AGENTS.md` in each repository.
 
 ### Gemini CLI
 
 ```bash
 gemini mcp add -s user --transport http --header "X-Actor: gemini-cli" briefline http://localhost:5173/mcp
-# with PM_API_TOKEN set, add: --header "Authorization: Bearer <token>"
 ```
 
 Or in `~/.gemini/settings.json`, under `mcpServers.briefline`: `"httpUrl": "http://localhost:5173/mcp"` and
@@ -135,7 +133,7 @@ Or in `~/.gemini/settings.json`, under `mcpServers.briefline`: `"httpUrl": "http
 ### Other MCP clients
 
 Point any client that supports streamable HTTP at `http://localhost:5173/mcp` with the header `X-Actor: <your-agent-name>`
-(plus `Authorization: Bearer <token>` when a token is set). Put the rules in the client's global instructions file.
+(the client must support MCP OAuth). Put the rules in the client's global instructions file.
 
 ### Protocol notes
 
@@ -391,8 +389,7 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 | --------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `DATABASE_URL`              | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                             |
 | `BRIEFLINE_ATTACHMENTS_DIR` | `data/attachments`                                        | Where uploaded images are stored                                                  |
-| `PM_API_TOKEN`              | —                                                         | Bearer token for `/api` and `/mcp`; acts as the first account (stopgap)           |
-| `PM_PUBLIC_URL`             | —                                                         | Dashboard URL used in ticket comments                                             |
+| `PM_PUBLIC_URL`             | — (required in production)                                | Public URL: OAuth issuer, MCP resource, links in mails and ticket comments        |
 | `PM_SEED_DEMO`              | `true`                                                    | Give the first account to sign up the demo project                                |
 | `SMTP_HOST`, `SMTP_PORT`    | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
 | `SMTP_USER`, `SMTP_PASS`    | —                                                         | SMTP login                                                                        |

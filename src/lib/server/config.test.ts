@@ -4,13 +4,13 @@ import { readConfig } from './config.ts';
 describe('readConfig', () => {
 	it('reads settings from the env object it is given', () => {
 		const config = readConfig({
-			PM_API_TOKEN: 'token',
+			PM_PUBLIC_URL: 'https://briefline.example/',
 			ANTHROPIC_API_KEY: 'key',
 			DATABASE_URL: 'postgres://db/x',
 			PM_SEED_DEMO: 'false'
 		});
 		expect(config).toMatchObject({
-			apiToken: 'token',
+			publicUrl: 'https://briefline.example',
 			anthropicApiKey: 'key',
 			databaseUrl: 'postgres://db/x',
 			seedDemo: false
@@ -19,9 +19,16 @@ describe('readConfig', () => {
 
 	it('uses defaults for an empty env', () => {
 		expect(readConfig({})).toMatchObject({
-			apiToken: null,
+			publicUrl: null,
 			seedDemo: true,
 			attachmentsDir: 'data/attachments'
 		});
+	});
+
+	it('refuses to start in production without a public URL', () => {
+		expect(() => readConfig({}, true)).toThrow('PM_PUBLIC_URL');
+		expect(readConfig({ PM_PUBLIC_URL: 'https://b.example' }, true).publicUrl).toBe(
+			'https://b.example'
+		);
 	});
 });

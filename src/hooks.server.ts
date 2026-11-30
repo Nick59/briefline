@@ -2,13 +2,16 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { runAs } from '#lib/server/core/viewer.ts';
 import { errorResponse } from '#lib/server/http/responses.ts';
-import { sessionViewer, tokenViewer } from '#lib/server/http/principal.ts';
-import { apiToken, startApp } from '#lib/server/runtime.ts';
+import { bearerViewer, sessionViewer, unauthorized } from '#lib/server/http/principal.ts';
+import { baseUrl, startApp } from '#lib/server/runtime.ts';
 
 const isMachineEndpoint = (path: string) => path.startsWith('/api/') || path === '/mcp';
 
-const PUBLIC_PATHS = ['/login', '/signup', '/logout', '/forgot-password'];
-const PUBLIC_PREFIXES = ['/verify-email/', '/reset-password/'];
+// OAuth clients are programs without a browser session; they authenticate with codes and tokens.
+const OAUTH_CLIENT_PATHS = ['/oauth/register', '/oauth/token', '/oauth/revoke'];
+const PUBLIC_PATHS = ['/login', '/signup', '/logout', '/forgot-password', ...OAUTH_CLIENT_PATHS];
+const PUBLIC_PREFIXES = ['/verify-email/', '/reset-password/', '/.well-known/'];
+const FORM_TYPE = /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)/i;
 const isPublic = (path: string) =>
 	PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 
@@ -21,6 +24,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const app = await startApp();
 	const path = event.url.pathname;
 	event.locals.viewer = null;
+
+	// Replaces SvelteKit's own check (kit.csrf.trustedOrigins is '*'), which also rejects the origin-less form posts of OAuth clients.
+	const contentType = event.request.headers.get('content-type');
+	if (
+		!['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
+		!isMachineEndpoint(path) &&
+		!OAUTH_CLIENT_PATHS.includes(path) &&
+		(!contentType || FORM_TYPE.test(contentType)) &&
+		event.request.headers.get('origin') !== event.url.origin
+	) {
+		return errorResponse(403, 'forbidden_origin', 'Cross-site form submissions are forbidden');
+	}
 
 	if (!isMachineEndpoint(path)) {
 		const viewer = await sessionViewer(app, event.cookies);
@@ -38,13 +53,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (origin && origin !== event.url.origin) {
 		return errorResponse(403, 'forbidden_origin', `Requests from ${origin} are not allowed`);
 	}
-	const viewer = await tokenViewer(app, event.request.headers, apiToken());
+	const self = baseUrl(event.url);
+	const viewer = await bearerViewer(app, event.request.headers, self);
 	if (!viewer) {
-		return errorResponse(
-			401,
-			'unauthorized',
-			'Send the API token as "Authorization: Bearer <PM_API_TOKEN>" once an account exists',
-			{ 'www-authenticate': 'Bearer' }
+		return unauthorized(
+			self,
+			/^Bearer\s+\S/i.test(event.request.headers.get('authorization') ?? '')
 		);
 	}
 	event.locals.viewer = viewer;

@@ -62,12 +62,6 @@ export class UserRepository {
 		return row && toUser(row);
 	}
 
-	/** The first account ever created. */
-	async oldest(): Promise<UserRecord | undefined> {
-		const row = await one<UserRow>(this.db, 'SELECT * FROM users ORDER BY created_at, id LIMIT 1');
-		return row && toUser(row);
-	}
-
 	async markVerified(id: string, at: string): Promise<void> {
 		await run(
 			this.db,
