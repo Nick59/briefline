@@ -23,7 +23,7 @@ migrations).
 ```bash
 pnpm install
 make db             # PostgreSQL in Docker on localhost:5432 (or set DATABASE_URL to your own server)
-pnpm dev            # http://localhost:5173 — starts with a demo project (PM_SEED_DEMO=false to skip)
+pnpm dev            # http://localhost:5173 — sign up; the first account gets a demo project (PM_SEED_DEMO=false to skip)
 ```
 
 The dev server listens on every network interface, so other devices on your Tailscale network can open it at
@@ -60,10 +60,18 @@ container with the `pgdata` volume, and the uploaded images (`data/attachments/`
 repository, so stopping the containers or running `make clean` keeps them. Back up both: `pg_dump` for the database,
 the `data/` folder for the images. Run `make` to list every target.
 
+## Accounts and teams
+
+Everyone signs up with a name, an email address and a password, then confirms the address from a link sent by email
+(configure `SMTP_*`; without it the link is printed in the server log). Each account has a personal team, and every
+project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
+connections of their own teams. The profile, inbox reading state and agent sessions are per account. Unconfirmed
+accounts are removed after 7 days, and a password reset signs the account out everywhere.
+
 ## Connect an AI agent
 
-Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to the agent's name (and
-`Authorization: Bearer <token>` when `PM_API_TOKEN` is set). Examples use `http://localhost:5173/mcp`; in Docker, use
+Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to `repo:name` (any other value
+is ignored) and `Authorization: Bearer <token>` (`PM_API_TOKEN`; agents act as the first account). Examples use `http://localhost:5173/mcp`; in Docker, use
 `http://briefline.localhost/mcp` (or your `BRIEFLINE_DOMAIN`). The in-app page **API & MCP** (`/docs`) shows the same
 snippets with your server's address filled in.
 
@@ -295,18 +303,16 @@ Set `BRIEFLINE_SECRET_KEY` (32 bytes, base64 or hex) before saving API keys:
 openssl rand -base64 32
 ```
 
-Without it keys cannot be saved, and keys already stored cannot be read. Connections without a stored key fall back
-to the provider's environment variable, so setups from before connections existed keep working; the Ticketing menu
-shows "Using environment variable" for them. On upgrade, each project's old settings become a connection (projects with
-the same account share one) and the project-level fields move to the project.
+Without it keys cannot be saved, and keys already stored cannot be read. Each connection keeps its own key and
+belongs to one team; the server never reads provider credentials from its environment.
 
-| Provider  | Connection fields                     | Project fields              | Default status rule (unmapped rows)                      | Key (env fallback)             |
+| Provider  | Connection fields                     | Project fields              | Default status rule (unmapped rows)                      | Key (stored on the connection) |
 | --------- | ------------------------------------- | --------------------------- | -------------------------------------------------------- | ------------------------------ |
-| `github`  | —                                     | default repository          | Done → closed, otherwise open                            | `GITHUB_TOKEN`                 |
-| `jira`    | site URL, account email               | project key, preferred done | status category transition (To Do, In Progress, Done)    | `JIRA_EMAIL`, `JIRA_API_TOKEN` |
-| `linear`  | workspace slug                        | team key                    | first workflow state of type unstarted/started/completed | `LINEAR_API_KEY`               |
-| `plane`   | workspace slug, API URL (self-hosted) | project id                  | first state of group unstarted/started/completed         | `PLANE_API_KEY`                |
-| `webhook` | endpoint URL, ticket URL template     | —                           | POSTs JSON, signed with `x-pm-signature: sha256=…`       | `PM_WEBHOOK_SECRET` (optional) |
+| `github`  | —                                     | default repository          | Done → closed, otherwise open                            | API token                      |
+| `jira`    | site URL, account email               | project key, preferred done | status category transition (To Do, In Progress, Done)    | API token                      |
+| `linear`  | workspace slug                        | team key                    | first workflow state of type unstarted/started/completed | API key                        |
+| `plane`   | workspace slug, API URL (self-hosted) | project id                  | first state of group unstarted/started/completed         | API key                        |
+| `webhook` | endpoint URL, ticket URL template     | —                           | POSTs JSON, signed with `x-pm-signature: sha256=…`       | Signing secret (optional)      |
 | `dry-run` | ticket URL template                   | —                           | Records the update without calling anything              | —                              |
 
 Mappable states come from the system: Plane states, Linear team workflow states, Jira project statuses (a push picks
@@ -381,17 +387,21 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 
 ## Configuration
 
-| Variable                    | Default                                                   | Purpose                                                                   |
-| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                     |
-| `BRIEFLINE_ATTACHMENTS_DIR` | `data/attachments`                                        | Where uploaded images are stored                                          |
-| `PM_API_TOKEN`              | —                                                         | Requires a bearer token on `/api` and `/mcp`, and a dashboard sign-in     |
-| `PM_PUBLIC_URL`             | —                                                         | Dashboard URL used in ticket comments                                     |
-| `PM_SEED_DEMO`              | `true`                                                    | Create the demo project when the database is empty                        |
-| `BRIEFLINE_SECRET_KEY`      | —                                                         | Encrypts API keys saved on ticketing connections                          |
-| `BRIEFLINE_DEBUG_TICKETING` | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged) |
-| `ANTHROPIC_API_KEY`         | —                                                         | Use Claude for human briefs                                               |
-| `PM_BRIEF_MODEL`            | `claude-opus-5-5`                                         | Claude model for briefs                                                   |
+| Variable                    | Default                                                   | Purpose                                                                           |
+| --------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                             |
+| `BRIEFLINE_ATTACHMENTS_DIR` | `data/attachments`                                        | Where uploaded images are stored                                                  |
+| `PM_API_TOKEN`              | —                                                         | Bearer token for `/api` and `/mcp`; acts as the first account (stopgap)           |
+| `PM_PUBLIC_URL`             | —                                                         | Dashboard URL used in ticket comments                                             |
+| `PM_SEED_DEMO`              | `true`                                                    | Give the first account to sign up the demo project                                |
+| `SMTP_HOST`, `SMTP_PORT`    | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
+| `SMTP_USER`, `SMTP_PASS`    | —                                                         | SMTP login                                                                        |
+| `SMTP_FROM`                 | —                                                         | Sender address; without `SMTP_HOST` and `SMTP_FROM` the links go to the log       |
+| `ADDRESS_HEADER`            | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients         |
+| `BRIEFLINE_SECRET_KEY`      | —                                                         | Encrypts API keys saved on ticketing connections                                  |
+| `BRIEFLINE_DEBUG_TICKETING` | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)         |
+| `ANTHROPIC_API_KEY`         | —                                                         | Use Claude for human briefs                                                       |
+| `PM_BRIEF_MODEL`            | `claude-opus-5-5`                                         | Claude model for briefs                                                           |
 
 Requests with an `Origin` header from another site are refused on `/api` and `/mcp`.
 

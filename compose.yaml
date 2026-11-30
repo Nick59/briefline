@@ -11,6 +11,8 @@ services:
       BRIEFLINE_ATTACHMENTS_DIR: /app/data/attachments
       PM_PUBLIC_URL: ${BRIEFLINE_SCHEME:-http}://${BRIEFLINE_DOMAIN:-briefline.localhost}
       # Traefik terminates the connection; trust its forwarded headers so form posts are not rejected as cross-site.
+      # Sign-in throttling counts attempts per client address, not per proxy.
+      ADDRESS_HEADER: x-forwarded-for
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
     depends_on:

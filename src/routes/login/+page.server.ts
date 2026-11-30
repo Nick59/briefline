@@ -1,32 +1,45 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { apiToken } from '#lib/server/runtime.ts';
-import { isAuthorized } from '#lib/server/http/auth.ts';
-import { SESSION_COOKIE, sessionValue } from '#lib/server/http/session.ts';
+import { clientIp, formFailure } from '#lib/server/http/form-action.ts';
+import { setSessionCookie } from '#lib/server/http/principal.ts';
+import { safeNext } from '#lib/server/http/safe-next.ts';
+import { app, baseUrl } from '#lib/server/runtime.ts';
 
-const safeNext = (value: unknown) =>
-	typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/';
+const NOTICES = new Set(['check-email', 'verified', 'reset', 'invalid-link']);
 
-export const load: PageServerLoad = ({ url }) => {
-	if (!apiToken()) redirect(303, '/');
-	return { next: safeNext(url.searchParams.get('next')) };
+export const load: PageServerLoad = ({ url, locals }) => {
+	const next = safeNext(url.searchParams.get('next'));
+	if (locals.viewer) redirect(303, next);
+	const notice = url.searchParams.get('notice');
+	return { next, notice: notice && NOTICES.has(notice) ? notice : null };
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies, url }) => {
-		const token = apiToken();
-		const form = await request.formData();
-		const next = safeNext(form.get('next'));
-		if (!token) redirect(303, next);
-		const headers = new Headers({ authorization: `Bearer ${String(form.get('token') ?? '')}` });
-		if (!isAuthorized(headers, token)) return fail(401, { error: 'That token is not valid.' });
-		cookies.set(SESSION_COOKIE, sessionValue(token), {
-			path: '/',
-			httpOnly: true,
-			sameSite: 'lax',
-			secure: url.protocol === 'https:',
-			maxAge: 60 * 60 * 24 * 30
-		});
-		redirect(303, next);
+	login: async (event) => {
+		const form = await event.request.formData();
+		const email = String(form.get('email') ?? '');
+		try {
+			const login = await app().users.login(
+				{ email, password: String(form.get('password') ?? '') },
+				{ ip: clientIp(event) }
+			);
+			setSessionCookie(event.cookies, event.url, login.token, login.expiresAt);
+		} catch (error) {
+			return formFailure(error, { email });
+		}
+		redirect(303, safeNext(form.get('next')));
+	},
+
+	resend: async (event) => {
+		const form = await event.request.formData();
+		try {
+			await app().users.resendVerification(String(form.get('email') ?? ''), {
+				ip: clientIp(event),
+				baseUrl: baseUrl(event.url)
+			});
+		} catch (error) {
+			return formFailure(error);
+		}
+		return { resent: true };
 	}
 };

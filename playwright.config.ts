@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { API_TOKEN, BASE_URL, DATA_DIR, MAIL_FILE, PORT, STATE_FILE } from './e2e/env.ts';
 
-const PORT = 5198;
-const dataDir = '.e2e-data';
+const dataDir = DATA_DIR;
 const databaseUrl =
 	process.env.E2E_DATABASE_URL ?? 'postgres://briefline:briefline@localhost:5432/briefline_e2e';
 
@@ -19,7 +19,14 @@ export default defineConfig({
 	workers: 1,
 	timeout: 20_000,
 	expect: { timeout: 5_000 },
-	use: { baseURL: `http://localhost:${PORT}`, actionTimeout: 5_000 },
+	globalSetup: './e2e/global-setup.ts',
+	use: {
+		baseURL: BASE_URL,
+		actionTimeout: 5_000,
+		storageState: STATE_FILE,
+		// Machine endpoints take the token for now; pages ignore it.
+		extraHTTPHeaders: { authorization: `Bearer ${API_TOKEN}` }
+	},
 	projects: [
 		{ name: 'mobile', use: chromium(360, 740) },
 		{ name: 'phone', use: chromium(390, 844) },
@@ -27,16 +34,17 @@ export default defineConfig({
 	],
 	webServer: {
 		command: `node e2e/reset-db.ts && rm -rf ${dataDir} && mkdir -p ${dataDir} && pnpm exec vite dev --port ${PORT} --strictPort`,
-		url: `http://localhost:${PORT}`,
+		url: BASE_URL,
 		reuseExistingServer: false,
 		timeout: 120_000,
 		env: {
 			E2E_DATABASE_URL: databaseUrl,
 			DATABASE_URL: databaseUrl,
 			BRIEFLINE_ATTACHMENTS_DIR: `${dataDir}/attachments`,
-			PM_API_TOKEN: '',
+			PM_API_TOKEN: API_TOKEN,
+			BRIEFLINE_MAIL_FILE: MAIL_FILE,
 			PM_SEED_DEMO: 'true',
-			PM_PUBLIC_URL: `http://localhost:${PORT}`
+			PM_PUBLIC_URL: BASE_URL
 		}
 	}
 });

@@ -90,7 +90,7 @@ export function buildOpenApi(origin: string) {
 				bearer: {
 					type: 'http',
 					scheme: 'bearer',
-					description: 'Required only when PM_API_TOKEN is set'
+					description: 'PM_API_TOKEN; calls act as the first account'
 				}
 			},
 			responses: {

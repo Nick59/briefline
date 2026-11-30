@@ -4,7 +4,6 @@
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import HistoryIcon from '@lucide/svelte/icons/history';
-	import UserIcon from '@lucide/svelte/icons/user-round';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -25,19 +24,19 @@
 	import { QuickJumpTrigger } from '#lib/features/quick-jump/index.ts';
 	import LiveActivityPanel from './LiveActivityPanel.svelte';
 	import ProjectNav from './ProjectNav.svelte';
+	import UserMenu from './UserMenu.svelte';
 	import Brand from '#lib/shared/ui/brand/Brand.svelte';
 
 	interface Props {
 		projects: ProjectSummary[];
 		activeProjectKey: string | null;
 		activeEpics: EpicSummary[];
-		profileName: string | null;
+		userName: string;
 		inboxCount: number;
 		children: Snippet;
 	}
 
-	let { projects, activeProjectKey, activeEpics, profileName, inboxCount, children }: Props =
-		$props();
+	let { projects, activeProjectKey, activeEpics, userName, inboxCount, children }: Props = $props();
 	let mobileOpen = $state(false);
 	let sidebarWidth = $state(SIDEBAR_DEFAULT);
 	let resizing = $state(false);
@@ -145,10 +144,7 @@
 		<ProjectNav {projects} {activeProjectKey} {activeEpics} {onnavigate} />
 		<LiveActivityPanel {onnavigate} />
 		<div class="flex items-center justify-between gap-2 border-t pt-2">
-			<span class="flex min-w-0 items-center gap-2 px-2 py-1 text-sm text-muted-foreground">
-				<UserIcon class="size-4 shrink-0" />
-				<span class="truncate">{profileName ?? 'Profile'}</span>
-			</span>
+			<UserMenu name={userName} />
 			<Button
 				href={resolve('/settings')}
 				onclick={onnavigate}

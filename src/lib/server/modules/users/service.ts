@@ -104,24 +104,26 @@ export class UserService {
 		this.#throttleRequest('signup', request);
 		const passwordHash = await hashPassword(data.password, this.options.passwordParams);
 		const { users } = this.deps.repos;
-		const { user, token } = await transaction(this.deps.db, async () => {
-			await advisoryLock(this.deps.db, 'users');
-			const existing = await users.findByEmail(data.email);
-			if (existing?.emailVerifiedAt)
-				throw new ConflictError('An account with this email already exists');
-			// An unverified account holds no data and must not keep the address from its real owner.
-			if (existing) await users.deleteWithPersonalTeam(existing.id);
-			const first = (await users.count()) === 0;
-			const created = await this.createUser({
-				email: data.email,
-				name: data.name,
-				passwordHash
-			});
-			const issued = await this.#issueToken(created.user.id, 'verify', VERIFY_TTL_MS);
-			const seed = this.afterFirstUser;
-			if (first && seed) await asSystem(() => seed(created.teamId));
-			return { user: created.user, token: issued };
-		});
+		// System scope for the whole transaction: the demo seed and the after-commit listeners it triggers act for nobody.
+		const { user, token } = await asSystem(() =>
+			transaction(this.deps.db, async () => {
+				await advisoryLock(this.deps.db, 'users');
+				const existing = await users.findByEmail(data.email);
+				if (existing?.emailVerifiedAt)
+					throw new ConflictError('An account with this email already exists');
+				// An unverified account holds no data and must not keep the address from its real owner.
+				if (existing) await users.deleteWithPersonalTeam(existing.id);
+				const first = (await users.count()) === 0;
+				const created = await this.createUser({
+					email: data.email,
+					name: data.name,
+					passwordHash
+				});
+				const issued = await this.#issueToken(created.user.id, 'verify', VERIFY_TTL_MS);
+				if (first) await this.afterFirstUser?.(created.teamId);
+				return { user: created.user, token: issued };
+			})
+		);
 		this.#mailVerification(user, token, request.baseUrl);
 	}
 

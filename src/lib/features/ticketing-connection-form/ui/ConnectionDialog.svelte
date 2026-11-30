@@ -157,11 +157,7 @@
 				<Field
 					label={provider.secretLabel}
 					for="connection-secret"
-					hint={connection?.secretSource === 'env' && !connection.hasSecret
-						? `Using environment variable ${provider.secretEnvVar}. Enter a key to store one instead.`
-						: !connection?.hasSecret && provider.secretEnvVar
-							? `Optional when ${provider.secretEnvVar} is set on the server.`
-							: 'Stored encrypted and never shown again.'}
+					hint="Stored encrypted and never shown again."
 				>
 					<div class="flex gap-2">
 						<Input

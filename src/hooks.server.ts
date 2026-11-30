@@ -1,11 +1,16 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
-import { isAuthorized } from '#lib/server/http/auth.ts';
+import { runAs } from '#lib/server/core/viewer.ts';
 import { errorResponse } from '#lib/server/http/responses.ts';
-import { isValidSession, SESSION_COOKIE } from '#lib/server/http/session.ts';
+import { sessionViewer, tokenViewer } from '#lib/server/http/principal.ts';
 import { apiToken, startApp } from '#lib/server/runtime.ts';
 
 const isMachineEndpoint = (path: string) => path.startsWith('/api/') || path === '/mcp';
+
+const PUBLIC_PATHS = ['/login', '/signup', '/logout', '/forgot-password'];
+const PUBLIC_PREFIXES = ['/verify-email/', '/reset-password/'];
+const isPublic = (path: string) =>
+	PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 
 export const init: ServerInit = async () => {
 	await startApp();
@@ -13,16 +18,19 @@ export const init: ServerInit = async () => {
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// The dev server re-evaluates modules without running init again.
-	await startApp();
-	const token = apiToken();
+	const app = await startApp();
 	const path = event.url.pathname;
+	event.locals.viewer = null;
 
 	if (!isMachineEndpoint(path)) {
-		// With PM_API_TOKEN set, the dashboard asks for the same token once and keeps a session cookie.
-		if (token && path !== '/login' && !isValidSession(event.cookies.get(SESSION_COOKIE), token)) {
+		const viewer = await sessionViewer(app, event.cookies);
+		event.locals.viewer = viewer;
+		if (viewer) return await runAs(viewer, () => resolve(event));
+		// Without a viewer every scoped query fails, so public pages can only touch their own data.
+		if (isPublic(path)) return await resolve(event);
+		if (await app.users.hasUsers())
 			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
-		}
-		return await resolve(event);
+		redirect(303, '/signup');
 	}
 
 	// Agents do not send Origin; browsers do. A foreign Origin means another site is calling us.
@@ -30,15 +38,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (origin && origin !== event.url.origin) {
 		return errorResponse(403, 'forbidden_origin', `Requests from ${origin} are not allowed`);
 	}
-	if (!isAuthorized(event.request.headers, token)) {
+	const viewer = await tokenViewer(app, event.request.headers, apiToken());
+	if (!viewer) {
 		return errorResponse(
 			401,
 			'unauthorized',
-			'Send the API token as "Authorization: Bearer <PM_API_TOKEN>"',
-			{
-				'www-authenticate': 'Bearer'
-			}
+			'Send the API token as "Authorization: Bearer <PM_API_TOKEN>" once an account exists',
+			{ 'www-authenticate': 'Bearer' }
 		);
 	}
-	return await resolve(event);
+	event.locals.viewer = viewer;
+	return await runAs(viewer, () => resolve(event));
 };

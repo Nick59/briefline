@@ -1,9 +1,11 @@
 import type { LayoutServerLoad } from './$types';
 import { app } from '#lib/server/runtime.ts';
 
-export const load: LayoutServerLoad = async ({ params, url, cookies }) => {
-	if (url.pathname === '/login')
+export const load: LayoutServerLoad = async ({ params, cookies, locals }) => {
+	if (!locals.viewer)
 		return {
+			user: null,
+			teams: [],
 			projects: [],
 			activeProjectKey: null,
 			activeEpics: [],
@@ -25,11 +27,13 @@ export const load: LayoutServerLoad = async ({ params, url, cookies }) => {
 			maxAge: 60 * 60 * 24 * 365
 		});
 	return {
+		user: { name: locals.viewer.name },
+		teams: await app().users.teams(),
 		projects,
 		activeProjectKey: active?.key ?? null,
 		activeEpics: active ? await app().epics.list(active.id) : [],
 		profile: await app().profile.get(),
 		presence: app().presence.snapshot(),
-		inboxCount: await app().inbox.count('dashboard')
+		inboxCount: await app().inbox.count(locals.viewer.name)
 	};
 };

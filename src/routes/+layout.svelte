@@ -21,7 +21,7 @@
 	$effect.pre(() => live.setPresence(data.presence));
 
 	const projectKey = $derived(page.params.project ? data.activeProjectKey : null);
-	const streaming = $derived(page.url.pathname !== '/login');
+	const streaming = $derived(data.user !== null);
 
 	const LATER_KEY = 'briefline.profile-later';
 	let later = $state(false);
@@ -68,14 +68,14 @@
 <Toaster richColors position="bottom-right" />
 
 <TooltipProvider>
-	{#if page.url.pathname === '/login'}
+	{#if data.user === null}
 		{@render children()}
 	{:else}
 		<AppShell
 			projects={data.projects}
 			activeProjectKey={data.activeProjectKey}
 			activeEpics={data.activeEpics}
-			profileName={data.profile?.name ?? null}
+			userName={data.user.name}
 			inboxCount={data.inboxCount}
 		>
 			{@render children()}

@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { API_TOKEN, BASE_URL } from './env.ts';
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 
 const LONG_WORD = 'x'.repeat(200);
@@ -181,7 +182,10 @@ async function expectFits(page: Page, testInfo: TestInfo, label: string) {
 let keys: Keys;
 test.beforeAll(() => mkdir('test-results/shots', { recursive: true }));
 test.beforeAll(async ({ playwright }) => {
-	const request = await playwright.request.newContext({ baseURL: 'http://localhost:5198' });
+	const request = await playwright.request.newContext({
+		baseURL: BASE_URL,
+		extraHTTPHeaders: { authorization: `Bearer ${API_TOKEN}` }
+	});
 	keys = await seed(request);
 	await request.dispose();
 });
@@ -194,7 +198,7 @@ test.beforeEach(async ({ request }, testInfo) => {
 	const profile = await request.get('/api/v1/profile');
 	if ((await profile.json())?.profile) return;
 	const saved = await request.put('/api/v1/profile', {
-		data: { name: 'Tester', role: 'developer', codingLevel: 'expert' }
+		data: { role: 'developer', codingLevel: 'expert' }
 	});
 	expect(saved.ok()).toBeTruthy();
 });
@@ -255,9 +259,9 @@ test.describe('screens', () => {
 		await expectFits(page, testInfo, 'session-detail');
 	});
 
-	test('login redirects without a token', async ({ page }) => {
+	test('login sends a signed-in person back to the app', async ({ page }) => {
 		await visit(page, '/login');
-		test.skip(!page.url().endsWith('/login'), 'login redirects when PM_API_TOKEN is unset');
+		expect(new URL(page.url()).pathname).toBe('/');
 	});
 });
 

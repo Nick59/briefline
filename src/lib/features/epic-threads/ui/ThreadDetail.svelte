@@ -48,7 +48,7 @@
 		answered: 'success',
 		ignored: 'neutral'
 	};
-	const isHuman = (author: string) => isHumanActor(author, page.data.profile?.name);
+	const isHuman = (author: string) => isHumanActor(author);
 
 	async function run(
 		op: string,

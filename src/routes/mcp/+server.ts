@@ -18,13 +18,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			{ status: 400 }
 		);
 	}
-	const { body, newSessionId } = await handleMcpRequest(
+	const { body, status, newSessionId } = await handleMcpRequest(
 		app(),
 		payload,
 		actorFrom(request.headers, 'mcp'),
 		request.headers.get(SESSION_HEADER),
 		{ allTools: url.searchParams.get('tools') === 'all' }
 	);
+	if (status) return new Response(null, { status });
 	const headers = newSessionId ? { 'Mcp-Session-Id': newSessionId } : undefined;
 	return body === null
 		? new Response(null, { status: 202, headers })

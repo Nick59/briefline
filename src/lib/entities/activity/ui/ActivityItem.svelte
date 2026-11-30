@@ -24,7 +24,7 @@
 	const Icon = $derived(
 		activity.actor === 'ticket-sync'
 			? RefreshIcon
-			: isHumanActor(activity.actor, page.data.profile?.name)
+			: isHumanActor(activity.actor)
 				? UserIcon
 				: BotIcon
 	);

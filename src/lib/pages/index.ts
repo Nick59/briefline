@@ -11,3 +11,7 @@ export { default as InboxPage } from './inbox/ui/InboxPage.svelte';
 export { default as SessionsPage } from './sessions/ui/SessionsPage.svelte';
 export { default as SessionPage } from './session/ui/SessionPage.svelte';
 export { default as SettingsPage } from './settings/ui/SettingsPage.svelte';
+export { default as SignupPage } from './signup/ui/SignupPage.svelte';
+export { default as ForgotPasswordPage } from './forgot-password/ui/ForgotPasswordPage.svelte';
+export { default as ResetPasswordPage } from './reset-password/ui/ResetPasswordPage.svelte';
+export { default as VerifyEmailPage } from './verify-email/ui/VerifyEmailPage.svelte';
