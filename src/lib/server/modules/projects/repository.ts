@@ -95,6 +95,10 @@ export class ProjectRepository {
 		await run(this.db, 'UPDATE projects SET position = :position WHERE id = :id', { id, position });
 	}
 
+	async setTeam(id: string, teamId: string): Promise<void> {
+		await run(this.db, 'UPDATE projects SET team_id = :teamId WHERE id = :id', { id, teamId });
+	}
+
 	async insert(project: Project): Promise<void> {
 		await run(
 			this.db,

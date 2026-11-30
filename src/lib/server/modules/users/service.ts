@@ -33,6 +33,8 @@ export interface RequestInfo {
 	ip?: string;
 	/** Origin that links in emails point to. */
 	baseUrl: string;
+	/** Same-site page the person was heading to; the confirmation link carries it through to sign-in. */
+	next?: string;
 }
 
 export interface UserServiceOptions {
@@ -125,7 +127,7 @@ export class UserService {
 				return { user: created.user, token: issued };
 			})
 		);
-		this.#mailVerification(user, token, request.baseUrl);
+		this.#mailVerification(user, token, request);
 	}
 
 	async login(input: { email: string; password: string }, request: Pick<RequestInfo, 'ip'>) {
@@ -230,11 +232,7 @@ export class UserService {
 		const user = await users.findByEmail(email.data);
 		if (!user || user.emailVerifiedAt) return;
 		await users.expireTokens(user.id, 'verify', this.#iso());
-		this.#mailVerification(
-			user,
-			await this.#issueToken(user.id, 'verify', VERIFY_TTL_MS),
-			request.baseUrl
-		);
+		this.#mailVerification(user, await this.#issueToken(user.id, 'verify', VERIFY_TTL_MS), request);
 	}
 
 	/** Mails a reset link to a verified account. Answers the same whether or not the address is known. */
@@ -304,12 +302,13 @@ export class UserService {
 		return token;
 	}
 
-	#mailVerification(user: UserRecord, token: string, baseUrl: string) {
+	#mailVerification(user: UserRecord, token: string, { baseUrl, next }: RequestInfo) {
+		const query = next && next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
 		if (!user.email) return;
 		this.#send({
 			to: user.email,
 			subject: 'Confirm your email for Briefline',
-			text: `Hi ${user.name},\n\nConfirm your email address to finish creating your Briefline account:\n${baseUrl}/verify-email/${token}\n\nThe link works once and expires in 24 hours. If you did not sign up, ignore this message.\n`
+			text: `Hi ${user.name},\n\nConfirm your email address to finish creating your Briefline account:\n${baseUrl}/verify-email/${token}${query}\n\nThe link works once and expires in 24 hours. If you did not sign up, ignore this message.\n`
 		});
 	}
 

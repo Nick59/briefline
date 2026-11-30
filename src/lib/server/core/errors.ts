@@ -95,3 +95,10 @@ export class EmailNotVerifiedError extends DomainError {
 		super('Verify your email address before signing in', 403, 'email_not_verified');
 	}
 }
+
+/** An invite link that is unknown, expired, revoked or used up: one answer for all, so a link reveals nothing. */
+export class InviteInvalidError extends DomainError {
+	constructor() {
+		super('This invite link is no longer valid', 410, 'invite_invalid');
+	}
+}

@@ -70,4 +70,16 @@ describe.skipIf(!url)('node-postgres pool', () => {
 			rows: [{ m: seqs }]
 		});
 	});
+
+	it('lets only one of many parallel joins take the last use of an invite', async () => {
+		const owner = (await app.users.viewerOf((await newUser(app, 'Founder')).userId))!;
+		const team = await runAs(owner, () => app.teams.create('Race'));
+		const token = await runAs(owner, () => app.teams.createInvite(team.id, 1));
+		const joiners = await Promise.all(Array.from({ length: 6 }, (_, i) => newUser(app, `J${i}`)));
+		const results = await Promise.allSettled(
+			joiners.map((viewer) => runAs(viewer, () => app.teams.join(token)))
+		);
+		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+		expect((await runAs(owner, () => app.teams.get(team.id))).members).toHaveLength(2);
+	});
 });

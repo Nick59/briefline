@@ -36,6 +36,13 @@
       "when": 1796065248850,
       "tag": "0004_oidc_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796065931881,
+      "tag": "0005_team_invites",
+      "breakpoints": true
     }
   ]
 }

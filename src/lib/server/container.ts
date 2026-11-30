@@ -23,6 +23,8 @@ import { ProfileService } from './modules/profile/service.ts';
 import { SessionStore } from './auth/sessions.ts';
 import type { ScryptParams } from './auth/password.ts';
 import { seedDemo } from './seed.ts';
+import { InviteRepository } from './modules/teams/invite-repository.ts';
+import { TeamService } from './modules/teams/service.ts';
 import { TeamRepository } from './modules/teams/repository.ts';
 import { createMailer, type Mailer } from './modules/users/mailer.ts';
 import { createOidcClient, type OidcClient } from './modules/users/oidc.ts';
@@ -90,7 +92,8 @@ export function createContainer(
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db),
 		users: new UserRepository(db),
-		teams: new TeamRepository(db)
+		teams: new TeamRepository(db),
+		invites: new InviteRepository(db)
 	};
 	const deps: ServiceDeps = { db, repos, events: new EventBus(db) };
 
@@ -136,6 +139,7 @@ export function createContainer(
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
+		teams: new TeamService(deps, clock),
 		oauth: new OAuthService(db, new OAuthRepository(db), (id) => users.viewerOf(id), clock),
 		events: deps.events,
 		attachments,

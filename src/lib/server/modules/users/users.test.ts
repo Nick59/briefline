@@ -48,6 +48,13 @@ describe('signup', () => {
 		expect(mailer.linkTo(input.email)).toMatch(/^http:\/\/briefline\.test\/verify-email\/[\w-]+$/);
 	});
 
+	it('carries the page the person was heading to in the verification link', async () => {
+		const { app, mailer } = await setup();
+		await app.users.signup(input, { ...base, next: '/invite/abc' });
+		await app.users.idle();
+		expect(mailer.linkTo(input.email)).toMatch(/\/verify-email\/[\w-]+\?next=%2Finvite%2Fabc$/);
+	});
+
 	it('refuses a taken address, whatever its case, but lets an unverified one be claimed again', async () => {
 		const { app, signup, verify } = await setup();
 		await signup();

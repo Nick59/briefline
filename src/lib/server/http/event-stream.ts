@@ -15,18 +15,13 @@ export async function liveEventStream(
 	const encoder = new TextEncoder();
 	let cleanup = () => {};
 	// Events reach the bus in the publisher's context, so the subscriber's identity is fixed here.
-	const { userId, teamIds } = currentViewer();
-	const teams = new Set(teamIds);
-	const teamOf = new Map<string, string>();
-	for (const project of await app().projects.list()) teamOf.set(project.id, project.teamId);
+	const { userId } = currentViewer();
+	// Looked up per event, so leaving a team or moving a project cuts the stream off at once.
 	const visible = (id: string) =>
 		asSystem(async () => {
-			let team = teamOf.get(id);
-			if (!team) {
-				team = await app().projects.teamIdOf(id);
-				if (team) teamOf.set(id, team);
-			}
-			return team !== undefined && teams.has(team);
+			const team = await app().projects.teamIdOf(id);
+			if (team === undefined) return false;
+			return (await app().users.viewerOf(userId))?.teamIds.includes(team) ?? false;
 		});
 
 	const stream = new ReadableStream<Uint8Array>({

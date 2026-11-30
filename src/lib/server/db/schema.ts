@@ -52,6 +52,25 @@ export const teamMembers = pgTable(
 	]
 );
 
+export const teamInvites = pgTable(
+	'team_invites',
+	{
+		tokenHash: text('token_hash').primaryKey(),
+		teamId: text('team_id')
+			.notNull()
+			.references(() => teams.id, { onDelete: 'cascade' }),
+		createdBy: text('created_by')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		expiresAt: text('expires_at').notNull(),
+		maxUses: integer('max_uses'),
+		uses: integer().notNull().default(0),
+		revokedAt: text('revoked_at'),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [index('team_invites_team').on(t.teamId)]
+);
+
 export const loginSessions = pgTable(
 	'login_sessions',
 	{
