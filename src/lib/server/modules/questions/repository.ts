@@ -52,31 +52,35 @@ const toQuestion = (row: QuestionRow, messages: QuestionMessage[]): EpicQuestion
 export class QuestionRepository {
 	constructor(private readonly db: Db) {}
 
-	listByEpic(epicId: string, status?: QuestionStatus): EpicQuestion[] {
+	async listByEpic(epicId: string, status?: QuestionStatus): Promise<EpicQuestion[]> {
 		const filter = status ? 'AND status = :status' : '';
 		const params: Record<string, string> = status ? { epicId, status } : { epicId };
-		const rows = all<QuestionRow>(
+		const rows = await all<QuestionRow>(
 			this.db,
-			`SELECT * FROM epic_questions WHERE epic_id = :epicId ${filter} ORDER BY position, created_at`,
+			`SELECT * FROM epic_questions WHERE epic_id = :epicId ${filter} ORDER BY position, created_at, id`,
 			params
 		);
-		const messages = all<MessageRow>(
-			this.db,
-			`SELECT m.* FROM question_messages m JOIN epic_questions q ON q.id = m.question_id
-			 WHERE q.epic_id = :epicId ORDER BY m.created_at, m.rowid`,
-			{ epicId }
+		const messages = (
+			await all<MessageRow>(
+				this.db,
+				`SELECT m.* FROM question_messages m JOIN epic_questions q ON q.id = m.question_id
+			 WHERE q.epic_id = :epicId ORDER BY m.created_at, m.ord`,
+				{ epicId }
+			)
 		).map(toMessage);
 		const byQuestion = Map.groupBy(messages, (m) => m.questionId);
 		return rows.map((row) => toQuestion(row, byQuestion.get(row.id) ?? []));
 	}
 
-	find(id: string): EpicQuestion | undefined {
-		const row = one<QuestionRow>(this.db, 'SELECT * FROM epic_questions WHERE id = :id', { id });
-		return row && toQuestion(row, this.#messages(id));
+	async find(id: string): Promise<EpicQuestion | undefined> {
+		const row = await one<QuestionRow>(this.db, 'SELECT * FROM epic_questions WHERE id = :id', {
+			id
+		});
+		return row && toQuestion(row, await this.#messages(id));
 	}
 
-	insertMessage(message: QuestionMessage) {
-		run(
+	async insertMessage(message: QuestionMessage): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO question_messages (id, question_id, author, body, created_at)
 			 VALUES (:id, :questionId, :author, :body, :createdAt)`,
@@ -84,20 +88,22 @@ export class QuestionRepository {
 		);
 	}
 
-	countOpen(epicId: string): number {
+	async countOpen(epicId: string): Promise<number> {
 		return (
-			one<{ n: number }>(
-				this.db,
-				"SELECT COUNT(*) AS n FROM epic_questions WHERE epic_id = :epicId AND status = 'open'",
-				{ epicId }
+			(
+				await one<{ n: number }>(
+					this.db,
+					"SELECT COUNT(*) AS n FROM epic_questions WHERE epic_id = :epicId AND status = 'open'",
+					{ epicId }
+				)
 			)?.n ?? 0
 		);
 	}
 
-	countByProject(projectId: string): Map<string, { open: number; total: number }> {
-		const rows = all<{ epic_id: string; open: number; total: number }>(
+	async countByProject(projectId: string): Promise<Map<string, { open: number; total: number }>> {
+		const rows = await all<{ epic_id: string; open: number; total: number }>(
 			this.db,
-			`SELECT q.epic_id, COUNT(*) AS total, SUM(q.status = 'open') AS open FROM epic_questions q
+			`SELECT q.epic_id, COUNT(*) AS total, COUNT(*) FILTER (WHERE q.status = 'open') AS open FROM epic_questions q
 			 JOIN epics e ON e.id = q.epic_id
 			 WHERE e.project_id = :projectId GROUP BY q.epic_id`,
 			{ projectId }
@@ -105,18 +111,20 @@ export class QuestionRepository {
 		return new Map(rows.map((row) => [row.epic_id, { open: row.open, total: row.total }]));
 	}
 
-	nextPosition(epicId: string): number {
+	async nextPosition(epicId: string): Promise<number> {
 		return (
-			one<{ next: number }>(
-				this.db,
-				'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM epic_questions WHERE epic_id = :epicId',
-				{ epicId }
+			(
+				await one<{ next: number }>(
+					this.db,
+					'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM epic_questions WHERE epic_id = :epicId',
+					{ epicId }
+				)
 			)?.next ?? 0
 		);
 	}
 
-	insert(q: EpicQuestion) {
-		run(
+	async insert(q: EpicQuestion): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO epic_questions (id, epic_id, position, question, context, options, status, answer, asked_by, answered_by, created_at, answered_at)
 			 VALUES (:id, :epicId, :position, :question, :context, :options, :status, :answer, :askedBy, :answeredBy, :createdAt, :answeredAt)`,
@@ -124,8 +132,8 @@ export class QuestionRepository {
 		);
 	}
 
-	update(q: EpicQuestion) {
-		run(
+	async update(q: EpicQuestion): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE epic_questions SET question = :question, context = :context, options = :options, status = :status,
 			 answer = :answer, answered_by = :answeredBy, answered_at = :answeredAt, position = :position WHERE id = :id`,
@@ -133,15 +141,17 @@ export class QuestionRepository {
 		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM epic_questions WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM epic_questions WHERE id = :id', { id });
 	}
 
-	#messages(questionId: string): QuestionMessage[] {
-		return all<MessageRow>(
-			this.db,
-			'SELECT * FROM question_messages WHERE question_id = :questionId ORDER BY created_at, rowid',
-			{ questionId }
+	async #messages(questionId: string): Promise<QuestionMessage[]> {
+		return (
+			await all<MessageRow>(
+				this.db,
+				'SELECT * FROM question_messages WHERE question_id = :questionId ORDER BY created_at, ord',
+				{ questionId }
+			)
 		).map(toMessage);
 	}
 

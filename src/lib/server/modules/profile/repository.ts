@@ -14,8 +14,8 @@ interface ProfileRow {
 export class ProfileRepository {
 	constructor(private readonly db: Db) {}
 
-	get(): UserProfile | null {
-		const row = one<ProfileRow>(this.db, 'SELECT * FROM user_profile WHERE id = 1');
+	async get(): Promise<UserProfile | null> {
+		const row = await one<ProfileRow>(this.db, 'SELECT * FROM user_profile WHERE id = 1');
 		return row
 			? {
 					name: row.name,
@@ -28,8 +28,8 @@ export class ProfileRepository {
 			: null;
 	}
 
-	save(profile: UserProfile) {
-		run(
+	async save(profile: UserProfile): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO user_profile (id, name, role, role_other, coding_level, language, updated_at)
 			 VALUES (1, :name, :role, :roleOther, :codingLevel, :language, :updatedAt)

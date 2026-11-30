@@ -36,46 +36,54 @@ const toEpic = (row: EpicRow): Epic => ({
 export class EpicRepository {
 	constructor(private readonly db: Db) {}
 
-	listByProject(projectId: string): Epic[] {
-		return all<EpicRow>(
-			this.db,
-			'SELECT * FROM epics WHERE project_id = :projectId ORDER BY position, created_at',
-			{ projectId }
+	async listByProject(projectId: string): Promise<Epic[]> {
+		return (
+			await all<EpicRow>(
+				this.db,
+				'SELECT * FROM epics WHERE project_id = :projectId ORDER BY position, created_at, id',
+				{ projectId }
+			)
 		).map(toEpic);
 	}
 
-	nextPosition(projectId: string): number {
-		return one<{ next: number }>(
+	async nextPosition(projectId: string): Promise<number> {
+		return (await one<{ next: number }>(
 			this.db,
 			'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM epics WHERE project_id = :projectId',
 			{ projectId }
-		)!.next;
+		))!.next;
 	}
 
-	setPosition(id: string, position: number) {
-		run(this.db, 'UPDATE epics SET position = :position WHERE id = :id', { id, position });
+	async setPosition(id: string, position: number): Promise<void> {
+		await run(this.db, 'UPDATE epics SET position = :position WHERE id = :id', { id, position });
 	}
 
-	find(idOrKey: string): Epic | undefined {
-		const row = one<EpicRow>(this.db, 'SELECT * FROM epics WHERE id = :v OR key = upper(:v)', {
-			v: idOrKey
-		});
+	async find(idOrKey: string): Promise<Epic | undefined> {
+		const row = await one<EpicRow>(
+			this.db,
+			'SELECT * FROM epics WHERE id = :v OR key = upper(:v)',
+			{
+				v: idOrKey
+			}
+		);
 		return row && toEpic(row);
 	}
 
-	findByExternalKey(keys: string[]): Epic[] {
+	async findByExternalKey(keys: string[]): Promise<Epic[]> {
 		if (keys.length === 0) return [];
-		const marks = keys.map((_, i) => `:k${i}`).join(', ');
+		const marks = keys.map((_, i) => `lower(:k${i})`).join(', ');
 		const params = Object.fromEntries(keys.map((key, i) => [`k${i}`, key]));
-		return all<EpicRow>(
-			this.db,
-			`SELECT * FROM epics WHERE json_extract(external_ref, '$.key') COLLATE NOCASE IN (${marks}) ORDER BY key`,
-			params
+		return (
+			await all<EpicRow>(
+				this.db,
+				`SELECT * FROM epics WHERE lower((external_ref::jsonb)->>'key') IN (${marks}) ORDER BY key`,
+				params
+			)
 		).map(toEpic);
 	}
 
-	insert(epic: Epic) {
-		run(
+	async insert(epic: Epic): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO epics (id, project_id, key, title, summary, external_ref, target_date, position, created_at, updated_at, specs_approved_at, specs_approved_by, archived_at)
 			 VALUES (:id, :projectId, :key, :title, :summary, :externalRef, :targetDate, :position, :createdAt, :updatedAt, :specsApprovedAt, :specsApprovedBy, :archivedAt)`,
@@ -89,8 +97,8 @@ export class EpicRepository {
 		);
 	}
 
-	update(epic: Epic) {
-		run(
+	async update(epic: Epic): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE epics SET title = :title, summary = :summary, external_ref = :externalRef, target_date = :targetDate,
 			 specs_approved_at = :specsApprovedAt, specs_approved_by = :specsApprovedBy, archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id`,
@@ -98,8 +106,8 @@ export class EpicRepository {
 		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM epics WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM epics WHERE id = :id', { id });
 	}
 
 	#params(epic: Epic) {

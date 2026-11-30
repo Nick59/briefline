@@ -10,16 +10,16 @@ interface PresenceRow {
 export class PresenceRepository {
 	constructor(private readonly db: Db) {}
 
-	list(): AgentPresence[] {
-		return all<PresenceRow>(this.db, 'SELECT * FROM agent_presence').map((row) => ({
+	async list(): Promise<AgentPresence[]> {
+		return (await all<PresenceRow>(this.db, 'SELECT * FROM agent_presence')).map((row) => ({
 			actor: row.actor,
 			lastSeenAt: row.last_seen_at,
 			transport: row.transport as AgentPresence['transport']
 		}));
 	}
 
-	save(entry: AgentPresence) {
-		run(
+	async save(entry: AgentPresence): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO agent_presence (actor, last_seen_at, transport) VALUES (:actor, :at, :transport)
 			 ON CONFLICT(actor) DO UPDATE SET last_seen_at = :at, transport = :transport`,

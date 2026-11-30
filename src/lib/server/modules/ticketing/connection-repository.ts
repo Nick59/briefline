@@ -37,22 +37,28 @@ const toConnection = (row: ConnectionRow): StoredConnection => ({
 export class ConnectionRepository {
 	constructor(private readonly db: Db) {}
 
-	list(): StoredConnection[] {
-		return all<ConnectionRow>(
-			this.db,
-			'SELECT * FROM ticketing_connections ORDER BY name COLLATE NOCASE'
+	async list(): Promise<StoredConnection[]> {
+		return (
+			await all<ConnectionRow>(
+				this.db,
+				'SELECT * FROM ticketing_connections ORDER BY lower(name), id'
+			)
 		).map(toConnection);
 	}
 
-	find(id: string): StoredConnection | undefined {
-		const row = one<ConnectionRow>(this.db, 'SELECT * FROM ticketing_connections WHERE id = :id', {
-			id
-		});
+	async find(id: string): Promise<StoredConnection | undefined> {
+		const row = await one<ConnectionRow>(
+			this.db,
+			'SELECT * FROM ticketing_connections WHERE id = :id',
+			{
+				id
+			}
+		);
 		return row && toConnection(row);
 	}
 
-	insert(connection: StoredConnection) {
-		run(
+	async insert(connection: StoredConnection): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO ticketing_connections (id, name, provider, settings, secret_ciphertext, headers_ciphertext, created_at, updated_at)
 			 VALUES (:id, :name, :provider, :settings, :secret, :headers, :createdAt, :updatedAt)`,
@@ -60,8 +66,8 @@ export class ConnectionRepository {
 		);
 	}
 
-	update(connection: StoredConnection) {
-		run(
+	async update(connection: StoredConnection): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE ticketing_connections SET name = :name, provider = :provider, settings = :settings,
 			 secret_ciphertext = :secret, headers_ciphertext = :headers, updated_at = :updatedAt WHERE id = :id`,
@@ -69,13 +75,13 @@ export class ConnectionRepository {
 		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM ticketing_connections WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM ticketing_connections WHERE id = :id', { id });
 	}
 
 	/** Projects that select each connection, keyed by connection id. */
-	usage(): Map<string, { key: string; name: string }[]> {
-		const rows = all<{ connection_id: string; key: string; name: string }>(
+	async usage(): Promise<Map<string, { key: string; name: string }[]>> {
+		const rows = await all<{ connection_id: string; key: string; name: string }>(
 			this.db,
 			`SELECT ticketing_connection_id AS connection_id, key, name FROM projects
 			 WHERE ticketing_connection_id IS NOT NULL ORDER BY name`

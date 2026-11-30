@@ -85,25 +85,24 @@ export interface ActivityFilter {
 export class ActivityRepository {
 	constructor(private readonly db: Db) {}
 
-	insert(activity: Omit<Activity, 'target'>) {
-		transaction(this.db, () => this.insertEntry(activity));
+	async insert(activity: Omit<Activity, 'target'>): Promise<void> {
+		await transaction(this.db, () => this.insertEntry(activity));
 	}
 
-	actors(): string[] {
-		return all<{ actor: string }>(
-			this.db,
-			'SELECT DISTINCT actor FROM activity ORDER BY actor'
+	async actors(): Promise<string[]> {
+		return (
+			await all<{ actor: string }>(this.db, 'SELECT DISTINCT actor FROM activity ORDER BY actor')
 		).map((row) => row.actor);
 	}
 
-	private insertEntry(activity: Omit<Activity, 'target'>) {
+	private async insertEntry(activity: Omit<Activity, 'target'>): Promise<void> {
 		// A counter table rather than rowid: rowids are reused after the newest rows are deleted
 		// (for example by a cascade), which would move a stored cursor past entries it has never returned.
-		const { value } = one<{ value: number }>(
+		const { value } = (await one<{ value: number }>(
 			this.db,
 			'UPDATE activity_counter SET value = value + 1 WHERE id = 1 RETURNING value'
-		)!;
-		run(
+		))!;
+		await run(
 			this.db,
 			`INSERT INTO activity (id, seq, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id)
 			 VALUES (:id, :seq, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId)`,
@@ -123,7 +122,7 @@ export class ActivityRepository {
 		);
 	}
 
-	list(filter: ActivityFilter): Page<Activity> {
+	async list(filter: ActivityFilter): Promise<Page<Activity>> {
 		const where: string[] = [];
 		const params: Params = {};
 		for (const [column, key] of [
@@ -139,7 +138,7 @@ export class ActivityRepository {
 			}
 		}
 		if (filter.actionPrefix) {
-			where.push("a.action LIKE :actionPrefix || '%'");
+			where.push('starts_with(a.action, :actionPrefix)');
 			params.actionPrefix = filter.actionPrefix;
 		}
 		if (filter.sinceSeq !== undefined) {
@@ -164,36 +163,38 @@ export class ActivityRepository {
 				names.length
 					? `a.actor ${negate ? 'NOT ' : ''}IN (${names.join(', ')})`
 					: negate
-						? '1'
-						: '0'
+						? 'TRUE'
+						: 'FALSE'
 			);
 		}
 		const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-		const total = all<{ n: number }>(
-			this.db,
-			`SELECT COUNT(*) AS n FROM activity a ${clause}`,
-			params
+		const total = (
+			await all<{ n: number }>(this.db, `SELECT COUNT(*) AS n FROM activity a ${clause}`, params)
 		)[0].n;
-		const items = all<ActivityRow>(
-			this.db,
-			`SELECT a.*, t.external_ref AS task_ref, e.external_ref AS epic_ref,
+		const items = (
+			await all<ActivityRow>(
+				this.db,
+				`SELECT a.*, t.external_ref AS task_ref, e.external_ref AS epic_ref,
 			        p.key AS project_key, e.key AS epic_key, t.key AS task_key
 			 FROM activity a
 			 LEFT JOIN tasks t ON t.id = a.task_id
 			 LEFT JOIN epics e ON e.id = a.epic_id
 			 LEFT JOIN projects p ON p.id = a.project_id
 			 ${clause} ORDER BY a.seq ${filter.ascending ? 'ASC' : 'DESC'} LIMIT :limit OFFSET :offset`,
-			{
-				...params,
-				limit: Math.min(filter.limit ?? DEFAULT_PAGE_SIZE, MAX_ACTIVITY_LIST_SIZE),
-				offset: Math.max(filter.offset ?? 0, 0)
-			}
+				{
+					...params,
+					limit: Math.min(filter.limit ?? DEFAULT_PAGE_SIZE, MAX_ACTIVITY_LIST_SIZE),
+					offset: Math.max(filter.offset ?? 0, 0)
+				}
+			)
 		).map(toActivity);
 		return { items, total };
 	}
 
-	head(): number {
-		return one<{ value: number }>(this.db, 'SELECT value FROM activity_counter WHERE id = 1')!
-			.value;
+	async head(): Promise<number> {
+		return (await one<{ value: number }>(
+			this.db,
+			'SELECT value FROM activity_counter WHERE id = 1'
+		))!.value;
 	}
 }

@@ -55,52 +55,64 @@ const SELECT_TASK = `SELECT t.*, (SELECT COUNT(*) FROM task_comments c WHERE c.t
 export class TaskRepository {
 	constructor(private readonly db: Db) {}
 
-	listByEpic(epicId: string): Task[] {
-		return all<TaskRow>(this.db, `${SELECT_TASK} WHERE t.epic_id = :epicId ORDER BY t.position`, {
-			epicId
-		}).map(toTask);
-	}
-
-	listByProject(projectId: string): Task[] {
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK} JOIN epics e ON e.id = t.epic_id WHERE e.project_id = :projectId`,
-			{ projectId }
+	async listByEpic(epicId: string): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} WHERE t.epic_id = :epicId ORDER BY t.position, t.created_at, t.id`,
+				{
+					epicId
+				}
+			)
 		).map(toTask);
 	}
 
-	find(idOrKey: string): Task | undefined {
-		const row = one<TaskRow>(this.db, `${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)`, {
+	async listByProject(projectId: string): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} JOIN epics e ON e.id = t.epic_id WHERE e.project_id = :projectId ORDER BY t.created_at, t.id`,
+				{ projectId }
+			)
+		).map(toTask);
+	}
+
+	async find(idOrKey: string): Promise<Task | undefined> {
+		const row = await one<TaskRow>(this.db, `${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)`, {
 			v: idOrKey
 		});
 		return row && toTask(row);
 	}
 
-	findByExternalKey(keys: string[]): Task[] {
+	async findByExternalKey(keys: string[]): Promise<Task[]> {
 		if (keys.length === 0) return [];
-		const marks = keys.map((_, i) => `:k${i}`).join(', ');
+		const marks = keys.map((_, i) => `lower(:k${i})`).join(', ');
 		const params = Object.fromEntries(keys.map((key, i) => [`k${i}`, key]));
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK} WHERE json_extract(t.external_ref, '$.key') COLLATE NOCASE IN (${marks}) ORDER BY t.key`,
-			params
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} WHERE lower((t.external_ref::jsonb)->>'key') IN (${marks}) ORDER BY t.key`,
+				params
+			)
 		).map(toTask);
 	}
 
 	/** Key prefix matches rank before title matches. `text` must already have LIKE wildcards escaped. */
-	searchByText(text: string, limit: number): Task[] {
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK}
-			 WHERE t.key LIKE :prefix ESCAPE '\\' OR t.title LIKE :contains ESCAPE '\\'
-			 ORDER BY CASE WHEN t.key LIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, t.updated_at DESC, t.key
+	async searchByText(text: string, limit: number): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK}
+			 WHERE t.key ILIKE :prefix ESCAPE '\\' OR t.title ILIKE :contains ESCAPE '\\'
+			 ORDER BY CASE WHEN t.key ILIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, t.updated_at DESC, t.key
 			 LIMIT :limit`,
-			{ prefix: `${text}%`, contains: `%${text}%`, limit }
+				{ prefix: `${text}%`, contains: `%${text}%`, limit }
+			)
 		).map(toTask);
 	}
 
-	nextPosition(epicId: string): number {
-		const row = one<{ next: number }>(
+	async nextPosition(epicId: string): Promise<number> {
+		const row = await one<{ next: number }>(
 			this.db,
 			'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM tasks WHERE epic_id = :epicId',
 			{
@@ -110,8 +122,8 @@ export class TaskRepository {
 		return row?.next ?? 0;
 	}
 
-	insert(task: Task) {
-		run(
+	async insert(task: Task): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO tasks (id, epic_id, key, title, description, summary, priority, assignee, dev_status,
 			 test_status, deploy_status, external_ref, position, cancelled_at, blocked_at, blocked_by, block_reason, created_at, updated_at)
@@ -121,8 +133,8 @@ export class TaskRepository {
 		);
 	}
 
-	update(task: Task) {
-		run(
+	async update(task: Task): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE tasks SET epic_id = :epicId, title = :title, description = :description, summary = :summary,
 			 priority = :priority, assignee = :assignee, dev_status = :dev, test_status = :test, deploy_status = :deploy,
@@ -132,12 +144,12 @@ export class TaskRepository {
 		);
 	}
 
-	setPosition(id: string, position: number) {
-		run(this.db, 'UPDATE tasks SET position = :position WHERE id = :id', { id, position });
+	async setPosition(id: string, position: number): Promise<void> {
+		await run(this.db, 'UPDATE tasks SET position = :position WHERE id = :id', { id, position });
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM tasks WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM tasks WHERE id = :id', { id });
 	}
 
 	#params(task: Task) {

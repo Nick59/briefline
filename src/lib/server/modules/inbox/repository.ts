@@ -48,15 +48,15 @@ const whereOf = (conditions: string[]) =>
 const UNREAD = `EXISTS (
 	SELECT 1 FROM activity a
 	WHERE a.seq > COALESCE(k.acked_seq, i.since_seq - 1)
-	  AND a.actor NOT IN (SELECT value FROM json_each(:exclude))
+	  AND a.actor NOT IN (SELECT jsonb_array_elements_text(:exclude::jsonb))
 	  AND (a.task_id = i.task_id OR (a.epic_id = i.epic_id AND a.action LIKE 'question.%')))`;
 
 export class InboxRepository {
 	constructor(private readonly db: Db) {}
 
 	/** A flagged target keeps its first sequence number and moves its last one. */
-	flag(target: InboxTarget, seq: number, flaggedAt: string) {
-		run(
+	async flag(target: InboxTarget, seq: number, flaggedAt: string): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO inbox (${column(target)}, since_seq, last_seq, flagged_at)
 			 VALUES (:id, :seq, :seq, :flaggedAt)
@@ -65,8 +65,8 @@ export class InboxRepository {
 		);
 	}
 
-	find(target: InboxTarget): { id: number; lastSeq: number } | undefined {
-		const row = one<{ id: number; last_seq: number }>(
+	async find(target: InboxTarget): Promise<{ id: number; lastSeq: number } | undefined> {
+		const row = await one<{ id: number; last_seq: number }>(
 			this.db,
 			`SELECT id, last_seq FROM inbox WHERE ${column(target)} = :id`,
 			{ id: idOf(target) }
@@ -75,34 +75,38 @@ export class InboxRepository {
 	}
 
 	/** Moves the agent's acknowledgement forward, never back. Returns whether it advanced. */
-	ack(itemId: number, agent: string, seq: number, at: string): boolean {
-		const result = run(
+	async ack(itemId: number, agent: string, seq: number, at: string): Promise<boolean> {
+		const result = await run(
 			this.db,
 			`INSERT INTO inbox_acks (item_id, agent, acked_seq, acked_at) VALUES (:itemId, :agent, :seq, :at)
 			 ON CONFLICT(item_id, agent) DO UPDATE SET acked_seq = excluded.acked_seq, acked_at = excluded.acked_at
-			 WHERE excluded.acked_seq > acked_seq`,
+			 WHERE excluded.acked_seq > inbox_acks.acked_seq`,
 			{ itemId, agent, seq, at }
 		);
 		return Number(result.changes) > 0;
 	}
 
-	acks(itemId: number): InboxAck[] {
-		return all<{ agent: string; acked_seq: number; acked_at: string }>(
-			this.db,
-			'SELECT agent, acked_seq, acked_at FROM inbox_acks WHERE item_id = :itemId ORDER BY acked_at',
-			{ itemId }
+	async acks(itemId: number): Promise<InboxAck[]> {
+		return (
+			await all<{ agent: string; acked_seq: number; acked_at: string }>(
+				this.db,
+				'SELECT agent, acked_seq, acked_at FROM inbox_acks WHERE item_id = :itemId ORDER BY acked_at',
+				{ itemId }
+			)
 		).map((row) => ({ agent: row.agent, ackedSeq: row.acked_seq, ackedAt: row.acked_at }));
 	}
 
 	/** Items with activity after the viewer's acknowledgement by anyone outside `exclude`, oldest first. */
-	list(viewer: string, exclude: string[], projectId?: string): InboxRow[] {
+	async list(viewer: string, exclude: string[], projectId?: string): Promise<InboxRow[]> {
 		const { join, where, params } = scope(projectId);
-		return all<Row>(
-			this.db,
-			`SELECT i.*, k.acked_seq FROM inbox i ${join}
+		return (
+			await all<Row>(
+				this.db,
+				`SELECT i.*, k.acked_seq FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
-			 ${whereOf([...where, UNREAD])} ORDER BY i.since_seq`,
-			{ ...params, viewer, exclude: JSON.stringify(exclude) }
+			 ${whereOf([...where, UNREAD])} ORDER BY i.since_seq, i.id`,
+				{ ...params, viewer, exclude: JSON.stringify(exclude) }
+			)
 		).map(
 			(row) =>
 				({
@@ -117,14 +121,14 @@ export class InboxRepository {
 		);
 	}
 
-	count(viewer: string, exclude: string[], projectId?: string): number {
+	async count(viewer: string, exclude: string[], projectId?: string): Promise<number> {
 		const { join, where, params } = scope(projectId);
-		return one<{ n: number }>(
+		return (await one<{ n: number }>(
 			this.db,
 			`SELECT COUNT(*) AS n FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
 			 ${whereOf([...where, UNREAD])}`,
 			{ ...params, viewer, exclude: JSON.stringify(exclude) }
-		)!.n;
+		))!.n;
 	}
 }

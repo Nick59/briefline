@@ -42,41 +42,51 @@ const toAttachment = (row: AttachmentRow): Attachment => ({
 export class AttachmentRepository {
 	constructor(private readonly db: Db) {}
 
-	find(id: string): Attachment | undefined {
-		const row = one<AttachmentRow>(this.db, 'SELECT * FROM attachments WHERE id = :id', { id });
+	async find(id: string): Promise<Attachment | undefined> {
+		const row = await one<AttachmentRow>(this.db, 'SELECT * FROM attachments WHERE id = :id', {
+			id
+		});
 		return row && toAttachment(row);
 	}
 
-	listByProject(projectId: string): Attachment[] {
-		return all<AttachmentRow>(
-			this.db,
-			'SELECT * FROM attachments WHERE project_id = :projectId AND task_id IS NULL AND spec_id IS NULL ORDER BY created_at, rowid',
-			{ projectId }
+	async listByProject(projectId: string): Promise<Attachment[]> {
+		return (
+			await all<AttachmentRow>(
+				this.db,
+				'SELECT * FROM attachments WHERE project_id = :projectId AND task_id IS NULL AND spec_id IS NULL ORDER BY created_at, ord',
+				{ projectId }
+			)
 		).map(toAttachment);
 	}
 
-	listByTask(taskId: string): Attachment[] {
-		return all<AttachmentRow>(
-			this.db,
-			'SELECT * FROM attachments WHERE task_id = :taskId ORDER BY created_at, rowid',
-			{ taskId }
+	async listByTask(taskId: string): Promise<Attachment[]> {
+		return (
+			await all<AttachmentRow>(
+				this.db,
+				'SELECT * FROM attachments WHERE task_id = :taskId ORDER BY created_at, ord',
+				{ taskId }
+			)
 		).map(toAttachment);
 	}
 
-	listBySpec(specId: string): Attachment[] {
-		return all<AttachmentRow>(
-			this.db,
-			'SELECT * FROM attachments WHERE spec_id = :specId ORDER BY created_at, rowid',
-			{ specId }
+	async listBySpec(specId: string): Promise<Attachment[]> {
+		return (
+			await all<AttachmentRow>(
+				this.db,
+				'SELECT * FROM attachments WHERE spec_id = :specId ORDER BY created_at, ord',
+				{ specId }
+			)
 		).map(toAttachment);
 	}
 
-	allIds(): Set<string> {
-		return new Set(all<{ id: string }>(this.db, 'SELECT id FROM attachments').map((r) => r.id));
+	async allIds(): Promise<Set<string>> {
+		return new Set(
+			(await all<{ id: string }>(this.db, 'SELECT id FROM attachments')).map((r) => r.id)
+		);
 	}
 
-	insert(attachment: Attachment) {
-		run(
+	async insert(attachment: Attachment): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO attachments (id, project_id, task_id, spec_id, filename, mime, size, sha256, uploaded_by, created_at)
 			 VALUES (:id, :projectId, :taskId, :specId, :filename, :mime, :size, :sha256, :uploadedBy, :createdAt)`,
@@ -84,7 +94,7 @@ export class AttachmentRepository {
 		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM attachments WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM attachments WHERE id = :id', { id });
 	}
 }

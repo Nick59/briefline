@@ -43,34 +43,36 @@ const SELECT = `SELECT p.*, c.provider AS ticketing_provider FROM projects p
 export class ProjectRepository {
 	constructor(private readonly db: Db) {}
 
-	list(): Project[] {
-		return all<ProjectRow>(this.db, `${SELECT} ORDER BY p.position, p.created_at`).map(toProject);
+	async list(): Promise<Project[]> {
+		return (
+			await all<ProjectRow>(this.db, `${SELECT} ORDER BY p.position, p.created_at, p.id`)
+		).map(toProject);
 	}
 
-	find(idOrKey: string): Project | undefined {
-		const row = one<ProjectRow>(this.db, `${SELECT} WHERE p.id = :v OR p.key = upper(:v)`, {
+	async find(idOrKey: string): Promise<Project | undefined> {
+		const row = await one<ProjectRow>(this.db, `${SELECT} WHERE p.id = :v OR p.key = upper(:v)`, {
 			v: idOrKey
 		});
 		return row && toProject(row);
 	}
 
-	keyExists(key: string): boolean {
-		return one(this.db, 'SELECT 1 FROM projects WHERE key = :key', { key }) !== undefined;
+	async keyExists(key: string): Promise<boolean> {
+		return (await one(this.db, 'SELECT 1 FROM projects WHERE key = :key', { key })) !== undefined;
 	}
 
-	nextPosition(): number {
-		return one<{ next: number }>(
+	async nextPosition(): Promise<number> {
+		return (await one<{ next: number }>(
 			this.db,
 			'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM projects'
-		)!.next;
+		))!.next;
 	}
 
-	setPosition(id: string, position: number) {
-		run(this.db, 'UPDATE projects SET position = :position WHERE id = :id', { id, position });
+	async setPosition(id: string, position: number): Promise<void> {
+		await run(this.db, 'UPDATE projects SET position = :position WHERE id = :id', { id, position });
 	}
 
-	insert(project: Project) {
-		run(
+	async insert(project: Project): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO projects (id, key, name, description, ticketing_connection_id, ticketing_target, status_mapping,
 			 ticketing_auto_sync, ticketing_auto_pull, ticketing_pull_minutes, position, created_at, updated_at)
@@ -85,8 +87,8 @@ export class ProjectRepository {
 		);
 	}
 
-	update(project: Project) {
-		run(
+	async update(project: Project): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE projects SET name = :name, description = :description, ticketing_connection_id = :connectionId,
 			 ticketing_target = :target, status_mapping = :statusMapping, ticketing_auto_sync = :autoSync,
@@ -96,13 +98,13 @@ export class ProjectRepository {
 		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM projects WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM projects WHERE id = :id', { id });
 	}
 
-	nextSequence(id: string, kind: 'epic' | 'task'): number {
+	async nextSequence(id: string, kind: 'epic' | 'task'): Promise<number> {
 		const column = kind === 'epic' ? 'epic_seq' : 'task_seq';
-		const row = one<{ seq: number }>(
+		const row = await one<{ seq: number }>(
 			this.db,
 			`UPDATE projects SET ${column} = ${column} + 1 WHERE id = :id RETURNING ${column} AS seq`,
 			{ id }

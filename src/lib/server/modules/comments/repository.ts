@@ -24,21 +24,25 @@ const toComment = (row: CommentRow): TaskComment => ({
 export class CommentRepository {
 	constructor(private readonly db: Db) {}
 
-	listByTask(taskId: string): TaskComment[] {
-		return all<CommentRow>(
-			this.db,
-			'SELECT * FROM task_comments WHERE task_id = :taskId ORDER BY created_at, rowid',
-			{ taskId }
+	async listByTask(taskId: string): Promise<TaskComment[]> {
+		return (
+			await all<CommentRow>(
+				this.db,
+				'SELECT * FROM task_comments WHERE task_id = :taskId ORDER BY created_at, ord',
+				{ taskId }
+			)
 		).map(toComment);
 	}
 
-	find(id: string): TaskComment | undefined {
-		const row = one<CommentRow>(this.db, 'SELECT * FROM task_comments WHERE id = :id', { id });
+	async find(id: string): Promise<TaskComment | undefined> {
+		const row = await one<CommentRow>(this.db, 'SELECT * FROM task_comments WHERE id = :id', {
+			id
+		});
 		return row && toComment(row);
 	}
 
-	insert(comment: TaskComment) {
-		run(
+	async insert(comment: TaskComment): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO task_comments (id, task_id, author, author_kind, body, created_at, updated_at)
 			 VALUES (:id, :taskId, :author, :authorKind, :body, :createdAt, :updatedAt)`,
@@ -46,15 +50,19 @@ export class CommentRepository {
 		);
 	}
 
-	updateBody(id: string, body: string, updatedAt: string) {
-		run(this.db, 'UPDATE task_comments SET body = :body, updated_at = :updatedAt WHERE id = :id', {
-			id,
-			body,
-			updatedAt
-		});
+	async updateBody(id: string, body: string, updatedAt: string): Promise<void> {
+		await run(
+			this.db,
+			'UPDATE task_comments SET body = :body, updated_at = :updatedAt WHERE id = :id',
+			{
+				id,
+				body,
+				updatedAt
+			}
+		);
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM task_comments WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM task_comments WHERE id = :id', { id });
 	}
 }
