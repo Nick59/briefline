@@ -1,7 +1,5 @@
-import { dirname, join } from 'node:path';
-
 export interface ServerConfig {
-	databasePath: string;
+	databaseUrl: string;
 	attachmentsDir: string;
 	apiToken: string | null;
 	anthropicApiKey: string | null;
@@ -10,10 +8,9 @@ export interface ServerConfig {
 }
 
 export function readConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
-	const databasePath = env.PM_DATABASE_PATH || 'data/project-manager.db';
 	return {
-		databasePath,
-		attachmentsDir: env.BRIEFLINE_ATTACHMENTS_DIR || join(dirname(databasePath), 'attachments'),
+		databaseUrl: env.DATABASE_URL || 'postgres://briefline:briefline@localhost:5432/briefline',
+		attachmentsDir: env.BRIEFLINE_ATTACHMENTS_DIR || 'data/attachments',
 		apiToken: env.PM_API_TOKEN || null,
 		anthropicApiKey: env.ANTHROPIC_API_KEY || null,
 		anthropicModel: env.PM_BRIEF_MODEL || 'claude-opus-5-5',
