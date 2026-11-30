@@ -53,7 +53,7 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		await Promise.all(
 			Array.from({ length: 12 }, (_, i) => app.comments.add('PG-1', { body: `c${i}` }, 'test'))
 		);
-		const seqs = (await app.activity.list({ limit: 200, ascending: true })).items.length;
+		const seqs = (await app.activity.list({ limit: 200 })).items.length;
 		expect(await app.db.executor.query('SELECT MAX(seq) AS m FROM activity', [])).toMatchObject({
 			rows: [{ m: seqs }]
 		});
