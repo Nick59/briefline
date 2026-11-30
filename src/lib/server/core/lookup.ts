@@ -16,7 +16,7 @@ export async function requireProject(
 export async function requireEpic(
 	repos: Repositories,
 	idOrKey: string,
-	lock = false
+	lock: boolean | 'share' = false
 ): Promise<Epic> {
 	const epic = await repos.epics.find(idOrKey, lock);
 	if (!epic) throw new NotFoundError('Epic', idOrKey);

@@ -1,5 +1,6 @@
 import { all, one, run, type Db, type Params } from '../../db/connection.ts';
 import { epicVisible, taskVisible } from '../../core/viewer.ts';
+import { NOT_SELF } from '../activity/repository.ts';
 
 export type InboxTarget = { taskId: string } | { epicId: string };
 
@@ -52,7 +53,7 @@ const VISIBLE = `((i.task_id IS NOT NULL AND ${taskVisible('i.task_id')})
 const UNREAD = `EXISTS (
 	SELECT 1 FROM activity a
 	WHERE a.seq > COALESCE(k.acked_seq, i.since_seq - 1)
-	  AND a.actor NOT IN (SELECT jsonb_array_elements_text(:exclude::jsonb))
+	  AND ${NOT_SELF}
 	  AND (a.task_id = i.task_id OR (a.epic_id = i.epic_id AND a.action LIKE 'question.%')))`;
 
 export class InboxRepository {
@@ -100,8 +101,8 @@ export class InboxRepository {
 		).map((row) => ({ agent: row.agent, ackedSeq: row.acked_seq, ackedAt: row.acked_at }));
 	}
 
-	/** Items with activity after the viewer's acknowledgement by anyone outside `exclude`, oldest first. */
-	async list(viewer: string, exclude: string[], projectId?: string): Promise<InboxRow[]> {
+	/** Items with activity after the viewer's acknowledgement by anyone but the viewer (as `agent`, or as a person when null), oldest first. */
+	async list(viewer: string, agent: string | null, projectId?: string): Promise<InboxRow[]> {
 		const { join, where, params } = scope(projectId);
 		return (
 			await all<Row>(
@@ -109,7 +110,7 @@ export class InboxRepository {
 				`SELECT i.*, k.acked_seq FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
 			 ${whereOf([...where, VISIBLE, UNREAD])} ORDER BY i.since_seq, i.id`,
-				{ ...params, viewer, exclude: JSON.stringify(exclude) }
+				{ ...params, viewer, selfAgent: agent }
 			)
 		).map(
 			(row) =>
@@ -125,14 +126,14 @@ export class InboxRepository {
 		);
 	}
 
-	async count(viewer: string, exclude: string[], projectId?: string): Promise<number> {
+	async count(viewer: string, agent: string | null, projectId?: string): Promise<number> {
 		const { join, where, params } = scope(projectId);
 		return (await one<{ n: number }>(
 			this.db,
 			`SELECT COUNT(*) AS n FROM inbox i ${join}
 			 LEFT JOIN inbox_acks k ON k.item_id = i.id AND k.agent = :viewer
 			 ${whereOf([...where, VISIBLE, UNREAD])}`,
-			{ ...params, viewer, exclude: JSON.stringify(exclude) }
+			{ ...params, viewer, selfAgent: agent }
 		))!.n;
 	}
 }

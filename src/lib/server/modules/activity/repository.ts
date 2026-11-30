@@ -61,6 +61,14 @@ const toActivity = (row: ActivityRow): Activity => ({
 
 const PENDING = {};
 
+/**
+ * Excludes what the viewer did themselves, matched by user id so that two people with one display name,
+ * or two users running the same agent name, never hide each other's work. Binds `:selfAgent` (null for a person).
+ */
+export const NOT_SELF = `NOT COALESCE(a.user_id = :viewerUserId AND (CASE WHEN :selfAgent::text IS NULL
+		THEN position(':' in a.actor) = 0 ELSE a.actor = :selfAgent::text END), false)
+	AND (:selfAgent::text IS NOT NULL OR NOT (a.user_id IS NULL AND a.actor IN ('seed', 'dashboard')))`;
+
 export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_PAGE_SIZE = 100;
 export const MAX_ACTIVITY_LIST_SIZE = 200;
@@ -77,8 +85,11 @@ export interface ActivityFilter {
 	actor?: string;
 	/** Only entries by people (no `:` in the actor), or only entries by agents. */
 	who?: 'people' | 'agents';
-	/** Leaves out entries by these actors. */
-	actorNotIn?: string[];
+	/**
+	 * Leaves out the viewer's own entries: those of their user under the given agent name, or, without
+	 * `agent`, those of any person. A person's view also leaves out the demo seed.
+	 */
+	excludeSelf?: { agent?: string };
 	/** Oldest first instead of newest first. */
 	ascending?: boolean;
 	limit?: number;
@@ -89,7 +100,7 @@ export class ActivityRepository {
 	constructor(private readonly db: Db) {}
 
 	/** The entry is numbered just before the transaction commits, see `numberPending`. */
-	async insert(activity: Omit<Activity, 'target'>): Promise<void> {
+	async insert(activity: Omit<Activity, 'target'> & { userId: string | null }): Promise<void> {
 		await transaction(this.db, async () => {
 			const pending = this.db.txState(PENDING, () => ({
 				ids: [] as string[],
@@ -142,11 +153,13 @@ export class ActivityRepository {
 		pending.range = { first, last: value };
 	}
 
-	private async insertEntry(activity: Omit<Activity, 'target'>): Promise<void> {
+	private async insertEntry(
+		activity: Omit<Activity, 'target'> & { userId: string | null }
+	): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO activity (id, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id)
-			 VALUES (:id, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId)`,
+			`INSERT INTO activity (id, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id, user_id)
+			 VALUES (:id, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId, :userId)`,
 			{
 				id: activity.id,
 				projectId: activity.projectId,
@@ -157,7 +170,8 @@ export class ActivityRepository {
 				message: activity.message,
 				data: toJson(activity.data) ?? '{}',
 				createdAt: activity.createdAt,
-				sessionId: activity.sessionId
+				sessionId: activity.sessionId,
+				userId: activity.userId
 			}
 		);
 	}
@@ -193,12 +207,9 @@ export class ActivityRepository {
 			const person = "(position(':' in a.actor) = 0 AND a.actor NOT IN ('api', 'mcp'))";
 			where.push(filter.who === 'people' ? person : `NOT ${person}`);
 		}
-		if (filter.actorNotIn?.length) {
-			const names = filter.actorNotIn.map((name, i) => {
-				params[`out${i}`] = name;
-				return `:out${i}`;
-			});
-			where.push(`a.actor NOT IN (${names.join(', ')})`);
+		if (filter.excludeSelf) {
+			where.push(NOT_SELF);
+			params.selfAgent = filter.excludeSelf.agent ?? null;
 		}
 		const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 		const total = (

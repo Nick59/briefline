@@ -128,4 +128,26 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		const { members } = await runAs(heirs[0], () => app.teams.get(team.id));
 		expect(members.filter((m) => m.role === 'owner')).toHaveLength(1);
 	});
+
+	it('never starts a task after a question that was added before it committed', async () => {
+		for (let i = 0; i < 20; i++) {
+			const epic = await app.epics.create(
+				'PG',
+				{ title: `Guard ${i}`, tasks: [{ title: 't' }] },
+				'a'
+			);
+			const [task] = (await app.epics.detail(epic.id)).tasks;
+			const [started] = await Promise.allSettled([
+				app.tasks.setStage(task.id, { stage: 'dev', status: 'in_progress' }, 'b'),
+				app.questions.add(epic.id, { questions: [{ question: 'Which?' }] }, 'c')
+			]);
+			if (started.status === 'rejected') {
+				expect(started.reason).toMatchObject({ code: 'open_questions' });
+				continue;
+			}
+			const { items } = await app.activity.list({ epic: epic.id, ascending: true, limit: 50 });
+			const seq = (action: string) => items.findIndex((e) => e.action === action);
+			expect(seq('task.stage_changed')).toBeLessThan(seq('question.added'));
+		}
+	});
 });

@@ -124,7 +124,7 @@ export class SessionService {
 		if (cursor === null) return null;
 		const page = await activity.list({
 			sinceSeq: cursor + 1,
-			actorNotIn: [actor],
+			excludeSelf: { agent: actor },
 			ascending: true,
 			limit: MEANWHILE_MAX
 		});

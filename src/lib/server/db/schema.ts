@@ -266,6 +266,8 @@ export const activity = pgTable(
 		data: text().notNull().default('{}'),
 		seq: integer(),
 		sessionId: text('session_id'),
+		/** The signed-in user behind the entry, whatever actor name it carries; null for system work. */
+		userId: text('user_id'),
 		createdAt: text('created_at').notNull()
 	},
 	(t) => [

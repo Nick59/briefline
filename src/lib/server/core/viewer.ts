@@ -7,7 +7,7 @@ export interface Viewer {
 	teamIds: string[];
 }
 
-type Scope = { viewer: Viewer } | { system: true };
+type Scope = { viewer: Viewer } | { system: true; source?: string };
 
 const globals = globalThis as { __brieflineViewer?: AsyncLocalStorage<Scope | null> };
 const storage = (globals.__brieflineViewer ??= new AsyncLocalStorage<Scope | null>());
@@ -25,8 +25,24 @@ const scope = (): Scope | null => {
 
 export const runAs = <T>(viewer: Viewer, fn: () => T): T => storage.run({ viewer }, fn);
 
-/** Background work (the ticket pull timer, startup, seeding) that acts for no user and sees every team. */
-export const asSystem = <T>(fn: () => T): T => storage.run({ system: true }, fn);
+/**
+ * Background work (the ticket pull timer, startup, seeding) that acts for no user and sees every team.
+ * `source` names internal work that gets special treatment, such as `ticket-sync`; a user cannot claim it.
+ */
+export const asSystem = <T>(fn: () => T, source?: string): T =>
+	storage.run({ system: true, source }, fn);
+
+/** The internal job the current work runs for, set by `asSystem`; undefined for requests. */
+export const systemSource = (): string | undefined => {
+	const current = scope();
+	return current && 'system' in current ? current.source : undefined;
+};
+
+/** The signed-in user's id, or null for system work. */
+export const viewerUserId = (): string | null => {
+	const current = scope();
+	return current && 'viewer' in current ? current.viewer.userId : null;
+};
 
 /** Runs with no viewer at all, so scoped queries fail closed. */
 export const withoutViewer = <T>(fn: () => T): T => storage.run(null, fn);

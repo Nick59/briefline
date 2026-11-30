@@ -3,6 +3,7 @@ import {
 	mappingKeyFromState,
 	stagesFor
 } from '#lib/shared/domain/status-mapping.ts';
+import { TICKET_SYNC_ACTOR } from '#lib/shared/domain/actors.ts';
 import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
@@ -17,7 +18,7 @@ import type { ResolvedConnection, TicketingConnectionService } from './connectio
 import { DescriptionHashes, hashDescription } from './description-hash.ts';
 import type { RemoteTicket } from './provider.ts';
 
-const ACTOR = 'ticket-sync';
+const ACTOR = TICKET_SYNC_ACTOR;
 const TICK_MS = 60_000;
 const OWN_FOOTERS = ['from Briefline._', 'from the AI project dashboard._'];
 const DESCRIPTION_HEADER = '**Briefline task description';
@@ -124,6 +125,10 @@ export class TicketPullService {
 	}
 
 	async #pull(project: Project) {
+		await asSystem(() => this.#runPull(project), ACTOR);
+	}
+
+	async #runPull(project: Project) {
 		if (this.#running.has(project.id)) return;
 		this.#running.add(project.id);
 		const previous = await this.status(project.id);

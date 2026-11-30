@@ -1,4 +1,4 @@
-import { ANONYMOUS_ACTORS, isHumanActor } from '#lib/shared/domain/actors.ts';
+import { ANONYMOUS_ACTORS, isHumanActor, TICKET_SYNC_ACTOR } from '#lib/shared/domain/actors.ts';
 import { PRIORITIES, STAGES, type WorkStatus } from '#lib/shared/domain/constants.ts';
 import {
 	blockTaskSchema,
@@ -27,6 +27,7 @@ import {
 import { newId, now } from '../../core/ids.ts';
 import { transaction } from '../../db/connection.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
+import { systemSource } from '../../core/viewer.ts';
 import { toSpecSummary } from '../specs/repository.ts';
 
 export class TaskService {
@@ -112,6 +113,7 @@ export class TaskService {
 	async update(idOrKey: string, input: UpdateTaskInput, actor: string): Promise<Task> {
 		const data = updateTaskSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
+			if (data.stages) await this.#lockEpicOf(idOrKey);
 			const current = await requireTask(this.deps.repos, idOrKey, true);
 			const epic = await requireEpic(this.deps.repos, current.epicId);
 			if (data.stages) {
@@ -120,7 +122,7 @@ export class TaskService {
 			}
 			for (const stage of STAGES) {
 				const to = data.stages?.[stage];
-				if (to) await this.#assertCanChange(epic, current.stages[stage], to, actor);
+				if (to) await this.#assertCanChange(epic, current.stages[stage], to);
 			}
 			const task: Task = {
 				...current,
@@ -165,12 +167,13 @@ export class TaskService {
 	async setStage(idOrKey: string, input: SetStageStatusInput, actor: string): Promise<Task> {
 		const { stage, status, note } = setStageStatusSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
+			await this.#lockEpicOf(idOrKey);
 			const current = await requireTask(this.deps.repos, idOrKey, true);
 			this.#assertNotCancelled(current);
 			this.#assertNotBlocked(current);
 			if (current.stages[stage] === status) return current;
 			const epic = await requireEpic(this.deps.repos, current.epicId);
-			await this.#assertCanChange(epic, current.stages[stage], status, actor);
+			await this.#assertCanChange(epic, current.stages[stage], status);
 			const task: Task = {
 				...current,
 				stages: this.#nextStages(current, { [stage]: status }),
@@ -405,10 +408,20 @@ export class TaskService {
 		if (task.blockedAt) throw new TaskBlockedError(task.key, task.blockReason);
 	}
 
+	/**
+	 * The start guards read the epic's open questions and spec approval, which change under the epic's
+	 * lock. A shared lock taken before the task's (the order every other flow uses) makes them hold until
+	 * commit while tasks of one epic still change in parallel.
+	 */
+	async #lockEpicOf(taskIdOrKey: string) {
+		const { repos } = this.deps;
+		await requireEpic(repos, (await requireTask(repos, taskIdOrKey)).epicId, 'share');
+	}
+
 	/** Work that already started may continue; only starting a stage waits for questions and, when the epic has specs, their approval. */
-	async #assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus, actor: string) {
+	async #assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus) {
 		// A pulled ticket state wins over the guard: the work already started in the ticket.
-		if (actor === 'ticket-sync' || from !== 'todo' || to === 'todo') return;
+		if (systemSource() === TICKET_SYNC_ACTOR || from !== 'todo' || to === 'todo') return;
 		const open = await this.deps.repos.questions.countOpen(epic.id);
 		if (open > 0) throw new OpenQuestionsError(epic.key, open);
 		if (!epic.specsApprovedAt && (await this.deps.repos.specs.countByEpic(epic.id)) > 0)

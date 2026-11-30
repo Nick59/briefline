@@ -2,6 +2,7 @@ import type { Activity, Page } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { newId, now } from '../../core/ids.ts';
 import { currentSessionId } from '../../core/request-context.ts';
+import { viewerUserId } from '../../core/viewer.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
 import { withTicketKey } from '#lib/shared/lib/ticket-key.ts';
 import type { ActivityWho } from '#lib/shared/domain/actors.ts';
@@ -45,6 +46,7 @@ export class ActivityService {
 				message: describeEvent(event),
 				data: event.data as Record<string, unknown>,
 				sessionId: currentSessionId(),
+				userId: viewerUserId(),
 				createdAt: now()
 			});
 		});

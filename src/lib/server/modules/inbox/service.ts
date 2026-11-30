@@ -41,20 +41,21 @@ export class InboxService {
 		});
 	}
 
-	/** Whoever calls as a person sees that person's inbox, read per user; an agent sees its own. */
+	/** Whoever calls as a person sees that person's inbox, read per user; an agent sees its own. Keys carry the user id, so two users running one agent name keep separate acknowledgements. */
 	#viewer(actor: string) {
-		if (!isHumanActor(actor)) return { ack: actor, exclude: [actor] };
-		const { userId, name } = currentViewer();
-		return { ack: `person:${userId}`, exclude: ['dashboard', 'seed', name] };
+		const { userId } = currentViewer();
+		return isHumanActor(actor)
+			? { ack: `person:${userId}`, agent: null }
+			: { ack: `agent:${userId}:${actor}`, agent: actor };
 	}
 
 	/** Items with changes by others since the viewer's acknowledgement, oldest first. */
 	async list(viewer: string, project?: string): Promise<InboxItem[]> {
 		const { repos } = this.deps;
-		const { ack, exclude } = this.#viewer(viewer);
+		const { ack, agent } = this.#viewer(viewer);
 		const rows = await repos.inbox.list(
 			ack,
-			exclude,
+			agent,
 			project ? (await requireProject(repos, project)).id : undefined
 		);
 		const items: InboxItem[] = [];
@@ -66,7 +67,7 @@ export class InboxService {
 			const page = await repos.activity.list({
 				...(task ? { taskId: task.id } : { epicId: epic.id, actionPrefix: 'question.' }),
 				sinceSeq: row.ackedSeq === null ? row.sinceSeq : row.ackedSeq + 1,
-				actorNotIn: exclude,
+				excludeSelf: agent === null ? {} : { agent },
 				limit: MAX_ACTIVITY_LIST_SIZE
 			});
 			items.push({
@@ -79,7 +80,7 @@ export class InboxService {
 				seq: row.lastSeq,
 				...(task && { assignee: task.assignee }),
 				ackedBy: (await repos.inbox.acks(row.id)).map((ack) => ({
-					agent: ack.agent,
+					agent: ack.agent.replace(/^agent:[^:]*:/, ''),
 					ackedAt: ack.ackedAt,
 					upToDate: ack.ackedSeq >= row.lastSeq
 				})),
@@ -91,17 +92,17 @@ export class InboxService {
 
 	async count(viewer: string, project?: string): Promise<number> {
 		const { repos } = this.deps;
-		const { ack, exclude } = this.#viewer(viewer);
+		const { ack, agent } = this.#viewer(viewer);
 		return await repos.inbox.count(
 			ack,
-			exclude,
+			agent,
 			project ? (await requireProject(repos, project)).id : undefined
 		);
 	}
 
 	/** Acknowledges for the person, up to each item's latest change. */
 	async markSeen(items: string[]): Promise<{ acknowledged: string[] }> {
-		return await this.#ack(this.#viewer(currentViewer().name).ack, items);
+		return await this.#ack(`person:${currentViewer().userId}`, items);
 	}
 
 	/**
@@ -114,7 +115,7 @@ export class InboxService {
 	): Promise<{ acknowledged: string[] }> {
 		if (isHumanActor(agent))
 			throw new InvalidInputError('People mark inbox items seen in the dashboard');
-		return await this.#ack(agent, items);
+		return await this.#ack(this.#viewer(agent).ack, items);
 	}
 
 	async #ack(
