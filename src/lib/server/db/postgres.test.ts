@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContainer } from '../container.ts';
 import { openDatabase, run, type Db } from './connection.ts';
 import { PresenceRepository } from '../modules/presence/repository.ts';
-import { newUser, testAttachmentsDir, testConfig } from '../testing/app.ts';
+import { newUser, TEST_PASSWORD_PARAMS, testAttachmentsDir, testConfig } from '../testing/app.ts';
+import { FakeMailer } from '../modules/users/mailer.ts';
 import { runAs, setFallbackViewer } from '../core/viewer.ts';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -149,6 +150,54 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
 		const { members } = await runAs(heirs[0], () => app.teams.get(team.id));
 		expect(members.filter((m) => m.role === 'owner')).toHaveLength(1);
+	});
+
+	it('never deletes an account that a verification landed on', async () => {
+		const mailer = new FakeMailer();
+		const mailing = createContainer(db, {
+			config: testConfig(),
+			env: {},
+			mailer,
+			passwordParams: TEST_PASSWORD_PARAMS
+		});
+		for (let i = 0; i < 10; i++) {
+			const request = (n: number) => ({ baseUrl: 'https://briefline.test', ip: `10.0.${i}.${n}` });
+			const email = `claim${i}@test.dev`;
+			const input = { name: `Claim${i}`, email, password: 'a long enough password' };
+			await mailing.users.signup(input, request(1));
+			await mailing.users.idle();
+			const token = mailer.linkTo(email)!.split('/').pop()!;
+			const [verified] = await Promise.all([
+				mailing.users.verifyEmail(token),
+				mailing.users.signup({ ...input, name: `Again${i}` }, request(2))
+			]);
+			const user = await run(
+				db,
+				`SELECT 1 FROM users WHERE email = '${email}' AND email_verified_at IS NOT NULL`
+			);
+			if (verified) expect(user.changes).toBe(1);
+		}
+	});
+
+	it('answers 409 or 404 when a connection is deleted while a project links it', async () => {
+		for (let i = 0; i < 8; i++) {
+			const connection = await app.connections.create({ name: `c${i}`, provider: 'github' });
+			const results = await Promise.allSettled([
+				app.connections.delete(connection.id),
+				app.connections.setProjectTicketing('PG', { connectionId: connection.id }, 'test')
+			]);
+			for (const result of results)
+				if (result.status === 'rejected')
+					expect([404, 409, 400]).toContain((result.reason as { status?: number }).status);
+			await app.connections.setProjectTicketing('PG', { connectionId: null }, 'test');
+			await app.connections.delete(connection.id).catch(() => undefined);
+		}
+	});
+
+	it('rejects U+0000 in text with a validation error instead of a server error', async () => {
+		await expect(
+			app.tasks.create('PG-E1', { title: 'Null\u0000byte' }, 'test')
+		).rejects.toMatchObject({ status: 400 });
 	});
 
 	it('never starts a task after a question that was added before it committed', async () => {

@@ -146,14 +146,17 @@ export class TicketingConnectionService {
 	}
 
 	async delete(id: string) {
-		const connection = await this.#require(id);
-		const users = (await this.deps.repos.connections.usage()).get(id) ?? [];
-		if (users.length) {
-			throw new ConflictError(
-				`Connection '${connection.name}' is used by ${users.map((p) => `${p.name} (${p.key})`).join(', ')}. Disconnect ${users.length === 1 ? 'that project' : 'those projects'} first.`
-			);
-		}
-		await this.deps.repos.connections.delete(id);
+		await transaction(this.deps.db, async () => {
+			// Linking a project takes the same lock, so the usage read below cannot go stale.
+			const connection = await this.#require(id, true);
+			const users = (await this.deps.repos.connections.usage()).get(id) ?? [];
+			if (users.length) {
+				throw new ConflictError(
+					`Connection '${connection.name}' is used by ${users.map((p) => `${p.name} (${p.key})`).join(', ')}. Disconnect ${users.length === 1 ? 'that project' : 'those projects'} first.`
+				);
+			}
+			await this.deps.repos.connections.delete(id);
+		});
 	}
 
 	async test(id: string): Promise<{ ok: boolean; message: string }> {
@@ -223,7 +226,8 @@ export class TicketingConnectionService {
 					pullMinutes
 				};
 			} else {
-				const connection = await this.#require(data.connectionId);
+				// Shared, so deleting the connection waits for this link to commit.
+				const connection = await this.#require(data.connectionId, 'share');
 				if (connection.teamId !== current.teamId)
 					throw new InvalidInputError('A project can only use a connection of its own team');
 				const provider = this.#provider(connection.provider);
@@ -378,7 +382,7 @@ export class TicketingConnectionService {
 		}
 	}
 
-	async #require(id: string, lock = false): Promise<StoredConnection> {
+	async #require(id: string, lock: boolean | 'share' = false): Promise<StoredConnection> {
 		const connection = await this.deps.repos.connections.find(id, lock);
 		if (!connection) throw new NotFoundError('Ticketing connection', id);
 		return connection;

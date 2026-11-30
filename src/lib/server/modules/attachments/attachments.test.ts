@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { execute } from '../../api/execute.ts';
 import { operationsByName } from '../../api/operations.ts';
@@ -6,7 +6,17 @@ import { handleMcp } from '../../mcp/handler.ts';
 import { serveAttachment, uploadFromForm } from '../../http/attachments.ts';
 import { SYNC_TRIGGERS } from '../ticketing/service.ts';
 import { testApp } from '../../testing/app.ts';
-import { detectImageMime, MAX_ATTACHMENT_BYTES, sanitizeFilename } from './service.ts';
+import {
+	detectImageMime,
+	MAX_ATTACHMENT_BYTES,
+	ORPHAN_MIN_AGE_MS,
+	sanitizeFilename
+} from './service.ts';
+
+const age = (path: string) => {
+	const old = new Date(Date.now() - ORPHAN_MIN_AGE_MS - 1000);
+	utimesSync(path, old, old);
+};
 
 const PNG = Buffer.concat([
 	Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -83,6 +93,7 @@ describe('attachment service', () => {
 		const projectFile = await up('project', 'SHOP');
 		const deletable = await up('project', 'SHOP');
 		const exists = (id: string) => existsSync(app.attachments.path(id));
+		for (const id of [taskFile, specFile, projectFile]) age(app.attachments.path(id));
 
 		await app.attachments.delete(deletable, 'n');
 		expect(exists(deletable)).toBe(false);
@@ -95,7 +106,7 @@ describe('attachment service', () => {
 		expect(exists(projectFile)).toBe(false);
 	});
 
-	it('sweepOrphans removes files without a row and keeps the others', async () => {
+	it('sweepOrphans removes old files without a row and keeps recent ones and those with a row', async () => {
 		const { app } = await setup();
 		const kept = (
 			await app.attachments.upload(
@@ -104,9 +115,13 @@ describe('attachment service', () => {
 			)
 		).id;
 		const orphan = app.attachments.path('orphan');
+		const fresh = app.attachments.path('fresh-upload');
 		writeFileSync(orphan, 'x');
+		writeFileSync(fresh, 'x');
+		age(orphan);
 		await app.attachments.sweepOrphans();
 		expect(existsSync(orphan)).toBe(false);
+		expect(existsSync(fresh)).toBe(true);
 		expect(existsSync(app.attachments.path(kept))).toBe(true);
 	});
 });

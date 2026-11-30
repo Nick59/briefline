@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
+import { ConflictError, InvalidInputError } from '../core/errors.ts';
 import { currentViewer, viewerTeams } from '../core/viewer.ts';
 
 export type Params = Record<string, unknown> | unknown[];
@@ -253,9 +254,31 @@ function scoped(sql: string, params: Params): Params {
 	return bound;
 }
 
+/**
+ * The one place database errors that a request can cause become domain errors, so they answer 4xx
+ * wherever the statement ran. foreign_key_violation: the row a change points at, or a row that
+ * blocks a delete, changed in the meantime. 22021 and 22P05: U+0000 in text, which Postgres cannot store.
+ */
+function toDomainError(error: unknown): unknown {
+	const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+	if (code === '23503')
+		return new ConflictError('Related data changed or is still in use; reload and try again');
+	if (code === '22021' || code === '22P05')
+		return new InvalidInputError('Text cannot contain the null character (U+0000)');
+	return error;
+}
+
+async function query(db: Db, text: string, values: unknown[]): Promise<QueryResult> {
+	try {
+		return await db.executor.query(text, values);
+	} catch (error) {
+		throw toDomainError(error);
+	}
+}
+
 export async function all<T>(db: Db, sql: string, params: Params = {}): Promise<T[]> {
 	const { text, values } = compile(sql, scoped(sql, params));
-	return (await db.executor.query(text, values)).rows as T[];
+	return (await query(db, text, values)).rows as T[];
 }
 
 export async function one<T>(db: Db, sql: string, params: Params = {}): Promise<T | undefined> {
@@ -265,7 +288,7 @@ export async function one<T>(db: Db, sql: string, params: Params = {}): Promise<
 /** `changes` is the number of rows the statement inserted, updated or deleted. */
 export async function run(db: Db, sql: string, params: Params = {}): Promise<{ changes: number }> {
 	const { text, values } = compile(sql, scoped(sql, params));
-	return { changes: (await db.executor.query(text, values)).rowCount };
+	return { changes: (await query(db, text, values)).rowCount };
 }
 
 /** Serializes work that has no row to lock, such as appending to an ordered list. Held until the transaction ends. */

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
@@ -9,6 +9,8 @@ import type { Attachment } from './repository.ts';
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_FILENAME = 200;
+// An upload writes its file before its row exists, so a sweep must leave recent files alone.
+export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
 
 export type AttachmentTarget = { type: 'project' | 'task' | 'spec'; id: string };
 
@@ -130,7 +132,7 @@ export class AttachmentService {
 	}
 
 	/** Removes files whose row is gone, e.g. after an owner was deleted and its rows cascaded. */
-	async sweepOrphans() {
+	async sweepOrphans(minAgeMs = ORPHAN_MIN_AGE_MS) {
 		let names: string[];
 		try {
 			names = readdirSync(this.dir);
@@ -138,8 +140,15 @@ export class AttachmentService {
 			return;
 		}
 		const known = await this.deps.repos.attachments.allIds();
+		const cutoff = Date.now() - minAgeMs;
 		for (const name of names) {
-			if (!known.has(name)) rmSync(join(this.dir, name), { force: true });
+			if (known.has(name)) continue;
+			const path = join(this.dir, name);
+			try {
+				if (statSync(path).mtimeMs <= cutoff) rmSync(path, { force: true });
+			} catch {
+				// Removed by a concurrent upload failure or sweep.
+			}
 		}
 	}
 

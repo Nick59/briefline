@@ -133,3 +133,16 @@ describe('transaction retries', () => {
 		expect(others).toBe(1);
 	});
 });
+
+describe('database errors a request can cause', () => {
+	it('answers 409 for a foreign key violation and 400 for U+0000', async () => {
+		const db = await testDb();
+		await run(db, 'DROP TABLE IF EXISTS child, parent');
+		await run(db, 'CREATE TABLE parent (id integer PRIMARY KEY)');
+		await run(db, 'CREATE TABLE child (parent_id integer REFERENCES parent(id))');
+		await expect(run(db, 'INSERT INTO child VALUES (1)')).rejects.toMatchObject({ status: 409 });
+		await expect(run(db, 'SELECT :t::text', { t: 'a\u0000b' })).rejects.toMatchObject({
+			status: 400
+		});
+	});
+});

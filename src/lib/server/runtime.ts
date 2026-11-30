@@ -28,6 +28,7 @@ export async function startApp(): Promise<Container> {
 			swept = Date.now();
 			await created.users.sweep();
 			await created.oauth.sweep();
+			await asSystem(() => created.attachments.sweepOrphans());
 		});
 		container = created;
 		return created;

@@ -50,10 +50,10 @@ export class ConnectionRepository {
 		).map(toConnection);
 	}
 
-	async find(id: string, lock = false): Promise<StoredConnection | undefined> {
+	async find(id: string, lock: boolean | 'share' = false): Promise<StoredConnection | undefined> {
 		const row = await one<ConnectionRow>(
 			this.db,
-			`SELECT * FROM ticketing_connections WHERE id = :id AND ${inTeams('team_id')}${lock ? ' FOR UPDATE' : ''}`,
+			`SELECT * FROM ticketing_connections WHERE id = :id AND ${inTeams('team_id')}${lock === 'share' ? ' FOR SHARE' : lock ? ' FOR UPDATE' : ''}`,
 			{
 				id
 			}

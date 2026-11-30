@@ -222,6 +222,8 @@ export class UserService {
 	async verifyEmail(token: string): Promise<boolean> {
 		const { users } = this.deps.repos;
 		return await transaction(this.deps.db, async () => {
+			// Signup deletes a stale unverified account under this lock; a verify must not land in between.
+			await advisoryLock(this.deps.db, 'users');
 			const userId = await users.consumeToken(hashToken(token), 'verify', this.#iso());
 			if (!userId) return false;
 			await users.markVerified(userId, this.#iso());
