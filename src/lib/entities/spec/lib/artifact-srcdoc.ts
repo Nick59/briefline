@@ -1,7 +1,7 @@
 const CDNS = 'https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com';
 
-// No network from the page: its data goes through the bridge below, so it cannot be sent elsewhere.
-const CSP = `default-src 'none'; script-src 'unsafe-inline' ${CDNS}; style-src 'unsafe-inline' https:; font-src https: data:; img-src data: blob: https:; media-src data: blob: https:`;
+// A URL can carry data out, so nothing loads from outside these CDNs. CSP cannot stop the frame navigating itself.
+const CSP = `default-src 'none'; script-src 'unsafe-inline' ${CDNS}; style-src 'unsafe-inline' ${CDNS}; font-src data: ${CDNS}; img-src data: blob:; media-src data: blob:`;
 
 export const ARTIFACT_MESSAGE = 'briefline';
 
