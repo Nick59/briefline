@@ -115,7 +115,7 @@ export class UserService {
 			transaction(this.deps.db, async () => {
 				await advisoryLock(this.deps.db, 'users');
 				const existing = await users.findByEmail(data.email);
-				if (existing?.emailVerifiedAt) return { taken: existing };
+				if (existing && existing.emailVerifiedAt) return { kind: 'taken' as const, user: existing };
 				// An unverified account holds no data and must not keep the address from its real owner.
 				if (existing) await users.deleteWithPersonalTeam(existing.id);
 				const first = (await users.count()) === 0;
@@ -126,11 +126,11 @@ export class UserService {
 				});
 				const issued = await this.#issueToken(created.user.id, 'verify', VERIFY_TTL_MS);
 				if (first) await this.afterFirstUser?.(created.teamId);
-				return { user: created.user, token: issued };
+				return { kind: 'new' as const, user: created.user, token: issued };
 			})
 		);
 		// Both outcomes answer alike, so the form cannot be used to probe which addresses have an account.
-		if ('taken' in outcome) this.#mailAlreadyRegistered(outcome.taken, request);
+		if (outcome.kind === 'taken') this.#mailAlreadyRegistered(outcome.user, request);
 		else this.#mailVerification(outcome.user, outcome.token, request);
 	}
 
