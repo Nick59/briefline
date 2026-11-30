@@ -11,7 +11,6 @@ import { hashToken, newToken, type SessionStore } from '../../auth/sessions.ts';
 import { LoginThrottle } from '../../auth/throttle.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import {
-	ConflictError,
 	EmailNotVerifiedError,
 	InvalidCredentialsError,
 	InvalidInputError,
@@ -39,6 +38,8 @@ export interface RequestInfo {
 
 export interface UserServiceOptions {
 	sessions: SessionStore;
+	/** Ends every OAuth grant of a user. */
+	revokeGrants: (userId: string) => Promise<void>;
 	mailer: Mailer;
 	clock?: () => number;
 	passwordParams?: ScryptParams;
@@ -55,6 +56,7 @@ export class UserService {
 	readonly #logins: LoginThrottle;
 	readonly #requests: LoginThrottle;
 	readonly #background = new Set<Promise<void>>();
+	readonly #loginsByIp: LoginThrottle;
 	#dummyHash: Promise<string> | undefined;
 	/** Runs inside the transaction that creates the very first account. */
 	afterFirstUser: ((teamId: string) => Promise<void>) | undefined;
@@ -65,6 +67,7 @@ export class UserService {
 	) {
 		this.#clock = options.clock ?? Date.now;
 		this.#logins = new LoginThrottle(this.#clock);
+		this.#loginsByIp = new LoginThrottle(this.#clock, 30);
 		this.#requests = new LoginThrottle(this.#clock, 10);
 	}
 
@@ -108,12 +111,11 @@ export class UserService {
 		const passwordHash = await hashPassword(data.password, this.options.passwordParams);
 		const { users } = this.deps.repos;
 		// System scope for the whole transaction: the demo seed and the after-commit listeners it triggers act for nobody.
-		const { user, token } = await asSystem(() =>
+		const outcome = await asSystem(() =>
 			transaction(this.deps.db, async () => {
 				await advisoryLock(this.deps.db, 'users');
 				const existing = await users.findByEmail(data.email);
-				if (existing?.emailVerifiedAt)
-					throw new ConflictError('An account with this email already exists');
+				if (existing?.emailVerifiedAt) return { taken: existing };
 				// An unverified account holds no data and must not keep the address from its real owner.
 				if (existing) await users.deleteWithPersonalTeam(existing.id);
 				const first = (await users.count()) === 0;
@@ -127,13 +129,16 @@ export class UserService {
 				return { user: created.user, token: issued };
 			})
 		);
-		this.#mailVerification(user, token, request);
+		// Both outcomes answer alike, so the form cannot be used to probe which addresses have an account.
+		if ('taken' in outcome) this.#mailAlreadyRegistered(outcome.taken, request);
+		else this.#mailVerification(outcome.user, outcome.token, request);
 	}
 
 	async login(input: { email: string; password: string }, request: Pick<RequestInfo, 'ip'>) {
 		const email = emailSchema.safeParse(input.email);
 		const key = `${request.ip ?? 'unknown'}|${(email.data ?? input.email).toLowerCase()}`;
-		if (this.#logins.blocked(key)) throw new TooManyAttemptsError();
+		const ip = request.ip ?? 'unknown';
+		if (this.#logins.blocked(key) || this.#loginsByIp.blocked(ip)) throw new TooManyAttemptsError();
 		const user = email.success ? await this.deps.repos.users.findByEmail(email.data) : undefined;
 		// Hash against a dummy for an unknown account so the response time does not tell it apart.
 		const matches = await verifyPassword(
@@ -142,6 +147,7 @@ export class UserService {
 		);
 		if (!user?.passwordHash || !matches) {
 			this.#logins.record(key);
+			this.#loginsByIp.record(ip);
 			throw new InvalidCredentialsError();
 		}
 		if (!user.emailVerifiedAt) throw new EmailNotVerifiedError();
@@ -265,6 +271,7 @@ export class UserService {
 			// A reset link proves control of the address.
 			await users.markVerified(userId, this.#iso());
 			await this.options.sessions.destroyAll(userId);
+			await this.options.revokeGrants(userId);
 		});
 	}
 
@@ -309,6 +316,15 @@ export class UserService {
 			to: user.email,
 			subject: 'Confirm your email for Briefline',
 			text: `Hi ${user.name},\n\nConfirm your email address to finish creating your Briefline account:\n${baseUrl}/verify-email/${token}${query}\n\nThe link works once and expires in 24 hours. If you did not sign up, ignore this message.\n`
+		});
+	}
+
+	#mailAlreadyRegistered(user: UserRecord, { baseUrl }: RequestInfo) {
+		if (!user.email) return;
+		this.#send({
+			to: user.email,
+			subject: 'Someone tried to sign up with your Briefline address',
+			text: `Hi ${user.name},\n\nSomeone tried to create a Briefline account with your email address, which already has one. Nothing changed. Log in at ${baseUrl}/login, or reset your password at ${baseUrl}/forgot-password if you forgot it.\n\nIf this was not you, ignore this message.\n`
 		});
 	}
 

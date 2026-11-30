@@ -514,7 +514,9 @@ export const oauthCodes = pgTable('oauth_codes', {
 	redirectUri: text('redirect_uri').notNull(),
 	codeChallenge: text('code_challenge').notNull(),
 	resource: text().notNull(),
-	expiresAt: text('expires_at').notNull()
+	expiresAt: text('expires_at').notNull(),
+	usedAt: text('used_at'),
+	grantId: text('grant_id')
 });
 
 export const oauthTokens = pgTable(

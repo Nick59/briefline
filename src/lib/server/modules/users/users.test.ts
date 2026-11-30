@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { all, one, run } from '../../db/connection.ts';
 import { hashToken } from '../../auth/sessions.ts';
-import { testApp } from '../../testing/app.ts';
+import { formOf, oauthLogin, TEST_ORIGIN, testApp, viewerOfToken } from '../../testing/app.ts';
 import { RESET_TTL_MS, UNVERIFIED_MAX_AGE_MS, VERIFY_TTL_MS } from './service.ts';
 
 const base = { baseUrl: 'http://briefline.test', ip: '1.1.1.1' };
@@ -55,15 +55,23 @@ describe('signup', () => {
 		expect(mailer.linkTo(input.email)).toMatch(/\/verify-email\/[\w-]+\?next=%2Finvite%2Fabc$/);
 	});
 
-	it('refuses a taken address, whatever its case, but lets an unverified one be claimed again', async () => {
-		const { app, signup, verify } = await setup();
+	it('answers a taken address like a new one, mails its owner, and lets an unverified one be claimed again', async () => {
+		const { app, signup, verify, mailer } = await setup();
 		await signup();
 		await signup({ name: 'Mallory', password: 'another password' });
 		expect(await all(app.db, 'SELECT name FROM users')).toEqual([
 			expect.objectContaining({ name: 'Mallory' })
 		]);
 		await verify();
-		await expect(signup({ email: 'ADA@example.com' })).rejects.toMatchObject({ status: 409 });
+		mailer.sent.length = 0;
+		await signup({ email: 'ADA@example.com', name: 'Eve' });
+		await app.users.idle();
+		expect(await all(app.db, 'SELECT name FROM users')).toEqual([
+			expect.objectContaining({ name: 'Mallory' })
+		]);
+		expect(mailer.sent).toHaveLength(1);
+		expect(mailer.sent[0].subject).toMatch(/tried to sign up/);
+		expect(mailer.linkTo(input.email)).not.toMatch(/verify-email/);
 	});
 
 	it('validates the name, the email and the password', async () => {
@@ -234,6 +242,18 @@ describe('login', () => {
 		await expect(app.users.login(data, base)).resolves.toBeDefined();
 	});
 
+	it('throttles after thirty failures from one address, whatever the email', async () => {
+		const { app, signup, verify } = await setup();
+		const data = await signup();
+		await verify();
+		for (let i = 0; i < 30; i++)
+			await app.users
+				.login({ email: `nobody${i}@example.com`, password: 'wrong wrong wrong' }, base)
+				.catch(() => {});
+		await expect(app.users.login(data, base)).rejects.toMatchObject({ status: 429 });
+		await expect(app.users.login(data, { ip: '2.2.2.2' })).resolves.toBeDefined();
+	});
+
 	it('ends the session on logout', async () => {
 		const { app, signup, verify } = await setup();
 		const data = await signup();
@@ -253,6 +273,25 @@ describe('password reset', () => {
 		await ctx.app.users.idle();
 		return { ...ctx, data, token: tokenOf(ctx.mailer.linkTo(data.email)) };
 	};
+
+	it('ends the OAuth grants of the user', async () => {
+		const { app, token } = await reset();
+		const user = (await one<{ id: string }>(app.db, 'SELECT id FROM users'))!;
+		const tokens = await oauthLogin(app, (await app.users.viewerOf(user.id))!);
+		await app.users.resetPassword(token, 'a brand new password');
+		expect(await viewerOfToken(app, tokens.access_token)).toBeNull();
+		await expect(
+			app.oauth.token(
+				formOf({
+					grant_type: 'refresh_token',
+					refresh_token: tokens.refresh_token,
+					client_id: tokens.clientId
+				}),
+				TEST_ORIGIN,
+				'ip'
+			)
+		).rejects.toMatchObject({ code: 'invalid_grant' });
+	});
 
 	it('sets a new password, ends every session and works once', async () => {
 		const { app, data, token } = await reset();

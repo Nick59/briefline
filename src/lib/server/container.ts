@@ -126,8 +126,10 @@ export function createContainer(
 		fetch: fetchImpl
 	});
 
+	const oauthRepo = new OAuthRepository(db);
 	const users = new UserService(deps, {
 		sessions: new SessionStore(db, clock),
+		revokeGrants: (userId) => oauthRepo.deleteAllOf(userId),
 		mailer,
 		clock,
 		passwordParams
@@ -140,7 +142,7 @@ export function createContainer(
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
 		teams: new TeamService(deps, clock),
-		oauth: new OAuthService(db, new OAuthRepository(db), (id) => users.viewerOf(id), clock),
+		oauth: new OAuthService(db, oauthRepo, (id) => users.viewerOf(id), clock),
 		events: deps.events,
 		attachments,
 		projects: new ProjectService(deps, () => attachments.sweepOrphans()),

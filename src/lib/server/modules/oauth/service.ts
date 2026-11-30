@@ -64,6 +64,7 @@ const text = (get: Param, name: string): string | undefined => {
 
 export class OAuthService {
 	readonly #registrations: LoginThrottle;
+	readonly #allRegistrations: LoginThrottle;
 	readonly #tokenCalls: LoginThrottle;
 
 	constructor(
@@ -73,6 +74,7 @@ export class OAuthService {
 		private readonly clock: () => number = Date.now
 	) {
 		this.#registrations = new LoginThrottle(clock, 20, 60 * 60_000);
+		this.#allRegistrations = new LoginThrottle(clock, 200, 60 * 60_000);
 		this.#tokenCalls = new LoginThrottle(clock, 120);
 	}
 
@@ -81,6 +83,7 @@ export class OAuthService {
 	/** RFC 7591 dynamic client registration for public clients. */
 	async register(body: unknown, ip: string): Promise<Record<string, unknown>> {
 		this.#throttle(this.#registrations, ip);
+		this.#throttle(this.#allRegistrations, 'all');
 		const parsed = registrationSchema.safeParse(body);
 		if (!parsed.success) {
 			const redirects = parsed.error.issues.some((issue) => issue.path[0] === 'redirect_uris');
@@ -193,8 +196,14 @@ export class OAuthService {
 		const redirectUri = text(get, 'redirect_uri');
 		if (!code || !verifier || !redirectUri)
 			throw new OAuthError('invalid_request', 'code, redirect_uri and code_verifier are required');
+		const codeHash = hashToken(code);
 		// Consumed before any check, so a code that fails one is gone too.
-		const record = await this.repo.consumeCode(hashToken(code));
+		const record = await this.repo.consumeCode(codeHash, this.#iso());
+		if (!record) {
+			// RFC 6749 section 4.1.2: a replayed code revokes the tokens issued from it.
+			const grantId = await this.repo.grantOfUsedCode(codeHash);
+			if (grantId) await this.repo.deleteGrant(grantId);
+		}
 		if (
 			!record ||
 			record.expiresAt <= this.#iso() ||
@@ -204,9 +213,11 @@ export class OAuthService {
 		)
 			throw new OAuthError('invalid_grant', 'The authorization code is invalid or has expired');
 		this.#checkResource(get, record.resource, origin);
-		return await transaction(this.db, () =>
-			this.#issue(newId(), record.userId, clientId, record.resource)
-		);
+		return await transaction(this.db, async () => {
+			const grantId = newId();
+			await this.repo.setCodeGrant(codeHash, grantId);
+			return await this.#issue(grantId, record.userId, clientId, record.resource);
+		});
 	}
 
 	async #refresh(get: Param, origin: string, clientId: string): Promise<TokenResponse> {

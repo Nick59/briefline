@@ -43,6 +43,13 @@
       "when": 1796065931881,
       "tag": "0005_team_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796068578614,
+      "tag": "0006_oauth_code_replay",
+      "breakpoints": true
     }
   ]
 }

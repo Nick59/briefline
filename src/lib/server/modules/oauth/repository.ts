@@ -101,8 +101,8 @@ export class OAuthRepository {
 		);
 	}
 
-	/** Deleting is how a code is used up: a second exchange finds nothing. */
-	async consumeCode(hash: string): Promise<CodeRecord | undefined> {
+	/** The row stays, marked used, so a replay can be told from an unknown code. */
+	async consumeCode(hash: string, at: string): Promise<CodeRecord | undefined> {
 		const row = await one<{
 			client_id: string;
 			user_id: string;
@@ -110,7 +110,11 @@ export class OAuthRepository {
 			code_challenge: string;
 			resource: string;
 			expires_at: string;
-		}>(this.db, 'DELETE FROM oauth_codes WHERE code_hash = :hash RETURNING *', { hash });
+		}>(
+			this.db,
+			'UPDATE oauth_codes SET used_at = :at WHERE code_hash = :hash AND used_at IS NULL RETURNING *',
+			{ hash, at }
+		);
 		return (
 			row && {
 				clientId: row.client_id,
@@ -120,6 +124,26 @@ export class OAuthRepository {
 				resource: row.resource,
 				expiresAt: row.expires_at
 			}
+		);
+	}
+
+	async setCodeGrant(hash: string, grantId: string): Promise<void> {
+		await run(this.db, 'UPDATE oauth_codes SET grant_id = :grantId WHERE code_hash = :hash', {
+			hash,
+			grantId
+		});
+	}
+
+	/** The grant issued from a code that was already used, if any. */
+	async grantOfUsedCode(hash: string): Promise<string | undefined> {
+		return (
+			(
+				await one<{ grant_id: string | null }>(
+					this.db,
+					'SELECT grant_id FROM oauth_codes WHERE code_hash = :hash AND used_at IS NOT NULL',
+					{ hash }
+				)
+			)?.grant_id ?? undefined
 		);
 	}
 
@@ -200,6 +224,10 @@ export class OAuthRepository {
 			grantId,
 			userId
 		});
+	}
+
+	async deleteAllOf(userId: string): Promise<void> {
+		await run(this.db, 'DELETE FROM oauth_tokens WHERE user_id = :userId', { userId });
 	}
 
 	async sweep(now: string, clientCutoff: string): Promise<void> {

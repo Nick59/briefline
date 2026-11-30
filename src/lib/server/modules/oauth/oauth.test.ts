@@ -82,6 +82,17 @@ describe('registration', () => {
 		});
 		await register('quiet');
 	});
+
+	it('throttles registrations across all addresses', async () => {
+		const { app } = await setup();
+		const register = (ip: string) =>
+			app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, ip);
+		for (let i = 0; i < 200; i++) await register(`ip-${i}`);
+		await expect(register('fresh')).rejects.toMatchObject({
+			code: 'temporarily_unavailable',
+			status: 429
+		});
+	});
 });
 
 describe('authorize request', () => {
@@ -164,6 +175,25 @@ describe('authorization code', () => {
 			),
 			'invalid_grant'
 		);
+	});
+
+	it('revokes the tokens it produced when it is replayed', async () => {
+		const { app, user } = await setup();
+		const first = await oauthLogin(app, user);
+		const replay = app.oauth.token(
+			formOf({
+				grant_type: 'authorization_code',
+				client_id: first.clientId,
+				code: first.code,
+				redirect_uri: first.redirectUri,
+				code_verifier: first.verifier
+			}),
+			TEST_ORIGIN,
+			'ip'
+		);
+		await rejects(replay, 'invalid_grant');
+		expect(await viewerOfToken(app, first.access_token)).toBeNull();
+		await rejects(refreshWith(app, first.refresh_token, first.clientId), 'invalid_grant');
 	});
 
 	// A fresh code for each case: it is spent by any failed attempt.
