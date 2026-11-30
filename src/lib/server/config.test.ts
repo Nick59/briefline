@@ -17,6 +17,20 @@ describe('readConfig', () => {
 		});
 	});
 
+	it('configures single sign-on only when issuer, client id and secret are all set', () => {
+		const oidc = { OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'id' };
+		expect(readConfig(oidc).oidc).toBeNull();
+		expect(readConfig({ ...oidc, OIDC_CLIENT_SECRET: 's' }).oidc).toEqual({
+			issuer: 'https://idp.example',
+			clientId: 'id',
+			clientSecret: 's',
+			name: null
+		});
+		expect(readConfig({ ...oidc, OIDC_CLIENT_SECRET: 's', OIDC_NAME: 'Okta' }).oidc?.name).toBe(
+			'Okta'
+		);
+	});
+
 	it('uses defaults for an empty env', () => {
 		expect(readConfig({})).toMatchObject({
 			publicUrl: null,

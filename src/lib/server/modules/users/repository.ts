@@ -62,6 +62,29 @@ export class UserRepository {
 		return row && toUser(row);
 	}
 
+	async findByIdentity(issuer: string, subject: string): Promise<UserRecord | undefined> {
+		const row = await one<UserRow>(
+			this.db,
+			`SELECT u.* FROM users u JOIN user_identities i ON i.user_id = u.id
+			 WHERE i.issuer = :issuer AND i.subject = :subject`,
+			{ issuer, subject }
+		);
+		return row && toUser(row);
+	}
+
+	async insertIdentity(issuer: string, subject: string, userId: string, at: string): Promise<void> {
+		await run(
+			this.db,
+			`INSERT INTO user_identities (issuer, subject, user_id, created_at)
+			 VALUES (:issuer, :subject, :userId, :at)`,
+			{ issuer, subject, userId, at }
+		);
+	}
+
+	async clearPassword(id: string): Promise<void> {
+		await run(this.db, 'UPDATE users SET password_hash = NULL WHERE id = :id', { id });
+	}
+
 	async markVerified(id: string, at: string): Promise<void> {
 		await run(
 			this.db,
@@ -137,6 +160,14 @@ export class UserRepository {
 			this.db,
 			'UPDATE email_tokens SET used_at = :now WHERE user_id = :userId AND kind = :kind AND used_at IS NULL',
 			{ userId, kind, now }
+		);
+	}
+
+	async expireAllTokens(userId: string, now: string): Promise<void> {
+		await run(
+			this.db,
+			'UPDATE email_tokens SET used_at = :now WHERE user_id = :userId AND used_at IS NULL',
+			{ userId, now }
 		);
 	}
 

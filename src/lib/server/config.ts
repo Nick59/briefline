@@ -1,3 +1,4 @@
+import type { OidcSettings } from './modules/users/oidc.ts';
 import type { SmtpConfig } from './modules/users/mailer.ts';
 
 export interface ServerConfig {
@@ -9,6 +10,7 @@ export interface ServerConfig {
 	anthropicModel: string;
 	seedDemo: boolean;
 	smtp: SmtpConfig | null;
+	oidc: OidcSettings | null;
 	/** Also receives every mail the console fallback prints, as JSON lines. */
 	mailFile: string | null;
 }
@@ -34,6 +36,15 @@ export function readConfig(
 						user: env.SMTP_USER || null,
 						pass: env.SMTP_PASS || null,
 						from: env.SMTP_FROM
+					}
+				: null,
+		oidc:
+			env.OIDC_ISSUER && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET
+				? {
+						issuer: env.OIDC_ISSUER,
+						clientId: env.OIDC_CLIENT_ID,
+						clientSecret: env.OIDC_CLIENT_SECRET,
+						name: env.OIDC_NAME || null
 					}
 				: null,
 		mailFile: env.BRIEFLINE_MAIL_FILE || null

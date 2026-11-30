@@ -83,6 +83,22 @@ export const emailTokens = pgTable(
 	]
 );
 
+export const userIdentities = pgTable(
+	'user_identities',
+	{
+		issuer: text().notNull(),
+		subject: text().notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.issuer, t.subject] }),
+		index('user_identities_user').on(t.userId)
+	]
+);
+
 export const ticketingConnections = pgTable('ticketing_connections', {
 	id: text().primaryKey(),
 	teamId: text('team_id')

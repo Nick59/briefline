@@ -25,6 +25,7 @@ import type { ScryptParams } from './auth/password.ts';
 import { seedDemo } from './seed.ts';
 import { TeamRepository } from './modules/teams/repository.ts';
 import { createMailer, type Mailer } from './modules/users/mailer.ts';
+import { createOidcClient, type OidcClient } from './modules/users/oidc.ts';
 import { UserRepository } from './modules/users/repository.ts';
 import { UserService } from './modules/users/service.ts';
 import { ProjectRepository } from './modules/projects/repository.ts';
@@ -56,6 +57,8 @@ export interface ContainerOptions {
 	registry?: TicketProviderRegistry;
 	clock?: () => number;
 	mailer?: Mailer;
+	/** Replaces the client built from `config.oidc`. */
+	oidc?: OidcClient | null;
 	passwordParams?: ScryptParams;
 }
 
@@ -68,6 +71,7 @@ export function createContainer(
 		registry = createDefaultRegistry(),
 		clock = Date.now,
 		mailer = createMailer(config.smtp, config.mailFile),
+		oidc = createOidcClient(config.oidc),
 		passwordParams
 	}: ContainerOptions
 ) {
@@ -113,12 +117,11 @@ export function createContainer(
 	const presence = new PresenceService(new PresenceRepository(db), { clock });
 	const comments = new CommentService(deps);
 	const epics = new EpicService(deps, tasks, specs);
-	const connections = new TicketingConnectionService(
-		deps,
-		registry,
-		createSecretBox(env[SECRET_KEY_ENV]),
-		{ env, fetch: fetchImpl }
-	);
+	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
+	const connections = new TicketingConnectionService(deps, registry, secrets, {
+		env,
+		fetch: fetchImpl
+	});
 
 	const users = new UserService(deps, {
 		sessions: new SessionStore(db, clock),
@@ -130,6 +133,9 @@ export function createContainer(
 	const container = {
 		db,
 		users,
+		oidc,
+		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
+		secrets,
 		oauth: new OAuthService(db, new OAuthRepository(db), (id) => users.viewerOf(id), clock),
 		events: deps.events,
 		attachments,

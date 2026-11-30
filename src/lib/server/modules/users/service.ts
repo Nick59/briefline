@@ -21,6 +21,7 @@ import { newId } from '../../core/ids.ts';
 import { asSystem, currentViewer, type Viewer } from '../../core/viewer.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import type { Mailer } from './mailer.ts';
+import type { OidcClaims } from './oidc.ts';
 import type { TokenKind, UserRecord } from './repository.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -144,6 +145,44 @@ export class UserService {
 		if (!user.emailVerifiedAt) throw new EmailNotVerifiedError();
 		this.#logins.reset(key);
 		return { ...(await this.options.sessions.create(user.id)), userId: user.id } satisfies LoggedIn;
+	}
+
+	/**
+	 * Signs in through an identity provider that has already vouched for the claims. An unverified
+	 * account holding the same address may belong to an impostor, so it loses its password and sessions first.
+	 */
+	async loginWithOidc(claims: OidcClaims): Promise<LoggedIn> {
+		const { users } = this.deps.repos;
+		const userId = await asSystem(() =>
+			transaction(this.deps.db, async () => {
+				await advisoryLock(this.deps.db, 'users');
+				const known = await users.findByIdentity(claims.issuer, claims.subject);
+				if (known) return known.id;
+				const email = claims.emailVerified ? claims.email : null;
+				const match = email ? await users.findByEmail(email) : undefined;
+				if (match) {
+					if (!match.emailVerifiedAt) {
+						await users.clearPassword(match.id);
+						await this.options.sessions.destroyAll(match.id);
+						await users.expireAllTokens(match.id, this.#iso());
+						await users.markVerified(match.id, this.#iso());
+					}
+					await users.insertIdentity(claims.issuer, claims.subject, match.id, this.#iso());
+					return match.id;
+				}
+				const first = (await users.count()) === 0;
+				const created = await this.createUser({
+					email,
+					name: oidcName(claims),
+					passwordHash: null,
+					verified: email !== null
+				});
+				await users.insertIdentity(claims.issuer, claims.subject, created.user.id, this.#iso());
+				if (first) await this.afterFirstUser?.(created.teamId);
+				return created.user.id;
+			})
+		);
+		return { ...(await this.options.sessions.create(userId)), userId };
 	}
 
 	async logout(token: string | undefined): Promise<void> {
@@ -289,4 +328,14 @@ export class UserService {
 			this.options.passwordParams
 		));
 	}
+}
+
+/** The first usable of name, preferred username and the address's local part, made fit for the name rules. */
+function oidcName(claims: OidcClaims): string {
+	const candidates = [claims.name, claims.preferredUsername, claims.email?.split('@')[0]];
+	for (const candidate of candidates) {
+		const cleaned = candidate?.replaceAll(':', '').trim().slice(0, 60).trim();
+		if (cleaned && userNameSchema.safeParse(cleaned).success) return cleaned;
+	}
+	return 'user';
 }
