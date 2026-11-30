@@ -27,7 +27,16 @@ export const init: ServerInit = async () => {
 	await startApp();
 };
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (input) => {
+	const response = await respond(input);
+	if (response.headers.get('content-type')?.includes('text/html')) {
+		response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+		response.headers.set('X-Frame-Options', 'DENY');
+	}
+	return response;
+};
+
+const respond: Handle = async ({ event, resolve }) => {
 	// The dev server re-evaluates modules without running init again.
 	const app = await startApp();
 	const path = event.url.pathname;

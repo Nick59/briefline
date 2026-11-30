@@ -39,10 +39,25 @@ describe('readConfig', () => {
 		});
 	});
 
+	const production = { PM_PUBLIC_URL: 'https://b.example', SMTP_HOST: 'smtp', SMTP_FROM: 'a@b.c' };
+
 	it('refuses to start in production without a public URL', () => {
-		expect(() => readConfig({}, true)).toThrow('PM_PUBLIC_URL');
-		expect(readConfig({ PM_PUBLIC_URL: 'https://b.example' }, true).publicUrl).toBe(
-			'https://b.example'
-		);
+		expect(() => readConfig({ ...production, PM_PUBLIC_URL: '' }, true)).toThrow('PM_PUBLIC_URL');
+		expect(readConfig(production, true).publicUrl).toBe('https://b.example');
+	});
+
+	it('refuses to start in production without SMTP', () => {
+		expect(() => readConfig({ PM_PUBLIC_URL: 'https://b.example' }, true)).toThrow('SMTP_HOST');
+	});
+
+	it('refuses a plain-http issuer in production unless it is loopback', () => {
+		const sso = { OIDC_CLIENT_ID: 'id', OIDC_CLIENT_SECRET: 's' };
+		expect(() =>
+			readConfig({ ...production, ...sso, OIDC_ISSUER: 'http://idp.example' }, true)
+		).toThrow('OIDC_ISSUER');
+		expect(
+			readConfig({ ...production, ...sso, OIDC_ISSUER: 'http://localhost:8080' }, true).oidc
+		).not.toBeNull();
+		expect(readConfig({ ...sso, OIDC_ISSUER: 'http://idp.example' }).oidc).not.toBeNull();
 	});
 });

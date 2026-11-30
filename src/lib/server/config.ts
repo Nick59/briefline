@@ -1,4 +1,5 @@
 import type { OidcSettings } from './modules/users/oidc.ts';
+import { isLoopback } from './modules/oauth/redirect-uri.ts';
 import type { SmtpConfig } from './modules/users/mailer.ts';
 
 export interface ServerConfig {
@@ -21,6 +22,12 @@ export function readConfig(
 ): ServerConfig {
 	// The Host header is client-controlled, so a production server must not build issuer or mail links from it.
 	if (production && !env.PM_PUBLIC_URL) throw new Error('PM_PUBLIC_URL must be set in production');
+	if (production && !(env.SMTP_HOST && env.SMTP_FROM))
+		throw new Error('SMTP_HOST and SMTP_FROM must be set in production');
+	const issuer = env.OIDC_ISSUER;
+	// A plain-http issuer would let the network read or alter the login exchange.
+	if (production && issuer?.startsWith('http:') && !isLoopback(issuer))
+		throw new Error('OIDC_ISSUER must use https in production');
 	return {
 		databaseUrl: env.DATABASE_URL || 'postgres://briefline:briefline@localhost:5432/briefline',
 		attachmentsDir: env.BRIEFLINE_ATTACHMENTS_DIR || 'data/attachments',

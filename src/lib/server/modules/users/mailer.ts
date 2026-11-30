@@ -26,8 +26,9 @@ export class SmtpMailer implements Mailer {
 		this.#transport = nodemailer.createTransport({
 			host: config.host,
 			port: config.port,
-			// Port 465 is TLS from the first byte; elsewhere nodemailer upgrades with STARTTLS when offered.
+			// Port 465 is TLS from the first byte; elsewhere STARTTLS is required, so credentials never cross in clear text.
 			secure: config.port === 465,
+			requireTLS: config.port !== 465,
 			auth: config.user ? { user: config.user, pass: config.pass ?? '' } : undefined
 		});
 	}
