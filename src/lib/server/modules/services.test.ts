@@ -50,6 +50,15 @@ describe('projects', () => {
 		await expect(app.projects.create({ key: '1', name: '' }, 'test')).rejects.toThrow(ZodError);
 	});
 
+	it('lets only one of two concurrent creates with the same key succeed', async () => {
+		const { app } = await testApp();
+		const results = await Promise.allSettled([
+			app.projects.create({ key: 'SHOP', name: 'A' }, 'test'),
+			app.projects.create({ key: 'SHOP', name: 'B' }, 'test')
+		]);
+		expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+	});
+
 	it('finds a project by id or key', async () => {
 		const { app } = await testApp();
 		const project = await app.projects.create({ key: 'SHOP', name: 'Shop' }, 'test');
@@ -84,6 +93,16 @@ describe('epics', () => {
 });
 
 describe('tasks', () => {
+	it('gives concurrent creates distinct keys and positions', async () => {
+		const { app } = await withEpic();
+		const created = await Promise.all(
+			Array.from({ length: 8 }, (_, i) => app.tasks.create('PMA-E1', { title: `T${i}` }, 'test'))
+		);
+		expect(new Set(created.map((t) => t.key)).size).toBe(8);
+		const positions = (await app.epics.detail('PMA-E1')).tasks.map((t) => t.position).sort();
+		expect(positions).toEqual([...positions.keys()]);
+	});
+
 	describe('placement by priority', () => {
 		async function setup(priorities: string[]) {
 			const { app } = await testApp();
