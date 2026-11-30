@@ -10,6 +10,12 @@ describe('artifactSrcdoc', () => {
 		expect(out.indexOf('Content-Security-Policy')).toBeLessThan(out.indexOf('<title>'));
 	});
 
+	it('loads nothing from an arbitrary host', () => {
+		const policy = artifactSrcdoc('').match(/content="([^"]+)"/)![1];
+		expect(policy).toContain("default-src 'none'");
+		expect(policy).not.toMatch(/https:(?!\/\/)|\*/);
+	});
+
 	it('adds a head when the page has only an html tag', () => {
 		expect(artifactSrcdoc('<html lang="fr"><body>b</body></html>')).toMatch(
 			/<html lang="fr"><head><meta http-equiv/

@@ -7,7 +7,7 @@ A dev dashboard that tracks work planned and executed by AI agents, and translat
 - **Specs** (markdown, any number per project, epic or task; project specs open from the Specs button under the project description) are shown in an extensible viewer, and translated into a
   **human brief**: what changes, why, how we know it is done, risks, open questions, and a glossary.
 - **HTML artifacts.** A spec of kind _Artifact_ holds one self-contained HTML page (an app, report or prototype), shown
-  in a sandboxed frame with no network access. The page keeps data in Briefline's own SQLite database with
+  in a sandboxed frame: it cannot make network requests, and loads scripts, styles and fonts only from cdnjs, jsDelivr and unpkg. The page keeps data in Briefline's own SQLite database with
   `await briefline.db.set(collection, id, data)`, `get`, `list(collection)` and `delete`, so it needs no external database.
   Agents publish one with `add_spec { kind: "artifact", content: "<html>…" }`; the same data is reachable over REST
   (`/api/v1/specs/{spec}/data/{collection}/{doc}`).
