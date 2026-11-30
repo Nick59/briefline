@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testDb } from '../testing/pglite.ts';
-import { all, compile, one, run, transaction } from './connection.ts';
+import { all, compile, Db, one, run, transaction, type Driver } from './connection.ts';
 
 describe('compile', () => {
 	it('numbers named parameters and reuses a repeated name', () => {
@@ -85,5 +85,51 @@ describe('transactions', () => {
 		await run(db, 'INSERT INTO t VALUES (1), (2)');
 		expect(await count(db)).toBe(2);
 		expect((await run(db, 'DELETE FROM t')).changes).toBe(2);
+	});
+});
+
+describe('transaction retries', () => {
+	const fakeDb = () => {
+		const executor = { query: async () => ({ rows: [], rowCount: 0 }) };
+		return new Db({
+			...executor,
+			transaction: (fn) => fn(executor),
+			migrate: async () => {},
+			close: async () => {}
+		} satisfies Driver);
+	};
+	const failure = (code: string) => Object.assign(new Error('failed'), { code });
+
+	it('reruns a transaction that was a deadlock victim, dropping the failed attempt after-commit work', async () => {
+		const db = fakeDb();
+		const committed: number[] = [];
+		let attempts = 0;
+		const result = await db.transaction(async () => {
+			const attempt = ++attempts;
+			await db.afterCommit(() => void committed.push(attempt));
+			if (attempt === 1) throw failure('40P01');
+			return attempt;
+		});
+		expect({ result, committed }).toEqual({ result: 2, committed: [2] });
+	});
+
+	it('gives up after three deadlocks and does not rerun other errors', async () => {
+		const db = fakeDb();
+		let deadlocks = 0;
+		await expect(
+			db.transaction(async () => {
+				deadlocks++;
+				throw failure('40P01');
+			})
+		).rejects.toMatchObject({ code: '40P01' });
+		expect(deadlocks).toBe(3);
+		let others = 0;
+		await expect(
+			db.transaction(async () => {
+				others++;
+				throw failure('23505');
+			})
+		).rejects.toMatchObject({ code: '23505' });
+		expect(others).toBe(1);
 	});
 });

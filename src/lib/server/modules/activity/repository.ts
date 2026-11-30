@@ -59,6 +59,8 @@ const toActivity = (row: ActivityRow): Activity => ({
 	createdAt: row.created_at
 });
 
+const PENDING = {};
+
 export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_PAGE_SIZE = 100;
 export const MAX_ACTIVITY_LIST_SIZE = 200;
@@ -86,8 +88,24 @@ export interface ActivityFilter {
 export class ActivityRepository {
 	constructor(private readonly db: Db) {}
 
+	/** The entry is numbered just before the transaction commits, see `numberPending`. */
 	async insert(activity: Omit<Activity, 'target'>): Promise<void> {
-		await transaction(this.db, () => this.insertEntry(activity));
+		await transaction(this.db, async () => {
+			const pending = this.db.txState(PENDING, () => ({
+				ids: [] as string[],
+				range: null as { first: number; last: number } | null
+			}));
+			if (pending.ids.length === 0) this.db.beforeCommit(() => this.numberPending(pending));
+			pending.ids.push(activity.id);
+			await this.insertEntry(activity);
+		});
+	}
+
+	/** Sequence numbers of this transaction's entries. Only set once they are numbered, in a before-commit step. */
+	pendingRange(): { first: number; last: number } {
+		const range = this.db.txState(PENDING, () => ({ ids: [], range: null })).range;
+		if (!range) throw new Error('Activity is numbered before commit');
+		return range;
 	}
 
 	async actors(): Promise<string[]> {
@@ -99,19 +117,37 @@ export class ActivityRepository {
 		).map((row) => row.actor);
 	}
 
-	private async insertEntry(activity: Omit<Activity, 'target'>): Promise<void> {
-		// A counter table rather than rowid: rowids are reused after the newest rows are deleted
-		// (for example by a cascade), which would move a stored cursor past entries it has never returned.
+	/**
+	 * Counter table rather than rowid: rowids are reused after the newest rows are deleted (for example
+	 * by a cascade), which would move a stored cursor past entries it has never returned. The counter
+	 * row is locked only here, at the end, so a transaction never waits on other rows while holding it,
+	 * and entries become visible in sequence order because the lock lasts until COMMIT.
+	 */
+	private async numberPending(pending: {
+		ids: string[];
+		range: { first: number; last: number } | null;
+	}) {
 		const { value } = (await one<{ value: number }>(
 			this.db,
-			'UPDATE activity_counter SET value = value + 1 WHERE id = 1 RETURNING value'
+			'UPDATE activity_counter SET value = value + :n WHERE id = 1 RETURNING value',
+			{ n: pending.ids.length }
 		))!;
+		const first = value - pending.ids.length + 1;
 		await run(
 			this.db,
-			`INSERT INTO activity (id, seq, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id)
-			 VALUES (:id, :seq, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId)`,
+			`UPDATE activity a SET seq = :first + o.ord - 1
+			 FROM unnest(:ids::text[]) WITH ORDINALITY AS o(id, ord) WHERE a.id = o.id`,
+			{ first, ids: pending.ids }
+		);
+		pending.range = { first, last: value };
+	}
+
+	private async insertEntry(activity: Omit<Activity, 'target'>): Promise<void> {
+		await run(
+			this.db,
+			`INSERT INTO activity (id, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id)
+			 VALUES (:id, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId)`,
 			{
-				seq: value,
 				id: activity.id,
 				projectId: activity.projectId,
 				epicId: activity.epicId,

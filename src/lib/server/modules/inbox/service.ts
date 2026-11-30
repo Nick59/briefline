@@ -24,7 +24,7 @@ const TASK_ACTIONS = new Set([
 
 export class InboxService {
 	constructor(private readonly deps: ServiceDeps) {
-		// Must be created after ActivityService so that activity.head() is this event's entry.
+		// Must be created after ActivityService: its before-commit step has to number the entries first.
 		deps.events.subscribe(async (event) => {
 			const target: InboxTarget | null =
 				event.taskId && TASK_ACTIONS.has(event.type)
@@ -33,7 +33,11 @@ export class InboxService {
 						? { epicId: event.epicId }
 						: null;
 			if (!target) return;
-			await deps.repos.inbox.flag(target, await deps.repos.activity.head(), now());
+			const flaggedAt = now();
+			deps.db.beforeCommit(async () => {
+				const { first, last } = deps.repos.activity.pendingRange();
+				await deps.repos.inbox.flag(target, first, last, flaggedAt);
+			});
 		});
 	}
 

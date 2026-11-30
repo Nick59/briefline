@@ -82,4 +82,36 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
 		expect((await runAs(owner, () => app.teams.get(team.id))).members).toHaveLength(2);
 	});
+
+	it('does not deadlock when an epic is force-archived while its tasks are edited', async () => {
+		for (let i = 0; i < 20; i++) {
+			const epic = await app.epics.create(
+				'PG',
+				{ title: `Race ${i}`, tasks: Array.from({ length: 8 }, (_, n) => ({ title: `t${n}` })) },
+				'test'
+			);
+			const { tasks } = await app.epics.detail(epic.id);
+			const results = await Promise.allSettled([
+				app.epics.update(epic.id, { archived: true, force: true }, 'a'),
+				...tasks.map((t, n) => app.tasks.update(t.id, { title: `Edited ${n}` }, 'b'))
+			]);
+			const unexpected = results.filter(
+				(r) => r.status === 'rejected' && (r.reason as { code?: string }).code === '40P01'
+			);
+			expect(unexpected).toEqual([]);
+		}
+	});
+
+	it('rolls everything back and rejects when an in-transaction listener fails', async () => {
+		const task = await app.tasks.create('PG-E1', { title: 'Keeps its title' }, 'test');
+		const unsubscribe = app.events.subscribe(async () => {
+			await run(app.db, 'SELECT * FROM table_that_does_not_exist');
+		});
+		try {
+			await expect(app.tasks.update(task.id, { title: 'Lost' }, 'test')).rejects.toThrow();
+		} finally {
+			unsubscribe();
+		}
+		expect((await app.tasks.get(task.id)).title).toBe('Keeps its title');
+	});
 });

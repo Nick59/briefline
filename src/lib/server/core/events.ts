@@ -126,14 +126,18 @@ export class EventBus {
 		// One transaction around the listeners, so a data change and the activity entry it causes commit together.
 		await this.db.transaction(async () => {
 			for (const [listener, { afterCommit }] of this.#listeners) {
-				const call = async () => {
+				// An in-transaction failure must abort the whole change: Postgres has already marked the transaction failed.
+				if (!afterCommit) {
+					await listener(event);
+					continue;
+				}
+				await this.db.afterCommit(async () => {
 					try {
 						await listener(event);
 					} catch (error) {
 						console.error(`[events] listener failed for ${event.type}`, error);
 					}
-				};
-				await (afterCommit ? this.db.afterCommit(call) : call());
+				});
 			}
 		});
 	}

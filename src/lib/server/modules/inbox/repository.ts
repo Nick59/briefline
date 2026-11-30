@@ -59,13 +59,13 @@ export class InboxRepository {
 	constructor(private readonly db: Db) {}
 
 	/** A flagged target keeps its first sequence number and moves its last one. */
-	async flag(target: InboxTarget, seq: number, flaggedAt: string): Promise<void> {
+	async flag(target: InboxTarget, first: number, last: number, flaggedAt: string): Promise<void> {
 		await run(
 			this.db,
 			`INSERT INTO inbox (${column(target)}, since_seq, last_seq, flagged_at)
-			 VALUES (:id, :seq, :seq, :flaggedAt)
-			 ON CONFLICT(${column(target)}) DO UPDATE SET last_seq = :seq`,
-			{ id: idOf(target), seq, flaggedAt }
+			 VALUES (:id, :first, :last, :flaggedAt)
+			 ON CONFLICT(${column(target)}) DO UPDATE SET last_seq = :last`,
+			{ id: idOf(target), first, last, flaggedAt }
 		);
 	}
 

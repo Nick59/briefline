@@ -31,13 +31,25 @@ const INT8 = 20;
 const NUMERIC = 1700;
 export const NUMBER_PARSERS = { [INT8]: Number, [NUMERIC]: Number };
 
+interface Scope {
+	tx: Executor;
+	open: boolean;
+	afterCommit: (() => Promise<void> | void)[];
+	beforeCommit: (() => Promise<void>)[];
+	state: Map<object, unknown>;
+}
+
+const MAX_ATTEMPTS = 3;
+// deadlock_detected and serialization_failure: Postgres rolled the transaction back and a rerun can succeed.
+const isRetryable = (error: unknown) =>
+	typeof error === 'object' &&
+	error !== null &&
+	'code' in error &&
+	(error.code === '40P01' || error.code === '40001');
+
 export class Db {
 	// `open` goes false when the transaction ends, so work that outlives it falls back to the pool.
-	readonly #transactions = new AsyncLocalStorage<{
-		tx: Executor;
-		open: boolean;
-		afterCommit: (() => Promise<void> | void)[];
-	}>();
+	readonly #transactions = new AsyncLocalStorage<Scope>();
 
 	constructor(private readonly driver: Driver) {}
 
@@ -51,18 +63,38 @@ export class Db {
 		return this.#transactions.getStore()?.open === true;
 	}
 
-	/** Nested calls reuse the open transaction. Concurrent callers each get their own. */
+	/**
+	 * Nested calls reuse the open transaction. Concurrent callers each get their own. A top-level
+	 * transaction that Postgres aborts for a deadlock reruns its body, so the body must keep its side
+	 * effects outside the database in `afterCommit`.
+	 */
 	async transaction<T>(fn: () => Promise<T>): Promise<T> {
 		if (this.inTransaction) return await fn();
-		const scope = {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await this.#attempt(fn);
+			} catch (error) {
+				if (attempt >= MAX_ATTEMPTS || !isRetryable(error)) throw error;
+			}
+		}
+	}
+
+	async #attempt<T>(fn: () => Promise<T>): Promise<T> {
+		const scope: Scope = {
 			tx: undefined as unknown as Executor,
 			open: true,
-			afterCommit: [] as (() => Promise<void> | void)[]
+			afterCommit: [],
+			beforeCommit: [],
+			state: new Map()
 		};
 		const result = await this.driver.transaction(async (tx) => {
 			scope.tx = tx;
 			try {
-				return await this.#transactions.run(scope, fn);
+				return await this.#transactions.run(scope, async () => {
+					const value = await fn();
+					for (let i = 0; i < scope.beforeCommit.length; i++) await scope.beforeCommit[i]();
+					return value;
+				});
 			} finally {
 				scope.open = false;
 			}
@@ -75,6 +107,21 @@ export class Db {
 			}
 		}
 		return result;
+	}
+
+	/** Runs inside the outermost open transaction, after its body and just before COMMIT, in registration order. */
+	beforeCommit(fn: () => Promise<void>): void {
+		const scope = this.#transactions.getStore();
+		if (!scope?.open) throw new Error('beforeCommit needs an open transaction');
+		scope.beforeCommit.push(fn);
+	}
+
+	/** State that lives as long as the open outermost transaction. */
+	txState<T>(key: object, init: () => T): T {
+		const scope = this.#transactions.getStore();
+		if (!scope?.open) throw new Error('txState needs an open transaction');
+		if (!scope.state.has(key)) scope.state.set(key, init());
+		return scope.state.get(key) as T;
 	}
 
 	/** Runs once the outermost open transaction has committed, never when it rolls back; at once outside one. */
@@ -116,7 +163,9 @@ export function openDatabase(url: string): Db {
 				const result = await fn({
 					query: async (sql, values) => toResult(await client.query(sql, values))
 				});
-				await client.query('COMMIT');
+				// An aborted transaction answers COMMIT with ROLLBACK and no error.
+				if ((await client.query('COMMIT')).command === 'ROLLBACK')
+					throw new Error('The transaction was rolled back by the database');
 				return result;
 			} catch (error) {
 				await client.query('ROLLBACK').catch(() => {});
