@@ -31,31 +31,64 @@ const NUMERIC = 1700;
 export const NUMBER_PARSERS = { [INT8]: Number, [NUMERIC]: Number };
 
 export class Db {
-	readonly #transactions = new AsyncLocalStorage<Executor>();
+	// `open` goes false when the transaction ends, so work that outlives it falls back to the pool.
+	readonly #transactions = new AsyncLocalStorage<{
+		tx: Executor;
+		open: boolean;
+		afterCommit: (() => Promise<void> | void)[];
+	}>();
 
 	constructor(private readonly driver: Driver) {}
 
 	/** The open transaction of the current async context, or the pool. */
 	get executor(): Executor {
-		return this.#transactions.getStore() ?? this.driver;
+		const scope = this.#transactions.getStore();
+		return scope?.open ? scope.tx : this.driver;
 	}
 
 	get inTransaction(): boolean {
-		return this.#transactions.getStore() !== undefined;
+		return this.#transactions.getStore()?.open === true;
 	}
 
 	/** Nested calls reuse the open transaction. Concurrent callers each get their own. */
-	transaction<T>(fn: () => Promise<T>): Promise<T> {
-		if (this.inTransaction) return fn();
-		return this.driver.transaction((tx) => this.#transactions.run(tx, fn));
+	async transaction<T>(fn: () => Promise<T>): Promise<T> {
+		if (this.inTransaction) return await fn();
+		const scope = {
+			tx: undefined as unknown as Executor,
+			open: true,
+			afterCommit: [] as (() => Promise<void> | void)[]
+		};
+		const result = await this.driver.transaction(async (tx) => {
+			scope.tx = tx;
+			try {
+				return await this.#transactions.run(scope, fn);
+			} finally {
+				scope.open = false;
+			}
+		});
+		for (const callback of scope.afterCommit) {
+			try {
+				await callback();
+			} catch (error) {
+				console.error('[db] after-commit callback failed', error);
+			}
+		}
+		return result;
 	}
 
-	migrate(): Promise<void> {
-		return this.driver.migrate(MIGRATIONS_FOLDER);
+	/** Runs once the outermost open transaction has committed, never when it rolls back; at once outside one. */
+	async afterCommit(fn: () => Promise<void> | void): Promise<void> {
+		const scope = this.#transactions.getStore();
+		if (scope?.open) scope.afterCommit.push(fn);
+		else await fn();
 	}
 
-	close(): Promise<void> {
-		return this.driver.close();
+	async migrate(): Promise<void> {
+		return await this.driver.migrate(MIGRATIONS_FOLDER);
+	}
+
+	async close(): Promise<void> {
+		return await this.driver.close();
 	}
 }
 
@@ -174,6 +207,11 @@ export async function one<T>(db: Db, sql: string, params: Params = {}): Promise<
 export async function run(db: Db, sql: string, params: Params = {}): Promise<{ changes: number }> {
 	const { text, values } = compile(sql, params);
 	return { changes: (await db.executor.query(text, values)).rowCount };
+}
+
+/** Serializes work that has no row to lock, such as appending to an ordered list. Held until the transaction ends. */
+export async function advisoryLock(db: Db, key: string): Promise<void> {
+	await run(db, 'SELECT pg_advisory_xact_lock(hashtext(:key))', { key });
 }
 
 export const transaction = <T>(db: Db, fn: () => Promise<T>): Promise<T> => db.transaction(fn);

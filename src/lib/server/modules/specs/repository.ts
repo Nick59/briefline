@@ -79,8 +79,12 @@ export class SpecRepository {
 		).map(toSpec);
 	}
 
-	async find(id: string): Promise<Spec | undefined> {
-		const row = await one<SpecRow>(this.db, 'SELECT * FROM specs WHERE id = :id', { id });
+	async find(id: string, lock = false): Promise<Spec | undefined> {
+		const row = await one<SpecRow>(
+			this.db,
+			`SELECT * FROM specs WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
+			{ id }
+		);
 		return row && toSpec(row);
 	}
 
@@ -136,6 +140,13 @@ export class SpecRepository {
 			 viewed_at = :viewedAt, updated_at = :updatedAt WHERE id = :id`,
 			this.#params(spec)
 		);
+	}
+
+	async moveTaskSpecs(taskId: string, epicId: string): Promise<void> {
+		await run(this.db, 'UPDATE specs SET epic_id = :epicId WHERE task_id = :taskId', {
+			taskId,
+			epicId
+		});
 	}
 
 	async markViewed(id: string, viewedAt: string): Promise<void> {

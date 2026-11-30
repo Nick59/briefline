@@ -32,15 +32,15 @@ import { toSpecSummary } from '../specs/repository.ts';
 export class TaskService {
 	constructor(private readonly deps: ServiceDeps) {}
 
-	get(idOrKey: string): Task {
-		return requireTask(this.deps.repos, idOrKey);
+	async get(idOrKey: string): Promise<Task> {
+		return await requireTask(this.deps.repos, idOrKey);
 	}
 
-	detail(idOrKey: string): TaskDetail {
+	async detail(idOrKey: string): Promise<TaskDetail> {
 		const { repos } = this.deps;
-		const task = this.get(idOrKey);
-		const epic = requireEpic(repos, task.epicId);
-		const project = requireProject(repos, epic.projectId);
+		const task = await this.get(idOrKey);
+		const epic = await requireEpic(repos, task.epicId);
+		const project = await requireProject(repos, epic.projectId);
 		return {
 			...task,
 			epic: {
@@ -53,148 +53,157 @@ export class TaskService {
 				specsApprovedBy: epic.specsApprovedBy
 			},
 			project: { id: project.id, key: project.key, name: project.name },
-			specs: repos.specs.listByEpic(epic.id, task.id).map(toSpecSummary),
-			comments: repos.comments.listByTask(task.id)
+			specs: (await repos.specs.listByEpic(epic.id, task.id)).map(toSpecSummary),
+			comments: await repos.comments.listByTask(task.id)
 		};
 	}
 
 	/** Inserts without emitting an event; callers emit their own. */
-	insert(epic: Epic, input: CreateTaskInput): Task {
+	async insert(epic: Epic, input: CreateTaskInput): Promise<Task> {
 		const data = createTaskSchema.parse(input);
 		const { repos } = this.deps;
-		const project = requireProject(repos, epic.projectId);
-		const timestamp = now();
-		const siblings = repos.tasks.listByEpic(epic.id);
-		const rank = PRIORITIES.indexOf(data.priority);
-		// Slot before the first task with a lower priority; same priority keeps creation order.
-		const lower = siblings.find((t) => PRIORITIES.indexOf(t.priority) < rank);
-		const position = lower ? lower.position : repos.tasks.nextPosition(epic.id);
-		for (const t of siblings)
-			if (t.position >= position) repos.tasks.setPosition(t.id, t.position + 1);
-		const task: Task = {
-			id: newId(),
-			epicId: epic.id,
-			key: `${project.key}-${repos.projects.nextSequence(project.id, 'task')}`,
-			title: data.title,
-			description: data.description,
-			summary: data.summary,
-			priority: data.priority,
-			assignee: data.assignee ?? null,
-			stages: { dev: 'todo', test: 'todo', deploy: 'todo', ...data.stages },
-			externalRef: data.externalRef
-				? { ...data.externalRef, url: data.externalRef.url ?? null }
-				: null,
-			position,
-			commentCount: 0,
-			cancelledAt: null,
-			blockedAt: null,
-			blockedBy: null,
-			blockReason: null,
-			createdAt: timestamp,
-			updatedAt: timestamp
-		};
-		repos.tasks.insert(task);
-		return task;
+		return await transaction(this.deps.db, async () => {
+			await requireEpic(repos, epic.id, true);
+			const project = await requireProject(repos, epic.projectId);
+			const timestamp = now();
+			const siblings = await repos.tasks.listByEpic(epic.id);
+			const rank = PRIORITIES.indexOf(data.priority);
+			// Slot before the first task with a lower priority; same priority keeps creation order.
+			const lower = siblings.find((t) => PRIORITIES.indexOf(t.priority) < rank);
+			const position = lower ? lower.position : await repos.tasks.nextPosition(epic.id);
+			for (const t of siblings)
+				if (t.position >= position) await repos.tasks.setPosition(t.id, t.position + 1);
+			const task: Task = {
+				id: newId(),
+				epicId: epic.id,
+				key: `${project.key}-${await repos.projects.nextSequence(project.id, 'task')}`,
+				title: data.title,
+				description: data.description,
+				summary: data.summary,
+				priority: data.priority,
+				assignee: data.assignee ?? null,
+				stages: { dev: 'todo', test: 'todo', deploy: 'todo', ...data.stages },
+				externalRef: data.externalRef
+					? { ...data.externalRef, url: data.externalRef.url ?? null }
+					: null,
+				position,
+				commentCount: 0,
+				cancelledAt: null,
+				blockedAt: null,
+				blockedBy: null,
+				blockReason: null,
+				createdAt: timestamp,
+				updatedAt: timestamp
+			};
+			await repos.tasks.insert(task);
+			return task;
+		});
 	}
 
-	create(epicIdOrKey: string, input: CreateTaskInput, actor: string): Task {
-		const epic = requireEpic(this.deps.repos, epicIdOrKey);
-		const task = transaction(this.deps.db, () => this.insert(epic, input));
-		this.#emit('task.created', epic, task, actor);
-		return task;
+	async create(epicIdOrKey: string, input: CreateTaskInput, actor: string): Promise<Task> {
+		return await transaction(this.deps.db, async () => {
+			const epic = await requireEpic(this.deps.repos, epicIdOrKey);
+			const task = await this.insert(epic, input);
+			await this.#emit('task.created', epic, task, actor);
+			return task;
+		});
 	}
 
-	update(idOrKey: string, input: UpdateTaskInput, actor: string): Task {
+	async update(idOrKey: string, input: UpdateTaskInput, actor: string): Promise<Task> {
 		const data = updateTaskSchema.parse(input);
-		const current = this.get(idOrKey);
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		if (data.stages) {
+		return await transaction(this.deps.db, async () => {
+			const current = await requireTask(this.deps.repos, idOrKey, true);
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			if (data.stages) {
+				this.#assertNotCancelled(current);
+				this.#assertNotBlocked(current);
+			}
+			for (const stage of STAGES) {
+				const to = data.stages?.[stage];
+				if (to) await this.#assertCanChange(epic, current.stages[stage], to, actor);
+			}
+			const task: Task = {
+				...current,
+				title: data.title ?? current.title,
+				description: data.description ?? current.description,
+				summary: data.summary ?? current.summary,
+				priority: data.priority ?? current.priority,
+				assignee: data.assignee === undefined ? current.assignee : data.assignee,
+				stages: this.#nextStages(current, data.stages ?? {}),
+				externalRef:
+					data.externalRef === undefined
+						? current.externalRef
+						: data.externalRef && { ...data.externalRef, url: data.externalRef.url ?? null },
+				position: data.position ?? current.position,
+				updatedAt: now()
+			};
+			await this.deps.repos.tasks.update(task);
+
+			const changedStages = STAGES.filter((s) => current.stages[s] !== task.stages[s]);
+			for (const stage of changedStages) {
+				await this.deps.events.emit({
+					type: 'task.stage_changed',
+					projectId: epic.projectId,
+					epicId: epic.id,
+					taskId: task.id,
+					actor,
+					data: {
+						key: task.key,
+						title: task.title,
+						stage,
+						from: current.stages[stage],
+						to: task.stages[stage]
+					}
+				});
+			}
+			const fields = Object.keys(data).filter((f) => f !== 'stages');
+			if (fields.length) await this.#emit('task.updated', epic, task, actor, fields);
+			return task;
+		});
+	}
+
+	async setStage(idOrKey: string, input: SetStageStatusInput, actor: string): Promise<Task> {
+		const { stage, status, note } = setStageStatusSchema.parse(input);
+		return await transaction(this.deps.db, async () => {
+			const current = await requireTask(this.deps.repos, idOrKey, true);
 			this.#assertNotCancelled(current);
 			this.#assertNotBlocked(current);
-		}
-		for (const stage of STAGES) {
-			const to = data.stages?.[stage];
-			if (to) this.#assertCanChange(epic, current.stages[stage], to, actor);
-		}
-		const task: Task = {
-			...current,
-			title: data.title ?? current.title,
-			description: data.description ?? current.description,
-			summary: data.summary ?? current.summary,
-			priority: data.priority ?? current.priority,
-			assignee: data.assignee === undefined ? current.assignee : data.assignee,
-			stages: this.#nextStages(current, data.stages ?? {}),
-			externalRef:
-				data.externalRef === undefined
-					? current.externalRef
-					: data.externalRef && { ...data.externalRef, url: data.externalRef.url ?? null },
-			position: data.position ?? current.position,
-			updatedAt: now()
-		};
-		this.deps.repos.tasks.update(task);
-
-		const changedStages = STAGES.filter((s) => current.stages[s] !== task.stages[s]);
-		for (const stage of changedStages) {
-			this.deps.events.emit({
-				type: 'task.stage_changed',
-				projectId: epic.projectId,
-				epicId: epic.id,
-				taskId: task.id,
-				actor,
-				data: {
-					key: task.key,
-					title: task.title,
-					stage,
-					from: current.stages[stage],
-					to: task.stages[stage]
-				}
-			});
-		}
-		const fields = Object.keys(data).filter((f) => f !== 'stages');
-		if (fields.length) this.#emit('task.updated', epic, task, actor, fields);
-		return task;
-	}
-
-	setStage(idOrKey: string, input: SetStageStatusInput, actor: string): Task {
-		const { stage, status, note } = setStageStatusSchema.parse(input);
-		const current = this.get(idOrKey);
-		this.#assertNotCancelled(current);
-		this.#assertNotBlocked(current);
-		if (current.stages[stage] === status) return current;
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		this.#assertCanChange(epic, current.stages[stage], status, actor);
-		const task: Task = {
-			...current,
-			stages: this.#nextStages(current, { [stage]: status }),
-			updatedAt: now()
-		};
-		this.deps.repos.tasks.update(task);
-		for (const changed of STAGES.filter((s) => current.stages[s] !== task.stages[s])) {
-			this.deps.events.emit({
-				type: 'task.stage_changed',
-				projectId: epic.projectId,
-				epicId: epic.id,
-				taskId: task.id,
-				actor,
-				data: {
-					key: task.key,
-					title: task.title,
-					stage: changed,
-					from: current.stages[changed],
-					to: task.stages[changed],
-					note: changed === stage ? note : undefined
-				}
-			});
-		}
-		return task;
+			if (current.stages[stage] === status) return current;
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			await this.#assertCanChange(epic, current.stages[stage], status, actor);
+			const task: Task = {
+				...current,
+				stages: this.#nextStages(current, { [stage]: status }),
+				updatedAt: now()
+			};
+			await this.deps.repos.tasks.update(task);
+			for (const changed of STAGES.filter((s) => current.stages[s] !== task.stages[s])) {
+				await this.deps.events.emit({
+					type: 'task.stage_changed',
+					projectId: epic.projectId,
+					epicId: epic.id,
+					taskId: task.id,
+					actor,
+					data: {
+						key: task.key,
+						title: task.title,
+						stage: changed,
+						from: current.stages[changed],
+						to: task.stages[changed],
+						note: changed === stage ? note : undefined
+					}
+				});
+			}
+			return task;
+		});
 	}
 
 	/** Soft claim: an agent starting an unassigned task becomes its assignee; another agent's claim is reported, not overridden. */
-	claim(task: Task, actor: string): Task & { claimedBy?: string } {
-		const person = (name: string) =>
-			ANONYMOUS_ACTORS.has(name) || isHumanActor(name, this.deps.repos.profile.get()?.name);
+	async claim(task: Task, actor: string): Promise<Task & { claimedBy?: string }> {
+		const profileName = (await this.deps.repos.profile.get())?.name;
+		const person = (name: string) => ANONYMOUS_ACTORS.has(name) || isHumanActor(name, profileName);
 		if (person(actor)) return task;
-		if (!task.assignee) return this.update(task.id, { assignee: actor }, actor);
+		if (!task.assignee) return await this.update(task.id, { assignee: actor }, actor);
 		return task.assignee !== actor && !person(task.assignee)
 			? { ...task, claimedBy: task.assignee }
 			: task;
@@ -204,154 +213,169 @@ export class TaskService {
 	 * Moves a task on the board: optionally changes one stage status, and places it before
 	 * another task of the same epic (or last). Reordering alone is cosmetic, so it is not logged.
 	 */
-	move(idOrKey: string, input: MoveTaskInput, actor: string): Task {
+	async move(idOrKey: string, input: MoveTaskInput, actor: string): Promise<Task> {
 		const { stage, status, beforeTask, note, epic: destination } = moveTaskSchema.parse(input);
 		if ((stage === undefined) !== (status === undefined)) {
 			throw new InvalidInputError('Send stage and status together');
 		}
-		const { db, repos } = this.deps;
-		const task = this.get(idOrKey);
-		const source = requireEpic(repos, task.epicId);
-		const target = destination ? requireEpic(repos, destination) : source;
-		if (target.projectId !== source.projectId)
-			throw new InvalidInputError('Tasks can only move within the same project');
-		if (stage && status) {
-			this.#assertNotCancelled(task);
-			this.#assertNotBlocked(task);
-		}
-		const transferring = target.id !== source.id;
-		const before = beforeTask ? this.get(beforeTask) : null;
-		if (before && before.epicId !== target.id) {
-			throw new InvalidInputError(`Task ${before.key} is not in the same epic`);
-		}
+		const { repos } = this.deps;
+		return await transaction(this.deps.db, async () => {
+			const peek = await requireTask(repos, idOrKey);
+			const source = await requireEpic(repos, peek.epicId);
+			const target = destination ? await requireEpic(repos, destination) : source;
+			// Epics before the task, in id order, as task creation does, so concurrent moves cannot deadlock.
+			for (const id of [...new Set([source.id, target.id])].sort())
+				await requireEpic(repos, id, true);
+			const task = await requireTask(repos, idOrKey, true);
+			if (target.projectId !== source.projectId)
+				throw new InvalidInputError('Tasks can only move within the same project');
+			if (stage && status) {
+				this.#assertNotCancelled(task);
+				this.#assertNotBlocked(task);
+			}
+			const transferring = target.id !== source.id;
+			const before = beforeTask ? await this.get(beforeTask) : null;
+			if (before && before.epicId !== target.id) {
+				throw new InvalidInputError(`Task ${before.key} is not in the same epic`);
+			}
 
-		return transaction(db, () => {
 			if (transferring) {
-				repos.tasks.update({
+				await repos.tasks.update({
 					...task,
 					epicId: target.id,
-					position: repos.tasks.nextPosition(target.id),
+					position: await repos.tasks.nextPosition(target.id),
 					updatedAt: now()
 				});
-				db.prepare('UPDATE specs SET epic_id = ? WHERE task_id = ?').run(target.id, task.id);
+				await repos.specs.moveTaskSpecs(task.id, target.id);
 			}
-			if (stage && status) this.setStage(task.id, { stage, status, note }, actor);
+			if (stage && status) await this.setStage(task.id, { stage, status, note }, actor);
 			if ((beforeTask !== undefined || transferring) && before?.id !== task.id) {
-				const order = repos.tasks.listByEpic(target.id).filter((t) => t.id !== task.id);
+				const order = (await repos.tasks.listByEpic(target.id)).filter((t) => t.id !== task.id);
 				const index = before ? order.findIndex((t) => t.id === before.id) : order.length;
 				order.splice(index, 0, task);
-				order.forEach((t, position) => {
-					if (t.position !== position || t.id === task.id) repos.tasks.setPosition(t.id, position);
-				});
+				for (const [position, t] of order.entries()) {
+					if (t.position !== position || t.id === task.id)
+						await repos.tasks.setPosition(t.id, position);
+				}
 			}
 			if (transferring) {
-				repos.tasks.listByEpic(source.id).forEach((t, position) => {
-					if (t.position !== position) repos.tasks.setPosition(t.id, position);
-				});
-				this.#emit('task.updated', source, task, actor, ['epicId']);
-				this.#emit('task.updated', target, this.get(task.id), actor, ['epicId']);
+				for (const [position, t] of (await repos.tasks.listByEpic(source.id)).entries()) {
+					if (t.position !== position) await repos.tasks.setPosition(t.id, position);
+				}
+				await this.#emit('task.updated', source, task, actor, ['epicId']);
+				await this.#emit('task.updated', target, await this.get(task.id), actor, ['epicId']);
 			}
-			return this.get(task.id);
+			return await this.get(task.id);
 		});
 	}
 
 	/** Idempotent: a task that is already cancelled is returned as is. */
-	cancel(idOrKey: string, input: CancelTaskInput, actor: string): Task {
+	async cancel(idOrKey: string, input: CancelTaskInput, actor: string): Promise<Task> {
 		const { reason } = cancelTaskSchema.parse(input);
-		const current = this.get(idOrKey);
-		if (current.cancelledAt) return current;
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		const timestamp = now();
-		const task: Task = { ...current, cancelledAt: timestamp, updatedAt: timestamp };
-		this.deps.repos.tasks.update(task);
-		this.deps.events.emit({
-			type: 'task.cancelled',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: task.id,
-			actor,
-			data: { key: task.key, title: task.title, reason }
+		return await transaction(this.deps.db, async () => {
+			const current = await requireTask(this.deps.repos, idOrKey, true);
+			if (current.cancelledAt) return current;
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			const timestamp = now();
+			const task: Task = { ...current, cancelledAt: timestamp, updatedAt: timestamp };
+			await this.deps.repos.tasks.update(task);
+			await this.deps.events.emit({
+				type: 'task.cancelled',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: task.id,
+				actor,
+				data: { key: task.key, title: task.title, reason }
+			});
+			return task;
 		});
-		return task;
 	}
 
 	/** Idempotent: a task that is not cancelled is returned as is. */
-	restore(idOrKey: string, actor: string): Task {
-		const current = this.get(idOrKey);
-		if (!current.cancelledAt) return current;
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		const task: Task = { ...current, cancelledAt: null, updatedAt: now() };
-		this.deps.repos.tasks.update(task);
-		this.deps.events.emit({
-			type: 'task.restored',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: task.id,
-			actor,
-			data: { key: task.key, title: task.title }
+	async restore(idOrKey: string, actor: string): Promise<Task> {
+		return await transaction(this.deps.db, async () => {
+			const current = await requireTask(this.deps.repos, idOrKey, true);
+			if (!current.cancelledAt) return current;
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			const task: Task = { ...current, cancelledAt: null, updatedAt: now() };
+			await this.deps.repos.tasks.update(task);
+			await this.deps.events.emit({
+				type: 'task.restored',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: task.id,
+				actor,
+				data: { key: task.key, title: task.title }
+			});
+			return task;
 		});
-		return task;
 	}
 
 	/** Idempotent: a task that is already blocked is returned as is, with its first reason. */
-	block(idOrKey: string, input: BlockTaskInput, actor: string): Task {
+	async block(idOrKey: string, input: BlockTaskInput, actor: string): Promise<Task> {
 		const { reason } = blockTaskSchema.parse(input);
-		const current = this.get(idOrKey);
-		if (current.cancelledAt)
-			throw new ConflictError(`Task ${current.key} is cancelled; restore it first`);
-		if (current.blockedAt) return current;
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		const timestamp = now();
-		const task: Task = {
-			...current,
-			blockedAt: timestamp,
-			blockedBy: actor,
-			blockReason: reason ?? null,
-			updatedAt: timestamp
-		};
-		this.deps.repos.tasks.update(task);
-		this.deps.events.emit({
-			type: 'task.blocked',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: task.id,
-			actor,
-			data: { key: task.key, title: task.title, reason }
+		return await transaction(this.deps.db, async () => {
+			const current = await requireTask(this.deps.repos, idOrKey, true);
+			if (current.cancelledAt)
+				throw new ConflictError(`Task ${current.key} is cancelled; restore it first`);
+			if (current.blockedAt) return current;
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			const timestamp = now();
+			const task: Task = {
+				...current,
+				blockedAt: timestamp,
+				blockedBy: actor,
+				blockReason: reason ?? null,
+				updatedAt: timestamp
+			};
+			await this.deps.repos.tasks.update(task);
+			await this.deps.events.emit({
+				type: 'task.blocked',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: task.id,
+				actor,
+				data: { key: task.key, title: task.title, reason }
+			});
+			return task;
 		});
-		return task;
 	}
 
 	/** Only a person lifts a block, so an agent cannot clear a blocker it was told to respect. Idempotent. */
-	unblock(idOrKey: string, actor: string): Task {
-		if (!isHumanActor(actor, this.deps.repos.profile.get()?.name))
-			throw new ForbiddenError('Only a person can unblock a task, from the Briefline UI');
-		const current = this.get(idOrKey);
-		if (!current.blockedAt) return current;
-		const epic = requireEpic(this.deps.repos, current.epicId);
-		const task: Task = {
-			...current,
-			blockedAt: null,
-			blockedBy: null,
-			blockReason: null,
-			updatedAt: now()
-		};
-		this.deps.repos.tasks.update(task);
-		this.deps.events.emit({
-			type: 'task.unblocked',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: task.id,
-			actor,
-			data: { key: task.key, title: task.title }
+	async unblock(idOrKey: string, actor: string): Promise<Task> {
+		return await transaction(this.deps.db, async () => {
+			if (!isHumanActor(actor, (await this.deps.repos.profile.get())?.name))
+				throw new ForbiddenError('Only a person can unblock a task, from the Briefline UI');
+			const current = await requireTask(this.deps.repos, idOrKey, true);
+			if (!current.blockedAt) return current;
+			const epic = await requireEpic(this.deps.repos, current.epicId);
+			const task: Task = {
+				...current,
+				blockedAt: null,
+				blockedBy: null,
+				blockReason: null,
+				updatedAt: now()
+			};
+			await this.deps.repos.tasks.update(task);
+			await this.deps.events.emit({
+				type: 'task.unblocked',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: task.id,
+				actor,
+				data: { key: task.key, title: task.title }
+			});
+			return task;
 		});
-		return task;
 	}
 
-	delete(idOrKey: string, actor: string) {
-		const task = this.get(idOrKey);
-		const epic = requireEpic(this.deps.repos, task.epicId);
-		this.deps.repos.tasks.delete(task.id);
-		this.#emit('task.deleted', epic, task, actor);
+	async delete(idOrKey: string, actor: string) {
+		return await transaction(this.deps.db, async () => {
+			const task = await requireTask(this.deps.repos, idOrKey, true);
+			const epic = await requireEpic(this.deps.repos, task.epicId);
+			await this.deps.repos.tasks.delete(task.id);
+			await this.#emit('task.deleted', epic, task, actor);
+		});
 	}
 
 	/** A stage can start only once every earlier stage is done; moving a stage back to todo resets the later ones. */
@@ -383,23 +407,23 @@ export class TaskService {
 	}
 
 	/** Work that already started may continue; only starting a stage waits for questions and, when the epic has specs, their approval. */
-	#assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus, actor: string) {
+	async #assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus, actor: string) {
 		// A pulled ticket state wins over the guard: the work already started in the ticket.
 		if (actor === 'ticket-sync' || from !== 'todo' || to === 'todo') return;
-		const open = this.deps.repos.questions.countOpen(epic.id);
+		const open = await this.deps.repos.questions.countOpen(epic.id);
 		if (open > 0) throw new OpenQuestionsError(epic.key, open);
-		if (!epic.specsApprovedAt && this.deps.repos.specs.countByEpic(epic.id) > 0)
+		if (!epic.specsApprovedAt && (await this.deps.repos.specs.countByEpic(epic.id)) > 0)
 			throw new SpecsNotApprovedError(epic.key);
 	}
 
-	#emit(
+	async #emit(
 		type: 'task.created' | 'task.updated' | 'task.deleted',
 		epic: Epic,
 		task: Task,
 		actor: string,
 		fields?: string[]
 	) {
-		this.deps.events.emit({
+		await this.deps.events.emit({
 			type,
 			projectId: epic.projectId,
 			epicId: epic.id,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readConfig, type ServerConfig } from '../config.ts';
 import { createContainer } from '../container.ts';
-import { openDatabase } from '../db/connection.ts';
+import { testDb } from './pglite.ts';
 
 /** A throwaway directory, so a test never sweeps the files of a real data directory. */
 export const testAttachmentsDir = () => join(tmpdir(), `briefline-attachments-${randomUUID()}`);
@@ -15,8 +15,8 @@ export interface FetchCall {
 	init: RequestInit;
 }
 
-/** A fresh in-memory app. The fake fetch records every outgoing request instead of sending it. */
-export function testApp(
+/** A fresh app on an in-memory Postgres. The fake fetch records every outgoing request instead of sending it. */
+export async function testApp(
 	env: Record<string, string | undefined> = {},
 	respond: (call: FetchCall) => Response = () => Response.json({}),
 	config: Partial<ServerConfig> = {},
@@ -28,19 +28,20 @@ export function testApp(
 		calls.push(call);
 		return respond(call);
 	}) as typeof fetch;
-	const app = createContainer(openDatabase(':memory:'), {
+	const app = createContainer(await testDb(), {
 		config: { ...testConfig(), ...config },
 		env,
 		fetch: fetchImpl,
 		clock
 	});
+	await app.presence.load();
 	return { app, calls };
 }
 
-type TestApp = ReturnType<typeof testApp>['app'];
+type TestApp = Awaited<ReturnType<typeof testApp>>['app'];
 
 /** Creates a connection and selects it for the project. Flat settings are split by field scope. */
-export function connectProject(
+export async function connectProject(
 	app: TestApp,
 	projectKey: string,
 	provider: string,
@@ -58,13 +59,13 @@ export function connectProject(
 				fields.some((f) => f.name === name && f.scope === scope)
 			)
 		);
-	const connection = app.connections.create({
+	const connection = await app.connections.create({
 		name: extra.name ?? `${provider} test`,
 		provider,
 		settings: pick('connection'),
 		secret: extra.secret
 	});
-	app.connections.setProjectTicketing(
+	await app.connections.setProjectTicketing(
 		projectKey,
 		{ connectionId: connection.id, target: pick('project'), statusMapping: extra.statusMapping },
 		'test'

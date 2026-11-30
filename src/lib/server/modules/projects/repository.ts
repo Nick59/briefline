@@ -49,10 +49,15 @@ export class ProjectRepository {
 		).map(toProject);
 	}
 
-	async find(idOrKey: string): Promise<Project | undefined> {
-		const row = await one<ProjectRow>(this.db, `${SELECT} WHERE p.id = :v OR p.key = upper(:v)`, {
-			v: idOrKey
-		});
+	/** `lock` holds the row until the surrounding transaction ends. */
+	async find(idOrKey: string, lock = false): Promise<Project | undefined> {
+		const row = await one<ProjectRow>(
+			this.db,
+			`${SELECT} WHERE p.id = :v OR p.key = upper(:v)${lock ? ' FOR UPDATE OF p' : ''}`,
+			{
+				v: idOrKey
+			}
+		);
 		return row && toProject(row);
 	}
 

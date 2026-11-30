@@ -50,10 +50,10 @@ export class AttachmentService {
 		private readonly dir: string
 	) {}
 
-	upload(
+	async upload(
 		input: { target: AttachmentTarget; filename: string; data: Uint8Array },
 		actor: string
-	): UploadedAttachment {
+	): Promise<UploadedAttachment> {
 		const { data } = input;
 		if (data.length === 0) throw new InvalidInputError('The file is empty');
 		if (data.length > MAX_ATTACHMENT_BYTES) {
@@ -65,7 +65,7 @@ export class AttachmentService {
 		if (!mime) {
 			throw new InvalidInputError('Only PNG, JPEG, GIF and WebP images can be uploaded');
 		}
-		const owner = this.#resolve(input.target);
+		const owner = await this.#resolve(input.target);
 		const filename = sanitizeFilename(input.filename);
 		const attachment: Attachment = {
 			id: newId(),
@@ -84,12 +84,12 @@ export class AttachmentService {
 		writeFileSync(temp, data);
 		renameSync(temp, path);
 		try {
-			this.deps.repos.attachments.insert(attachment);
+			await this.deps.repos.attachments.insert(attachment);
 		} catch (error) {
 			rmSync(path, { force: true });
 			throw error;
 		}
-		this.#emit('attachment.added', attachment, actor);
+		await this.#emit('attachment.added', attachment, actor);
 		return {
 			id: attachment.id,
 			url: `/attachments/${attachment.id}`,
@@ -99,20 +99,20 @@ export class AttachmentService {
 		};
 	}
 
-	list(target: AttachmentTarget): Attachment[] {
+	async list(target: AttachmentTarget): Promise<Attachment[]> {
 		const { attachments } = this.deps.repos;
-		const owner = this.#resolve(target);
-		if (target.type === 'task') return attachments.listByTask(owner.taskId!);
-		if (target.type === 'spec') return attachments.listBySpec(owner.specId!);
-		return attachments.listByProject(owner.projectId);
+		const owner = await this.#resolve(target);
+		if (target.type === 'task') return await attachments.listByTask(owner.taskId!);
+		if (target.type === 'spec') return await attachments.listBySpec(owner.specId!);
+		return await attachments.listByProject(owner.projectId);
 	}
 
-	find(id: string): Attachment | undefined {
-		return this.deps.repos.attachments.find(id);
+	async find(id: string): Promise<Attachment | undefined> {
+		return await this.deps.repos.attachments.find(id);
 	}
 
-	get(id: string): Attachment {
-		const attachment = this.find(id);
+	async get(id: string): Promise<Attachment> {
+		const attachment = await this.find(id);
 		if (!attachment) throw new NotFoundError('Attachment', id);
 		return attachment;
 	}
@@ -122,47 +122,54 @@ export class AttachmentService {
 		return join(this.dir, id);
 	}
 
-	delete(id: string, actor: string) {
-		const attachment = this.get(id);
-		this.deps.repos.attachments.delete(id);
+	async delete(id: string, actor: string) {
+		const attachment = await this.get(id);
+		await this.deps.repos.attachments.delete(id);
 		rmSync(this.path(id), { force: true });
-		this.#emit('attachment.deleted', attachment, actor);
+		await this.#emit('attachment.deleted', attachment, actor);
 	}
 
 	/** Removes files whose row is gone, e.g. after an owner was deleted and its rows cascaded. */
-	sweepOrphans() {
+	async sweepOrphans() {
 		let names: string[];
 		try {
 			names = readdirSync(this.dir);
 		} catch {
 			return;
 		}
-		const known = this.deps.repos.attachments.allIds();
+		const known = await this.deps.repos.attachments.allIds();
 		for (const name of names) {
 			if (!known.has(name)) rmSync(join(this.dir, name), { force: true });
 		}
 	}
 
-	#resolve({ type, id }: AttachmentTarget): Pick<Attachment, 'projectId' | 'taskId' | 'specId'> {
+	async #resolve({
+		type,
+		id
+	}: AttachmentTarget): Promise<Pick<Attachment, 'projectId' | 'taskId' | 'specId'>> {
 		const { repos } = this.deps;
 		if (type === 'project') {
-			return { projectId: requireProject(repos, id).id, taskId: null, specId: null };
+			return { projectId: (await requireProject(repos, id)).id, taskId: null, specId: null };
 		}
 		if (type === 'task') {
-			const task = requireTask(repos, id);
+			const task = await requireTask(repos, id);
 			return {
-				projectId: requireEpic(repos, task.epicId).projectId,
+				projectId: (await requireEpic(repos, task.epicId)).projectId,
 				taskId: task.id,
 				specId: null
 			};
 		}
-		const spec = repos.specs.find(id);
+		const spec = await repos.specs.find(id);
 		if (!spec) throw new NotFoundError('Spec', id);
-		const projectId = spec.projectId ?? requireEpic(repos, spec.epicId!).projectId;
+		const projectId = spec.projectId ?? (await requireEpic(repos, spec.epicId!)).projectId;
 		return { projectId, taskId: null, specId: spec.id };
 	}
 
-	#emit(type: 'attachment.added' | 'attachment.deleted', attachment: Attachment, actor: string) {
+	async #emit(
+		type: 'attachment.added' | 'attachment.deleted',
+		attachment: Attachment,
+		actor: string
+	) {
 		const { repos } = this.deps;
 		const target: AttachmentTarget = attachment.taskId
 			? { type: 'task', id: attachment.taskId }
@@ -174,24 +181,24 @@ export class AttachmentService {
 		let key: string | undefined;
 		let title: string | undefined;
 		if (attachment.taskId) {
-			const task = requireTask(repos, attachment.taskId);
+			const task = await requireTask(repos, attachment.taskId);
 			epicId = task.epicId;
 			key = task.key;
 			title = task.title;
 		} else if (attachment.specId) {
-			const spec = repos.specs.find(attachment.specId);
+			const spec = await repos.specs.find(attachment.specId);
 			if (spec) {
 				epicId = spec.epicId;
 				taskId = spec.taskId;
 				title = spec.title;
 				key = spec.taskId
-					? repos.tasks.find(spec.taskId)?.key
+					? (await repos.tasks.find(spec.taskId))?.key
 					: spec.epicId
-						? repos.epics.find(spec.epicId)?.key
+						? (await repos.epics.find(spec.epicId))?.key
 						: undefined;
 			}
 		}
-		this.deps.events.emit({
+		await this.deps.events.emit({
 			type,
 			projectId: attachment.projectId,
 			epicId,

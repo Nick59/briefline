@@ -58,10 +58,10 @@ export class EpicRepository {
 		await run(this.db, 'UPDATE epics SET position = :position WHERE id = :id', { id, position });
 	}
 
-	async find(idOrKey: string): Promise<Epic | undefined> {
+	async find(idOrKey: string, lock = false): Promise<Epic | undefined> {
 		const row = await one<EpicRow>(
 			this.db,
-			'SELECT * FROM epics WHERE id = :v OR key = upper(:v)',
+			`SELECT * FROM epics WHERE id = :v OR key = upper(:v)${lock ? ' FOR UPDATE' : ''}`,
 			{
 				v: idOrKey
 			}

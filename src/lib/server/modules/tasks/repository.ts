@@ -77,10 +77,14 @@ export class TaskRepository {
 		).map(toTask);
 	}
 
-	async find(idOrKey: string): Promise<Task | undefined> {
-		const row = await one<TaskRow>(this.db, `${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)`, {
-			v: idOrKey
-		});
+	async find(idOrKey: string, lock = false): Promise<Task | undefined> {
+		const row = await one<TaskRow>(
+			this.db,
+			`${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)${lock ? ' FOR UPDATE OF t' : ''}`,
+			{
+				v: idOrKey
+			}
+		);
 		return row && toTask(row);
 	}
 

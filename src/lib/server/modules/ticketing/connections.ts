@@ -19,6 +19,7 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, DomainError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireProject } from '../../core/lookup.ts';
+import { transaction } from '../../db/connection.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import { validateHeaders, type HeaderEntry } from './headers.ts';
 import { TicketProviderError, type ProviderContext, type TicketProvider } from './provider.ts';
@@ -84,17 +85,19 @@ export class TicketingConnectionService {
 		return this.secrets.available;
 	}
 
-	list(): TicketingConnection[] {
-		const usage = this.deps.repos.connections.usage();
-		return this.deps.repos.connections.list().map((c) => this.#toView(c, usage.get(c.id) ?? []));
+	async list(): Promise<TicketingConnection[]> {
+		const usage = await this.deps.repos.connections.usage();
+		return (await this.deps.repos.connections.list()).map((c) =>
+			this.#toView(c, usage.get(c.id) ?? [])
+		);
 	}
 
-	get(id: string): TicketingConnection {
-		const connection = this.#require(id);
-		return this.#toView(connection, this.deps.repos.connections.usage().get(id) ?? []);
+	async get(id: string): Promise<TicketingConnection> {
+		const connection = await this.#require(id);
+		return this.#toView(connection, (await this.deps.repos.connections.usage()).get(id) ?? []);
 	}
 
-	create(input: CreateTicketingConnectionInput): TicketingConnection {
+	async create(input: CreateTicketingConnectionInput): Promise<TicketingConnection> {
 		const data = createTicketingConnectionSchema.parse(input);
 		const provider = this.#provider(data.provider);
 		const timestamp = now();
@@ -108,51 +111,53 @@ export class TicketingConnectionService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		this.deps.repos.connections.insert(connection);
-		return this.get(connection.id);
+		await this.deps.repos.connections.insert(connection);
+		return await this.get(connection.id);
 	}
 
-	update(id: string, input: UpdateTicketingConnectionInput): TicketingConnection {
+	async update(id: string, input: UpdateTicketingConnectionInput): Promise<TicketingConnection> {
 		const data = updateTicketingConnectionSchema.parse(input);
 		if (data.secret && data.clearSecret)
 			throw new InvalidInputError('Send either a new secret or clearSecret, not both');
-		const current = this.#require(id);
-		const provider = this.#provider(current.provider);
-		let secretCiphertext = current.secretCiphertext;
-		if (data.clearSecret) secretCiphertext = null;
-		else if (data.secret) secretCiphertext = this.#encrypt(data.secret);
+		return await transaction(this.deps.db, async () => {
+			const current = await this.#require(id, true);
+			const provider = this.#provider(current.provider);
+			let secretCiphertext = current.secretCiphertext;
+			if (data.clearSecret) secretCiphertext = null;
+			else if (data.secret) secretCiphertext = this.#encrypt(data.secret);
 
-		const headersCiphertext = data.headers
-			? this.#encryptHeaders(provider, data.headers, this.#readHeaders(current))
-			: current.headersCiphertext;
+			const headersCiphertext = data.headers
+				? this.#encryptHeaders(provider, data.headers, this.#readHeaders(current))
+				: current.headersCiphertext;
 
-		this.deps.repos.connections.update({
-			...current,
-			name: data.name ?? current.name,
-			settings: data.settings
-				? validateFields(provider, 'connection', data.settings)
-				: current.settings,
-			secretCiphertext,
-			headersCiphertext,
-			updatedAt: now()
+			await this.deps.repos.connections.update({
+				...current,
+				name: data.name ?? current.name,
+				settings: data.settings
+					? validateFields(provider, 'connection', data.settings)
+					: current.settings,
+				secretCiphertext,
+				headersCiphertext,
+				updatedAt: now()
+			});
+			return await this.get(id);
 		});
-		return this.get(id);
 	}
 
-	delete(id: string) {
-		const connection = this.#require(id);
-		const users = this.deps.repos.connections.usage().get(id) ?? [];
+	async delete(id: string) {
+		const connection = await this.#require(id);
+		const users = (await this.deps.repos.connections.usage()).get(id) ?? [];
 		if (users.length) {
 			throw new ConflictError(
 				`Connection '${connection.name}' is used by ${users.map((p) => `${p.name} (${p.key})`).join(', ')}. Disconnect ${users.length === 1 ? 'that project' : 'those projects'} first.`
 			);
 		}
-		this.deps.repos.connections.delete(id);
+		await this.deps.repos.connections.delete(id);
 	}
 
 	async test(id: string): Promise<{ ok: boolean; message: string }> {
 		try {
-			const { provider, context } = this.resolve(this.#require(id), {});
+			const { provider, context } = this.resolve(await this.#require(id), {});
 			await provider.testConnection(context);
 			return { ok: true, message: 'Connection works' };
 		} catch (error) {
@@ -165,12 +170,12 @@ export class TicketingConnectionService {
 		projectIdOrKey: string,
 		override: { connectionId?: string; target?: Record<string, string> } = {}
 	): Promise<TicketingState[]> {
-		const project = requireProject(this.deps.repos, projectIdOrKey);
+		const project = await requireProject(this.deps.repos, projectIdOrKey);
 		const connectionId = override.connectionId ?? project.ticketing.connectionId;
 		if (!connectionId) throw new InvalidInputError('Select a ticketing connection first');
 		try {
 			const { provider, context } = this.resolve(
-				this.#require(connectionId),
+				await this.#require(connectionId),
 				override.target ?? project.ticketing.target
 			);
 			if (!provider.supportsStates) return [];
@@ -183,7 +188,7 @@ export class TicketingConnectionService {
 	/** Projects of the external system behind a connection, for picking the project target. */
 	async listProjects(connectionId: string): Promise<TicketingProject[]> {
 		try {
-			const { provider, context } = this.resolve(this.#require(connectionId), {});
+			const { provider, context } = this.resolve(await this.#require(connectionId), {});
 			if (!provider.listProjects) return [];
 			return await provider.listProjects(context);
 		} catch (error) {
@@ -191,69 +196,71 @@ export class TicketingConnectionService {
 		}
 	}
 
-	setProjectTicketing(
+	async setProjectTicketing(
 		projectIdOrKey: string,
 		input: SetProjectTicketingInput,
 		actor: string
-	): Project {
+	): Promise<Project> {
 		const data = setProjectTicketingSchema.parse(input);
 		const { repos, events } = this.deps;
-		const current = requireProject(repos, projectIdOrKey);
-		const autoSync = data.autoSync ?? current.ticketing.autoSync;
-		const autoPull = data.autoPull ?? current.ticketing.autoPull;
-		const pullMinutes = data.pullMinutes ?? current.ticketing.pullMinutes;
-		let next: Project['ticketing'];
+		return await transaction(this.deps.db, async () => {
+			const current = await requireProject(repos, projectIdOrKey, true);
+			const autoSync = data.autoSync ?? current.ticketing.autoSync;
+			const autoPull = data.autoPull ?? current.ticketing.autoPull;
+			const pullMinutes = data.pullMinutes ?? current.ticketing.pullMinutes;
+			let next: Project['ticketing'];
 
-		if (data.connectionId === null) {
-			next = {
-				connectionId: null,
-				provider: null,
-				target: {},
-				statusMapping: {},
-				autoSync,
-				autoPull,
-				pullMinutes
-			};
-		} else {
-			const connection = this.#require(data.connectionId);
-			const provider = this.#provider(connection.provider);
-			const sameConnection = connection.id === current.ticketing.connectionId;
-			const statusMapping =
-				data.statusMapping ?? (sameConnection ? current.ticketing.statusMapping : {});
-			if (!provider.supportsStates && Object.keys(statusMapping).length)
-				throw new InvalidInputError(`${provider.label} has no states to map`);
-			next = {
-				connectionId: connection.id,
-				provider: provider.id,
-				target: validateFields(
-					provider,
-					'project',
-					data.target ?? (sameConnection ? current.ticketing.target : {})
-				),
-				statusMapping,
-				autoSync,
-				autoPull,
-				pullMinutes
-			};
-		}
+			if (data.connectionId === null) {
+				next = {
+					connectionId: null,
+					provider: null,
+					target: {},
+					statusMapping: {},
+					autoSync,
+					autoPull,
+					pullMinutes
+				};
+			} else {
+				const connection = await this.#require(data.connectionId);
+				const provider = this.#provider(connection.provider);
+				const sameConnection = connection.id === current.ticketing.connectionId;
+				const statusMapping =
+					data.statusMapping ?? (sameConnection ? current.ticketing.statusMapping : {});
+				if (!provider.supportsStates && Object.keys(statusMapping).length)
+					throw new InvalidInputError(`${provider.label} has no states to map`);
+				next = {
+					connectionId: connection.id,
+					provider: provider.id,
+					target: validateFields(
+						provider,
+						'project',
+						data.target ?? (sameConnection ? current.ticketing.target : {})
+					),
+					statusMapping,
+					autoSync,
+					autoPull,
+					pullMinutes
+				};
+			}
 
-		const project: Project = { ...current, ticketing: next, updatedAt: now() };
-		repos.projects.update(project);
-		events.emit({
-			type: 'project.updated',
-			projectId: project.id,
-			epicId: null,
-			taskId: null,
-			actor,
-			data: { name: project.name }
+			const project: Project = { ...current, ticketing: next, updatedAt: now() };
+			await repos.projects.update(project);
+			await events.emit({
+				type: 'project.updated',
+				projectId: project.id,
+				epicId: null,
+				taskId: null,
+				actor,
+				data: { name: project.name }
+			});
+			return project;
 		});
-		return project;
 	}
 
 	/** The provider and request context for a project, or null when it has no connection. */
-	forProject(project: Project): ResolvedConnection | null {
+	async forProject(project: Project): Promise<ResolvedConnection | null> {
 		const id = project.ticketing.connectionId;
-		const connection = id && this.deps.repos.connections.find(id);
+		const connection = id && (await this.deps.repos.connections.find(id));
 		return connection ? this.resolve(connection, project.ticketing.target) : null;
 	}
 
@@ -374,8 +381,8 @@ export class TicketingConnectionService {
 		}
 	}
 
-	#require(id: string): StoredConnection {
-		const connection = this.deps.repos.connections.find(id);
+	async #require(id: string, lock = false): Promise<StoredConnection> {
+		const connection = await this.deps.repos.connections.find(id, lock);
 		if (!connection) throw new NotFoundError('Ticketing connection', id);
 		return connection;
 	}

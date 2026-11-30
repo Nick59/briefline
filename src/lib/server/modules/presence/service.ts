@@ -20,7 +20,7 @@ interface Seen {
 export interface PresenceOptions {
 	clock?: () => number;
 	/** Actors that are people, not agents. */
-	isIgnored: (actor: string) => boolean;
+	isIgnored: (actor: string) => boolean | Promise<boolean>;
 }
 
 /** Tracks when each agent last made a request. The latest time lives in memory; the database and the listeners are told at most once per throttle window. */
@@ -28,7 +28,7 @@ export class PresenceService {
 	readonly #seen = new Map<string, Seen>();
 	readonly #listeners = new Set<Listener>();
 	readonly #clock: () => number;
-	readonly #isIgnored: (actor: string) => boolean;
+	readonly #isIgnored: (actor: string) => boolean | Promise<boolean>;
 
 	constructor(
 		private readonly repo: PresenceRepository,
@@ -36,7 +36,11 @@ export class PresenceService {
 	) {
 		this.#clock = clock;
 		this.#isIgnored = isIgnored;
-		for (const entry of repo.list()) {
+	}
+
+	/** Restores the last seen times saved before a restart. */
+	async load(): Promise<void> {
+		for (const entry of await this.repo.list()) {
 			const seenAt = Date.parse(entry.lastSeenAt);
 			this.#seen.set(entry.actor, {
 				seenAt,
@@ -48,8 +52,8 @@ export class PresenceService {
 	}
 
 	/** Records a request by `actor`. Returns false when the actor is not an agent. */
-	touch(actor: string, transport: PresenceTransport): boolean {
-		if (this.#isIgnored(actor)) return false;
+	async touch(actor: string, transport: PresenceTransport): Promise<boolean> {
+		if (await this.#isIgnored(actor)) return false;
 		const at = this.#clock();
 		const previous = this.#seen.get(actor);
 		const wasOnline = previous !== undefined && presenceStatus(previous.seenAt, at) === 'online';
@@ -62,7 +66,7 @@ export class PresenceService {
 		this.#seen.set(actor, entry);
 
 		if (entry.persistedAt === null || at - entry.persistedAt >= PRESENCE_THROTTLE_MS) {
-			this.repo.save({ actor, lastSeenAt: new Date(at).toISOString(), transport });
+			await this.repo.save({ actor, lastSeenAt: new Date(at).toISOString(), transport });
 			entry.persistedAt = at;
 		}
 		if (
@@ -110,5 +114,6 @@ export class PresenceService {
 }
 
 export const isPresenceIgnored =
-	(profileName: () => string | null, anonymous: ReadonlySet<string>) => (actor: string) =>
-		anonymous.has(actor) || isHumanActor(actor, profileName());
+	(profileName: () => Promise<string | null>, anonymous: ReadonlySet<string>) =>
+	async (actor: string) =>
+		anonymous.has(actor) || isHumanActor(actor, await profileName());

@@ -74,7 +74,7 @@ export function createContainer(
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db)
 	};
-	const deps: ServiceDeps = { db, repos, events: new EventBus() };
+	const deps: ServiceDeps = { db, repos, events: new EventBus(db) };
 
 	const briefs = new BriefService(
 		config.anthropicApiKey
@@ -84,7 +84,12 @@ export function createContainer(
 	const attachments = new AttachmentService(deps, config.attachmentsDir);
 	// Rows cascade with their owner; the files are removed afterwards.
 	for (const type of ['task.deleted', 'spec.deleted', 'epic.deleted'] as const) {
-		deps.events.subscribe((event) => event.type === type && attachments.sweepOrphans());
+		deps.events.subscribe(
+			async (event) => (event.type === type ? await attachments.sweepOrphans() : undefined),
+			{
+				afterCommit: true
+			}
+		);
 	}
 	const activity = new ActivityService(deps);
 	const inbox = new InboxService(deps);
@@ -93,7 +98,7 @@ export function createContainer(
 	const profile = new ProfileService(deps);
 	const presence = new PresenceService(new PresenceRepository(db), {
 		clock,
-		isIgnored: isPresenceIgnored(() => profile.get()?.name ?? null, ANONYMOUS_ACTORS)
+		isIgnored: isPresenceIgnored(async () => (await profile.get())?.name ?? null, ANONYMOUS_ACTORS)
 	});
 	const comments = new CommentService(deps);
 	const epics = new EpicService(deps, tasks, specs);

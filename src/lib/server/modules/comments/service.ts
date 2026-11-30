@@ -13,48 +13,52 @@ const MAX_STORED = 500;
 export class CommentService {
 	constructor(private readonly deps: ServiceDeps) {}
 
-	add(taskIdOrKey: string, input: { body: string }, actor: string): TaskComment {
+	async add(taskIdOrKey: string, input: { body: string }, actor: string): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
-		const task = requireTask(this.deps.repos, taskIdOrKey);
+		const task = await requireTask(this.deps.repos, taskIdOrKey);
 		const timestamp = now();
 		const comment: TaskComment = {
 			id: newId(),
 			taskId: task.id,
 			author: actor,
-			authorKind: this.#isHuman(actor) ? 'human' : 'agent',
+			authorKind: (await this.#isHuman(actor)) ? 'human' : 'agent',
 			body,
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		this.deps.repos.comments.insert(comment);
-		this.#emit('task.commented', task, comment, actor);
+		await this.deps.repos.comments.insert(comment);
+		await this.#emit('task.commented', task, comment, actor);
 		return comment;
 	}
 
-	update(id: string, input: { body: string }, actor: string): TaskComment {
+	async update(id: string, input: { body: string }, actor: string): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
-		const { task, comment } = this.#own(id, actor, 'edit');
+		const { task, comment } = await this.#own(id, actor, 'edit');
 		const updated: TaskComment = { ...comment, body, updatedAt: now() };
-		this.deps.repos.comments.updateBody(id, body, updated.updatedAt);
-		this.#emit('task.comment_updated', task, updated, actor);
+		await this.deps.repos.comments.updateBody(id, body, updated.updatedAt);
+		await this.#emit('task.comment_updated', task, updated, actor);
 		return updated;
 	}
 
-	delete(id: string, actor: string) {
-		const { task, comment } = this.#own(id, actor, 'delete');
-		this.deps.repos.comments.delete(id);
-		this.#emit('task.comment_deleted', task, comment, actor);
+	async delete(id: string, actor: string) {
+		const { task, comment } = await this.#own(id, actor, 'delete');
+		await this.deps.repos.comments.delete(id);
+		await this.#emit('task.comment_deleted', task, comment, actor);
 	}
 
-	#isHuman(actor: string) {
-		return isHumanActor(actor, this.deps.repos.profile.get()?.name);
+	async #isHuman(actor: string) {
+		return isHumanActor(actor, (await this.deps.repos.profile.get())?.name);
 	}
 
 	/** The person may change any person's comment; an agent only its own. */
-	#own(id: string, actor: string, verb: string): { task: Task; comment: TaskComment } {
-		const comment = this.deps.repos.comments.find(id);
+	async #own(
+		id: string,
+		actor: string,
+		verb: string
+	): Promise<{ task: Task; comment: TaskComment }> {
+		const comment = await this.deps.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
-		if (this.#isHuman(actor)) {
+		if (await this.#isHuman(actor)) {
 			if (comment.authorKind !== 'human') {
 				throw new ForbiddenError(`Only ${comment.author} can ${verb} this comment`);
 			}
@@ -65,12 +69,12 @@ export class CommentService {
 					: `Only ${comment.author} can ${verb} this comment`
 			);
 		}
-		return { task: requireTask(this.deps.repos, comment.taskId), comment };
+		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
 	}
 
-	#emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string) {
-		const epic = requireEpic(this.deps.repos, task.epicId);
-		this.deps.events.emit({
+	async #emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string) {
+		const epic = await requireEpic(this.deps.repos, task.epicId);
+		await this.deps.events.emit({
 			type,
 			projectId: epic.projectId,
 			epicId: epic.id,

@@ -16,6 +16,7 @@ import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireProject } from '../../core/lookup.ts';
 import type { TaskService } from '../tasks/service.ts';
+import { one, run } from '../../db/connection.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
 import { DescriptionHashes, hashDescription } from './description-hash.ts';
 import type { TicketContext, TicketProviderInfo, TicketUpdate } from './provider.ts';
@@ -60,48 +61,52 @@ export class TicketSyncService {
 		private readonly options: TicketSyncOptions
 	) {
 		this.#hashes = new DescriptionHashes(deps.db);
-		deps.events.subscribe((event) => this.#onEvent(event));
+		// After commit: a push must find the committed rows, and never hold the emitter's transaction open.
+		deps.events.subscribe((event) => this.#onEvent(event), { afterCommit: true });
 	}
 
 	providers(): TicketProviderInfo[] {
 		return this.registry.list();
 	}
 
-	ticketUrl(project: Project, ref: ExternalRef): string | null {
+	async ticketUrl(project: Project, ref: ExternalRef): Promise<string | null> {
 		if (ref.url) return ref.url;
-		const resolved = project.ticketing.provider === ref.provider ? this.#settingsOf(project) : {};
+		const resolved =
+			project.ticketing.provider === ref.provider ? await this.#settingsOf(project) : {};
 		return this.registry.get(ref.provider)?.ticketUrl(ref, resolved) ?? null;
 	}
 
-	#settingsOf(project: Project): Record<string, string> {
+	async #settingsOf(project: Project): Promise<Record<string, string>> {
 		const connectionId = project.ticketing.connectionId;
-		const connection = connectionId ? this.deps.repos.connections.find(connectionId) : undefined;
+		const connection = connectionId
+			? await this.deps.repos.connections.find(connectionId)
+			: undefined;
 		return { ...connection?.settings, ...project.ticketing.target };
 	}
 
-	jobs(filter: SyncJobFilter): SyncJob[] {
-		return this.deps.repos.syncJobs.list(filter);
+	async jobs(filter: SyncJobFilter): Promise<SyncJob[]> {
+		return await this.deps.repos.syncJobs.list(filter);
 	}
 
 	/** Pushes the current epic status now, even when automatic sync is off. */
 	async syncEpic(epicIdOrKey: string, actor: string): Promise<SyncJob> {
-		const epic = requireEpic(this.deps.repos, epicIdOrKey);
+		const epic = await requireEpic(this.deps.repos, epicIdOrKey);
 		if (!epic.externalRef) throw new InvalidInputError(`Epic ${epic.key} has no linked ticket`);
-		const job = this.#enqueue(
+		const job = await this.#enqueue(
 			epic,
 			null,
 			epic.externalRef,
-			this.#epicUpdate(epic, `Manual sync requested by ${actor}.`)
+			await this.#epicUpdate(epic, `Manual sync requested by ${actor}.`)
 		);
-		return this.#background(job);
+		return await this.#background(job);
 	}
 
 	async retry(jobId: string): Promise<SyncJob> {
-		const job = this.deps.repos.syncJobs.find(jobId);
+		const job = await this.deps.repos.syncJobs.find(jobId);
 		if (!job) throw new NotFoundError('Sync job', jobId);
 		if (job.operation === 'pull_ticket')
 			throw new InvalidInputError('Pull failures retry on the next pull');
-		return this.#background(job);
+		return await this.#background(job);
 	}
 
 	/** Resolves once every background push has finished. */
@@ -109,16 +114,16 @@ export class TicketSyncService {
 		while (this.#inflight.size) await Promise.allSettled([...this.#inflight]);
 	}
 
-	#onEvent(event: DomainEvent) {
+	async #onEvent(event: DomainEvent) {
 		if (!SYNC_TRIGGERS.has(event.type) || !event.epicId || event.actor === 'ticket-sync') return;
-		const project = this.deps.repos.projects.find(event.projectId);
+		const project = await this.deps.repos.projects.find(event.projectId);
 		if (!project?.ticketing.connectionId || !project.ticketing.autoSync) return;
-		const epic = this.deps.repos.epics.find(event.epicId);
+		const epic = await this.deps.repos.epics.find(event.epicId);
 		if (!epic) return;
 		if (event.type === 'epic.created') {
-			for (const task of this.deps.repos.tasks.listByEpic(epic.id)) {
+			for (const task of await this.deps.repos.tasks.listByEpic(epic.id)) {
 				if (task.externalRef)
-					this.#enqueueDescription(
+					await this.#enqueueDescription(
 						{
 							...event,
 							type: 'task.created',
@@ -139,7 +144,7 @@ export class TicketSyncService {
 		if (event.type === 'task.updated' && !descriptionSync) return;
 
 		if (descriptionSync) {
-			this.#enqueueDescription(event, project, epic);
+			await this.#enqueueDescription(event, project, epic);
 			if (event.type !== 'task.created') return;
 		}
 		if (
@@ -147,14 +152,14 @@ export class TicketSyncService {
 			event.type === 'task.comment_updated' ||
 			event.type === 'task.comment_deleted'
 		) {
-			this.#enqueueComment(event, project, epic);
+			await this.#enqueueComment(event, project, epic);
 			return;
 		}
 
 		const comment = this.#comment(event);
 		if (epic.externalRef?.provider === project.ticketing.provider) {
-			this.#background(
-				this.#enqueue(epic, null, epic.externalRef, this.#epicUpdate(epic, comment))
+			void this.#background(
+				await this.#enqueue(epic, null, epic.externalRef, await this.#epicUpdate(epic, comment))
 			);
 		}
 		if (
@@ -163,32 +168,32 @@ export class TicketSyncService {
 				event.type === 'task.restored') &&
 			event.taskId
 		) {
-			const task = this.deps.repos.tasks.find(event.taskId);
+			const task = await this.deps.repos.tasks.find(event.taskId);
 			if (task?.externalRef?.provider === project.ticketing.provider) {
-				this.#background(
-					this.#enqueue(
+				void this.#background(
+					await this.#enqueue(
 						epic,
 						task,
 						task.externalRef,
-						this.#taskUpdate(project, epic, task, comment)
+						await this.#taskUpdate(project, epic, task, comment)
 					)
 				);
 			}
 		}
 	}
 
-	#enqueueComment(event: DomainEvent, project: Project, epic: Epic) {
+	async #enqueueComment(event: DomainEvent, project: Project, epic: Epic) {
 		if (!event.taskId) return;
-		const task = this.deps.repos.tasks.find(event.taskId);
+		const task = await this.deps.repos.tasks.find(event.taskId);
 		if (!task?.externalRef || task.externalRef.provider !== project.ticketing.provider) return;
-		this.#enqueueSync(project, epic, task, 'sync_comment', {
+		await this.#enqueueSync(project, epic, task, 'sync_comment', {
 			commentId: 'commentId' in event.data ? event.data.commentId : ''
 		});
 	}
 
-	#enqueueDescription(event: DomainEvent, project: Project, epic: Epic) {
+	async #enqueueDescription(event: DomainEvent, project: Project, epic: Epic) {
 		if (!event.taskId) return;
-		const task = this.deps.repos.tasks.find(event.taskId);
+		const task = await this.deps.repos.tasks.find(event.taskId);
 		if (!task?.externalRef || task.externalRef.provider !== project.ticketing.provider) return;
 		if (
 			!task.description.trim() &&
@@ -200,10 +205,16 @@ export class TicketSyncService {
 		const linking =
 			event.type === 'task.created' ||
 			(event.type === 'task.updated' && !event.data.fields?.includes('description'));
-		this.#enqueueSync(project, epic, task, linking ? 'pull_description' : 'push_description', {});
+		await this.#enqueueSync(
+			project,
+			epic,
+			task,
+			linking ? 'pull_description' : 'push_description',
+			{}
+		);
 	}
 
-	#enqueueSync(
+	async #enqueueSync(
 		project: Project,
 		epic: Epic,
 		task: Task,
@@ -230,8 +241,8 @@ export class TicketSyncService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		this.deps.repos.syncJobs.insert(job);
-		this.#background(job);
+		await this.deps.repos.syncJobs.insert(job);
+		void this.#background(job);
 	}
 
 	#comment(event: DomainEvent): string | null {
@@ -250,8 +261,8 @@ export class TicketSyncService {
 		return [line, note, footer].filter(Boolean).join('\n\n');
 	}
 
-	#epicUpdate(epic: Epic, comment: string | null): TicketUpdate {
-		const progress = computeProgress(this.deps.repos.tasks.listByEpic(epic.id));
+	async #epicUpdate(epic: Epic, comment: string | null): Promise<TicketUpdate> {
+		const progress = computeProgress(await this.deps.repos.tasks.listByEpic(epic.id));
 		const summary = `Progress ${progress.percent}%${progress.currentStage ? ` · current stage: ${STAGE_LABELS[progress.currentStage]}` : ''}`;
 		return {
 			status: progress.status,
@@ -260,11 +271,16 @@ export class TicketSyncService {
 			progress: progress.percent,
 			title: epic.title,
 			comment: comment && `${comment}\n\n${summary}`,
-			dashboardUrl: this.#dashboardUrl(epic)
+			dashboardUrl: await this.#dashboardUrl(epic)
 		};
 	}
 
-	#taskUpdate(project: Project, epic: Epic, task: Task, comment: string | null): TicketUpdate {
+	async #taskUpdate(
+		project: Project,
+		epic: Epic,
+		task: Task,
+		comment: string | null
+	): Promise<TicketUpdate> {
 		const done = Object.values(task.stages).filter((s) => s === 'done').length;
 		return {
 			status: taskOverallStatus(task.stages),
@@ -273,18 +289,23 @@ export class TicketSyncService {
 			progress: Math.round((done / 3) * 100),
 			title: task.title,
 			comment,
-			dashboardUrl: this.#dashboardUrl(epic, task) ?? (project.key && null)
+			dashboardUrl: (await this.#dashboardUrl(epic, task)) ?? (project.key && null)
 		};
 	}
 
-	#dashboardUrl(epic: Epic, task?: Task): string | null {
+	async #dashboardUrl(epic: Epic, task?: Task): Promise<string | null> {
 		if (!this.options.publicUrl) return null;
-		const project = requireProject(this.deps.repos, epic.projectId);
+		const project = await requireProject(this.deps.repos, epic.projectId);
 		const base = `${this.options.publicUrl.replace(/\/+$/, '')}/projects/${project.key}/epics/${epic.key}`;
 		return task ? `${base}/tasks/${task.key}` : base;
 	}
 
-	#enqueue(epic: Epic, task: Task | null, ref: ExternalRef, update: TicketUpdate): SyncJob {
+	async #enqueue(
+		epic: Epic,
+		task: Task | null,
+		ref: ExternalRef,
+		update: TicketUpdate
+	): Promise<SyncJob> {
 		const timestamp = now();
 		const job: SyncJob = {
 			id: newId(),
@@ -301,11 +322,11 @@ export class TicketSyncService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		this.deps.repos.syncJobs.insert(job);
+		await this.deps.repos.syncJobs.insert(job);
 		return job;
 	}
 
-	#background(job: SyncJob) {
+	#background(job: SyncJob): Promise<SyncJob> {
 		const { ref } = job.payload as { ref: ExternalRef };
 		const queueKey = `${job.projectId}:${ref.provider}:${ref.key}`;
 		const previous = this.#queues.get(queueKey) ?? Promise.resolve();
@@ -336,7 +357,7 @@ export class TicketSyncService {
 		result: SyncJob
 	) {
 		if (this.#connectionChanged(job, project, result)) return;
-		const task = job.taskId ? this.deps.repos.tasks.find(job.taskId) : undefined;
+		const task = job.taskId ? await this.deps.repos.tasks.find(job.taskId) : undefined;
 		if (!task || task.externalRef?.provider !== ref.provider || task.externalRef.key !== ref.key) {
 			result.status = 'skipped';
 			result.lastError = 'Task no longer exists or its linked ticket changed';
@@ -375,7 +396,7 @@ export class TicketSyncService {
 		result: SyncJob
 	) {
 		if (this.#connectionChanged(job, project, result)) return;
-		const task = job.taskId ? this.deps.repos.tasks.find(job.taskId) : undefined;
+		const task = job.taskId ? await this.deps.repos.tasks.find(job.taskId) : undefined;
 		if (!task || task.externalRef?.provider !== ref.provider || task.externalRef.key !== ref.key) {
 			result.status = 'skipped';
 			result.lastError = 'Task no longer exists or its linked ticket changed';
@@ -397,8 +418,9 @@ export class TicketSyncService {
 			}
 			return;
 		}
-		this.#hashes.set(task.id, resolved.connection.id, ref.key, hashDescription(text));
-		if (text !== task.description) this.tasks.update(task.id, { description: text }, 'ticket-sync');
+		await this.#hashes.set(task.id, resolved.connection.id, ref.key, hashDescription(text));
+		if (text !== task.description)
+			await this.tasks.update(task.id, { description: text }, 'ticket-sync');
 		result.status = 'succeeded';
 		result.lastError = null;
 		result.message = 'Description imported from the ticket';
@@ -415,10 +437,15 @@ export class TicketSyncService {
 		const connectionId = resolved.connection.id;
 		try {
 			const remote = await provider.fetchTicket(ticket);
-			this.#hashes.set(taskId, connectionId, ticket.ref.key, hashDescription(remote.description));
+			await this.#hashes.set(
+				taskId,
+				connectionId,
+				ticket.ref.key,
+				hashDescription(remote.description)
+			);
 		} catch {
 			// Without a recorded hash the next pull stores the remote text instead of importing it.
-			this.#hashes.clear(taskId, connectionId, ticket.ref.key);
+			await this.#hashes.clear(taskId, connectionId, ticket.ref.key);
 		}
 	}
 
@@ -434,14 +461,14 @@ export class TicketSyncService {
 		const { provider, context } = resolved;
 		if (!provider.syncComment)
 			throw new InvalidInputError('Provider does not support comment sync');
-		const mapping = this.deps.db
-			.prepare(
-				'SELECT remote_id FROM ticket_comments WHERE comment_id = ? AND connection_id = ? AND ticket_key = ?'
-			)
-			.get(commentId, connectionId, ref.key) as { remote_id: string } | undefined;
+		const mapping = await one<{ remote_id: string }>(
+			this.deps.db,
+			'SELECT remote_id FROM ticket_comments WHERE comment_id = :commentId AND connection_id = :connectionId AND ticket_key = :key',
+			{ commentId, connectionId, key: ref.key }
+		);
 		// Read the current comment at execution time: queued edits and retries must never
 		// recreate deleted comments or replace a newer body with an old event snapshot.
-		const comment = this.deps.repos.comments.find(commentId);
+		const comment = await this.deps.repos.comments.find(commentId);
 		if (comment || mapping) {
 			const remoteId = await provider.syncComment(
 				{ ...context, ref, mapped: null },
@@ -453,17 +480,19 @@ export class TicketSyncService {
 			);
 			if (comment && !remoteId) throw new InvalidInputError('Provider did not return a comment ID');
 			if (remoteId) {
-				this.deps.db
-					.prepare(
-						'INSERT OR REPLACE INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (?, ?, ?, ?)'
-					)
-					.run(commentId, connectionId, ref.key, remoteId);
+				await run(
+					this.deps.db,
+					`INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id)
+					 VALUES (:commentId, :connectionId, :key, :remoteId)
+					 ON CONFLICT (comment_id, connection_id, ticket_key) DO UPDATE SET remote_id = excluded.remote_id`,
+					{ commentId, connectionId, key: ref.key, remoteId }
+				);
 			} else {
-				this.deps.db
-					.prepare(
-						'DELETE FROM ticket_comments WHERE comment_id = ? AND connection_id = ? AND ticket_key = ?'
-					)
-					.run(commentId, connectionId, ref.key);
+				await run(
+					this.deps.db,
+					'DELETE FROM ticket_comments WHERE comment_id = :commentId AND connection_id = :connectionId AND ticket_key = :key',
+					{ commentId, connectionId, key: ref.key }
+				);
 			}
 		}
 		result.status = 'succeeded';
@@ -472,11 +501,11 @@ export class TicketSyncService {
 
 	async #process(job: SyncJob): Promise<SyncJob> {
 		const { repos, events } = this.deps;
-		job = repos.syncJobs.find(job.id) ?? job;
+		job = (await repos.syncJobs.find(job.id)) ?? job;
 		if (job.status === 'succeeded') return job;
 		const { ref, update } = job.payload as { ref: ExternalRef; update: TicketUpdate };
 		const provider = this.registry.get(job.provider);
-		const project = repos.projects.find(job.projectId);
+		const project = await repos.projects.find(job.projectId);
 		const result: SyncJob = { ...job, attempts: job.attempts + 1, message: null, updatedAt: now() };
 
 		if (!provider || !project) {
@@ -486,7 +515,7 @@ export class TicketSyncService {
 				: `Unknown ticket provider '${job.provider}'`;
 		} else {
 			try {
-				const resolved = this.connections.forProject(project);
+				const resolved = await this.connections.forProject(project);
 				if (!resolved || resolved.provider.id !== provider.id) {
 					result.status = 'skipped';
 					result.lastError = 'Project has no ticketing connection for this provider';
@@ -519,10 +548,10 @@ export class TicketSyncService {
 				result.lastError = error instanceof Error ? error.message : String(error);
 			}
 		}
-		repos.syncJobs.update(result);
+		await repos.syncJobs.update(result);
 
 		if (project && result.status !== 'skipped') {
-			events.emit({
+			await events.emit({
 				type: result.status === 'succeeded' ? 'ticket.synced' : 'ticket.sync_failed',
 				projectId: project.id,
 				epicId: job.epicId,

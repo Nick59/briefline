@@ -72,10 +72,14 @@ export class QuestionRepository {
 		return rows.map((row) => toQuestion(row, byQuestion.get(row.id) ?? []));
 	}
 
-	async find(id: string): Promise<EpicQuestion | undefined> {
-		const row = await one<QuestionRow>(this.db, 'SELECT * FROM epic_questions WHERE id = :id', {
-			id
-		});
+	async find(id: string, lock = false): Promise<EpicQuestion | undefined> {
+		const row = await one<QuestionRow>(
+			this.db,
+			`SELECT * FROM epic_questions WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
+			{
+				id
+			}
+		);
 		return row && toQuestion(row, await this.#messages(id));
 	}
 

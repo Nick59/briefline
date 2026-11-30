@@ -24,7 +24,7 @@ const TASK_ACTIONS = new Set([
 export class InboxService {
 	constructor(private readonly deps: ServiceDeps) {
 		// Must be created after ActivityService so that activity.head() is this event's entry.
-		deps.events.subscribe((event) => {
+		deps.events.subscribe(async (event) => {
 			const target: InboxTarget | null =
 				event.taskId && TASK_ACTIONS.has(event.type)
 					? { taskId: event.taskId }
@@ -32,7 +32,7 @@ export class InboxService {
 						? { epicId: event.epicId }
 						: null;
 			if (!target) return;
-			deps.repos.inbox.flag(target, deps.repos.activity.head(), now());
+			await deps.repos.inbox.flag(target, await deps.repos.activity.head(), now());
 		});
 	}
 
@@ -40,108 +40,115 @@ export class InboxService {
 	static readonly PERSON = 'dashboard';
 
 	/** Whoever calls as a person sees the person's inbox; an agent sees its own. */
-	#viewer(actor: string) {
+	async #viewer(actor: string) {
 		const { repos } = this.deps;
-		const name = repos.profile.get()?.name;
+		const name = (await repos.profile.get())?.name;
 		return isHumanActor(actor, name)
 			? { ack: InboxService.PERSON, exclude: name ? [...HUMAN_ACTORS, name] : [...HUMAN_ACTORS] }
 			: { ack: actor, exclude: [actor] };
 	}
 
 	/** Items with changes by others since the viewer's acknowledgement, oldest first. */
-	list(viewer: string, project?: string): InboxItem[] {
+	async list(viewer: string, project?: string): Promise<InboxItem[]> {
 		const { repos } = this.deps;
-		const { ack, exclude } = this.#viewer(viewer);
-		return repos.inbox
-			.list(ack, exclude, project ? requireProject(repos, project).id : undefined)
-			.flatMap((row) => {
-				const task = row.taskId ? repos.tasks.find(row.taskId) : undefined;
-				const epic = repos.epics.find(row.epicId ?? task?.epicId ?? '');
-				const owner = epic && repos.projects.find(epic.projectId);
-				if (!epic || !owner) return [];
-				const changes = repos.activity
-					.list({
-						...(task ? { taskId: task.id } : { epicId: epic.id, actionPrefix: 'question.' }),
-						sinceSeq: row.ackedSeq === null ? row.sinceSeq : row.ackedSeq + 1,
-						actorNotIn: exclude,
-						limit: MAX_ACTIVITY_LIST_SIZE
-					})
-					.items.reverse();
-				return [
-					{
-						kind: task ? 'task' : 'epic',
-						key: task?.key ?? epic.key,
-						title: task?.title ?? epic.title,
-						epicKey: epic.key,
-						projectKey: owner.key,
-						flaggedAt: row.flaggedAt,
-						seq: row.lastSeq,
-						...(task && { assignee: task.assignee }),
-						ackedBy: repos.inbox.acks(row.id).map((ack) => ({
-							agent: ack.agent,
-							ackedAt: ack.ackedAt,
-							upToDate: ack.ackedSeq >= row.lastSeq
-						})),
-						changes
-					}
-				];
+		const { ack, exclude } = await this.#viewer(viewer);
+		const rows = await repos.inbox.list(
+			ack,
+			exclude,
+			project ? (await requireProject(repos, project)).id : undefined
+		);
+		const items: InboxItem[] = [];
+		for (const row of rows) {
+			const task = row.taskId ? await repos.tasks.find(row.taskId) : undefined;
+			const epic = await repos.epics.find(row.epicId ?? task?.epicId ?? '');
+			const owner = epic && (await repos.projects.find(epic.projectId));
+			if (!epic || !owner) continue;
+			const page = await repos.activity.list({
+				...(task ? { taskId: task.id } : { epicId: epic.id, actionPrefix: 'question.' }),
+				sinceSeq: row.ackedSeq === null ? row.sinceSeq : row.ackedSeq + 1,
+				actorNotIn: exclude,
+				limit: MAX_ACTIVITY_LIST_SIZE
 			});
+			items.push({
+				kind: task ? 'task' : 'epic',
+				key: task?.key ?? epic.key,
+				title: task?.title ?? epic.title,
+				epicKey: epic.key,
+				projectKey: owner.key,
+				flaggedAt: row.flaggedAt,
+				seq: row.lastSeq,
+				...(task && { assignee: task.assignee }),
+				ackedBy: (await repos.inbox.acks(row.id)).map((ack) => ({
+					agent: ack.agent,
+					ackedAt: ack.ackedAt,
+					upToDate: ack.ackedSeq >= row.lastSeq
+				})),
+				changes: page.items.reverse()
+			});
+		}
+		return items;
 	}
 
-	count(viewer: string, project?: string): number {
+	async count(viewer: string, project?: string): Promise<number> {
 		const { repos } = this.deps;
-		const { ack, exclude } = this.#viewer(viewer);
-		return repos.inbox.count(ack, exclude, project ? requireProject(repos, project).id : undefined);
+		const { ack, exclude } = await this.#viewer(viewer);
+		return await repos.inbox.count(
+			ack,
+			exclude,
+			project ? (await requireProject(repos, project)).id : undefined
+		);
 	}
 
 	/** Acknowledges for the person, up to each item's latest change. */
-	markSeen(items: string[]): { acknowledged: string[] } {
-		return this.#ack(InboxService.PERSON, items);
+	async markSeen(items: string[]): Promise<{ acknowledged: string[] }> {
+		return await this.#ack(InboxService.PERSON, items);
 	}
 
 	/**
 	 * Acknowledges task or epic keys for one agent, up to the given sequence number or the item's
 	 * latest change. An unknown key fails before anything is acknowledged.
 	 */
-	ack(
+	async ack(
 		agent: string,
 		items: (string | { item: string; seq: number })[]
-	): { acknowledged: string[] } {
-		if (this.#viewer(agent).ack === InboxService.PERSON)
+	): Promise<{ acknowledged: string[] }> {
+		if ((await this.#viewer(agent)).ack === InboxService.PERSON)
 			throw new InvalidInputError('People mark inbox items seen in the dashboard');
-		return this.#ack(agent, items);
+		return await this.#ack(agent, items);
 	}
 
-	#ack(
+	async #ack(
 		agent: string,
 		items: (string | { item: string; seq: number })[]
-	): { acknowledged: string[] } {
+	): Promise<{ acknowledged: string[] }> {
 		const { repos } = this.deps;
-		const targets = items.map((entry) => {
+		const targets: { key: string; target: InboxTarget; seq: number | undefined }[] = [];
+		for (const entry of items) {
 			const { item, seq } = typeof entry === 'string' ? { item: entry, seq: undefined } : entry;
-			const resolved = this.#resolve(item);
-			return { ...resolved, seq };
-		});
+			targets.push({ ...(await this.#resolve(item)), seq });
+		}
 		const at = now();
 		return {
-			acknowledged: transaction(this.deps.db, () =>
-				targets
-					.filter(({ target, seq }) => {
-						const row = repos.inbox.find(target);
-						return (
-							row && repos.inbox.ack(row.id, agent, Math.min(seq ?? row.lastSeq, row.lastSeq), at)
-						);
-					})
-					.map(({ key }) => key)
-			)
+			acknowledged: await transaction(this.deps.db, async () => {
+				const acknowledged: string[] = [];
+				for (const { key, target, seq } of targets) {
+					const row = await repos.inbox.find(target);
+					if (
+						row &&
+						(await repos.inbox.ack(row.id, agent, Math.min(seq ?? row.lastSeq, row.lastSeq), at))
+					)
+						acknowledged.push(key);
+				}
+				return acknowledged;
+			})
 		};
 	}
 
-	#resolve(item: string): { key: string; target: InboxTarget } {
+	async #resolve(item: string): Promise<{ key: string; target: InboxTarget }> {
 		const { repos } = this.deps;
-		const task = repos.tasks.find(item);
+		const task = await repos.tasks.find(item);
 		if (task) return { key: task.key, target: { taskId: task.id } };
-		const epic = repos.epics.find(item);
+		const epic = await repos.epics.find(item);
 		if (!epic) throw new NotFoundError('Task or epic', item);
 		return { key: epic.key, target: { epicId: epic.id } };
 	}

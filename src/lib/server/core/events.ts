@@ -1,3 +1,4 @@
+import type { Db } from '../db/connection.ts';
 import { currentTransport } from './operation-context.ts';
 import type { Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
 
@@ -94,25 +95,46 @@ export type DomainEvent = Scope &
 	);
 
 export type DomainEventType = DomainEvent['type'];
-type Listener = (event: DomainEvent) => void;
+type Listener = (event: DomainEvent) => void | Promise<void>;
+
+export interface SubscribeOptions {
+	/** Run after the emitting transaction commits instead of inside it. */
+	afterCommit?: boolean;
+}
+
+const PASS_THROUGH: Pick<Db, 'transaction' | 'afterCommit'> = {
+	transaction: (fn) => fn(),
+	afterCommit: async (fn) => {
+		await fn();
+	}
+};
 
 export class EventBus {
-	#listeners = new Set<Listener>();
+	#listeners = new Map<Listener, SubscribeOptions>();
 
-	subscribe(listener: Listener): () => void {
-		this.#listeners.add(listener);
+	constructor(private readonly db: Pick<Db, 'transaction' | 'afterCommit'> = PASS_THROUGH) {}
+
+	subscribe(listener: Listener, options: SubscribeOptions = {}): () => void {
+		this.#listeners.set(listener, options);
 		return () => this.#listeners.delete(listener);
 	}
 
-	emit(raw: DomainEvent) {
+	/** Listeners run one after another, so the caller's transaction and ordering cover their work. */
+	async emit(raw: DomainEvent): Promise<void> {
 		const transport = raw.transport ?? currentTransport();
 		const event = transport ? { ...raw, transport } : raw;
-		for (const listener of this.#listeners) {
-			try {
-				listener(event);
-			} catch (error) {
-				console.error(`[events] listener failed for ${event.type}`, error);
+		// One transaction around the listeners, so a data change and the activity entry it causes commit together.
+		await this.db.transaction(async () => {
+			for (const [listener, { afterCommit }] of this.#listeners) {
+				const call = async () => {
+					try {
+						await listener(event);
+					} catch (error) {
+						console.error(`[events] listener failed for ${event.type}`, error);
+					}
+				};
+				await (afterCommit ? await this.db.afterCommit(call) : await call());
 			}
-		}
+		});
 	}
 }

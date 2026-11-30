@@ -17,7 +17,7 @@ interface Closable {
 		stop(): void;
 		subscribe(listener: (projectId: string, status: PullStatus) => void): () => void;
 	};
-	db: { close(): void };
+	db: { close(): void | Promise<void> };
 }
 
 const globals = globalThis as { __brieflineLiveBus?: LiveState };
@@ -34,22 +34,26 @@ export function installContainer<T extends Closable>(state: LiveState, create: (
 	state.dispose?.();
 	state.dispose = undefined;
 	const container = create();
-	const unsubscribe = container.events.subscribe((event) => state.bus.emit(event));
+	const unsubscribe = container.events.subscribe((event) => state.bus.emit(event), {
+		afterCommit: true
+	});
 	const unsubscribePresence = container.presence.subscribe((snapshot) => {
 		for (const listener of state.presence) listener(snapshot);
 	});
 	const unsubscribePull = container.ticketPull.subscribe((projectId, status) => {
 		for (const listener of state.pulls) listener({ projectId, status });
 	});
-	state.dispose = () => {
+	state.dispose = async () => {
 		unsubscribe();
 		unsubscribePull();
 		unsubscribePresence();
 		container.ticketPull.stop();
-		try {
-			container.db.close();
-		} catch (error) {
+		const failed = (error: unknown) =>
 			console.error('[runtime] closing the replaced database failed', error);
+		try {
+			await Promise.resolve(container.db.close()).catch(failed);
+		} catch (error) {
+			failed(error);
 		}
 	};
 	return container;

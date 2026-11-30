@@ -10,7 +10,7 @@ let container: Container | undefined;
 let starting: Promise<Container> | undefined;
 
 /** Opens the database, migrates it and starts the background work. Safe to call repeatedly. */
-export function startApp(): Promise<Container> {
+export async function startApp(): Promise<Container> {
 	if (container) return Promise.resolve(container);
 	starting ??= (async () => {
 		const config = readConfig(env);

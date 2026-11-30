@@ -9,18 +9,18 @@ export const DASHBOARD_ACTOR = 'dashboard';
 export class ProfileService {
 	constructor(private readonly deps: ServiceDeps) {}
 
-	get(): UserProfile | null {
-		return this.deps.repos.profile.get();
+	async get(): Promise<UserProfile | null> {
+		return await this.deps.repos.profile.get();
 	}
 
-	view(): UserProfileView {
-		const profile = this.get();
+	async view(): Promise<UserProfileView> {
+		const profile = await this.get();
 		return { profile, guidance: profile ? profileGuidance(profile) : null };
 	}
 
-	update(input: UserProfileInput): UserProfileView {
+	async update(input: UserProfileInput): Promise<UserProfileView> {
 		const data = userProfileSchema.parse(input);
-		this.deps.repos.profile.save({
+		await this.deps.repos.profile.save({
 			name: data.name,
 			role: data.role,
 			roleOther: data.role === 'other' ? data.roleOther || null : null,
@@ -28,11 +28,11 @@ export class ProfileService {
 			language: data.language || null,
 			updatedAt: now()
 		});
-		return this.view();
+		return await this.view();
 	}
 
 	/** Activity entries from the dashboard carry the person's name once a profile exists. */
-	dashboardActor(): string {
-		return this.get()?.name ?? DASHBOARD_ACTOR;
+	async dashboardActor(): Promise<string> {
+		return (await this.get())?.name ?? DASHBOARD_ACTOR;
 	}
 }

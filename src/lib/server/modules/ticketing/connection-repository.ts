@@ -46,10 +46,10 @@ export class ConnectionRepository {
 		).map(toConnection);
 	}
 
-	async find(id: string): Promise<StoredConnection | undefined> {
+	async find(id: string, lock = false): Promise<StoredConnection | undefined> {
 		const row = await one<ConnectionRow>(
 			this.db,
-			'SELECT * FROM ticketing_connections WHERE id = :id',
+			`SELECT * FROM ticketing_connections WHERE id = :id${lock ? ' FOR UPDATE' : ''}`,
 			{
 				id
 			}
