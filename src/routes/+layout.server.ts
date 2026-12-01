@@ -27,7 +27,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals }) => {
 			maxAge: 60 * 60 * 24 * 365
 		});
 	return {
-		user: { name: locals.viewer.name },
+		user: { id: locals.viewer.userId, name: locals.viewer.name },
 		teams: await app().users.teams(),
 		projects,
 		activeProjectKey: active?.key ?? null,

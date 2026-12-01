@@ -36,6 +36,11 @@ export async function liveEventStream(
 	const loadTeams = () =>
 		asSystem(async () => new Set((await app().users.viewerOf(userId))?.teamIds ?? []));
 	let teams = loadTeams();
+	// Same-commit hooks run in sequence: one macrotask later every one of them has fired, so a queued event sees the refresh.
+	const settled = async () => {
+		await new Promise((resolve) => setImmediate(resolve));
+		await teams;
+	};
 	const visible = async (event: { projectId: string }) => {
 		const team = await teamOf(event);
 		return team !== undefined && (await teams).has(team);
@@ -55,6 +60,7 @@ export async function liveEventStream(
 			const unsubscribe = liveState().bus.subscribe((event) => {
 				queue = queue
 					.then(async () => {
+						await settled();
 						if (!(await visible(event))) return;
 						const live = await asSystem(() => toLiveEvent(event, projectId, externalKeyOf));
 						if (live) send(formatSse(live));
@@ -70,7 +76,8 @@ export async function liveEventStream(
 			};
 			const onPull = (message: PullMessage) => {
 				if (projectId !== null && message.projectId !== projectId) return;
-				void visible(message)
+				void settled()
+					.then(() => visible(message))
 					.then((ok) => {
 						if (ok) send(`event: pull\ndata: ${JSON.stringify(message)}\n\n`);
 					})

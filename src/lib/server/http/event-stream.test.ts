@@ -110,6 +110,39 @@ describe('live event stream', () => {
 		stream.close();
 	});
 
+	it('holds an event queued before the membership refresh until the refresh lands', async () => {
+		const { app, as, user: owner } = await testApp();
+		const member = await newUser(app, 'Member');
+		const team = await as(owner, () => app.teams.create('Crew'));
+		const token = await as(owner, () => app.teams.createInvite(team.id));
+		await as(member, () => app.teams.join(token));
+		const fresh = (await app.users.viewerOf(member.userId))!;
+		const host = (await app.users.viewerOf(owner.userId))!;
+		const project = await as(host, () =>
+			app.projects.create({ key: 'RC', name: 'Race', teamId: team.id }, 'x')
+		);
+		const stream = await open(app, as, fresh);
+		await stream.read();
+		await stream.read();
+		await as(host, () => app.teams.removeMember(team.id, member.userId));
+		void liveState().bus.emit({
+			type: 'project.updated',
+			projectId: project.id,
+			epicId: null,
+			taskId: null,
+			actor: 'x',
+			data: { name: 'late-event' }
+		});
+		await new Promise((resolve) => setImmediate(resolve));
+		liveState().memberships.forEach((listener) => listener());
+		const next = await Promise.race([
+			stream.read(),
+			new Promise<string>((resolve) => setTimeout(() => resolve('nothing'), 300))
+		]);
+		expect(next).toBe('nothing');
+		stream.close();
+	});
+
 	it('does not add queries to a write for every open stream', async () => {
 		const { app, as, user } = await testApp();
 		relay(app);

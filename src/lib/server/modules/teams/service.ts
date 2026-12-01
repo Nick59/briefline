@@ -221,11 +221,16 @@ export class TeamService {
 
 	/** With `lock`, the team row is held until the transaction ends, so the role read here cannot go stale. */
 	async #member(teamId: string, lock = false) {
-		if (lock) await this.deps.repos.teams.lock(teamId);
-		const team = (await this.deps.repos.teams.teamsOf(currentViewer().userId)).find(
-			(t) => t.id === teamId
-		);
+		const find = async () =>
+			(await this.deps.repos.teams.teamsOf(currentViewer().userId)).find((t) => t.id === teamId);
+		// A non-member never reaches the row lock.
+		let team = await find();
 		if (!team) throw new NotFoundError('Team', teamId);
+		if (lock) {
+			await this.deps.repos.teams.lock(teamId);
+			team = await find();
+			if (!team) throw new NotFoundError('Team', teamId);
+		}
 		return team;
 	}
 

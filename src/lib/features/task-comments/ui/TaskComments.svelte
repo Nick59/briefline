@@ -8,6 +8,7 @@
 	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
+	import { page } from '$app/state';
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import CogIcon from '@lucide/svelte/icons/cog';
 	import { INTERNAL_LABEL } from '#lib/shared/domain/actors.ts';
@@ -97,7 +98,7 @@
 							<RelativeTime value={comment.createdAt} />
 							{#if comment.updatedAt !== comment.createdAt}<span>· edited</span>{/if}
 						</p>
-						{#if human && editingId !== comment.id}
+						{#if human && comment.author?.userId === page.data.user?.id && editingId !== comment.id}
 							<div class="flex items-center">
 								<Button
 									variant="ghost"

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { TeamRepository } from './repository.ts';
 import { runAs, type Viewer } from '../../core/viewer.ts';
 import { connectProject, newUser, oauthLogin, testApp, viewerOfToken } from '../../testing/app.ts';
 import { INVITE_TTL_MS } from './service.ts';
@@ -60,6 +61,17 @@ describe('team ownership rules', () => {
 			as(bob, () => app.teams.get(team.id)),
 			404
 		);
+	});
+
+	it('does not lock the team row for someone who is not in it', async () => {
+		const { app, bob, team, as } = await setup();
+		const lock = vi.spyOn(TeamRepository.prototype, 'lock');
+		await rejects(
+			as(bob, () => app.teams.rename(team.id, 'Mine')),
+			404
+		);
+		expect(lock).not.toHaveBeenCalled();
+		lock.mockRestore();
 	});
 
 	it('refuses the owner leaving, but lets a member leave', async () => {

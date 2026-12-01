@@ -79,7 +79,7 @@ export class CommentService {
 		return comment.agent ?? comment.author?.name ?? comment.authorNickname ?? INTERNAL_LABEL;
 	}
 
-	/** The person may change any person's comment; an agent only its owner's agent comments. */
+	/** Rights follow user ids: only the comment's own user may change it, a person their person comments and an agent its agent comments. */
 	async #own(
 		id: string,
 		actor: string,
@@ -87,19 +87,12 @@ export class CommentService {
 	): Promise<{ task: Task; comment: TaskComment }> {
 		const comment = await this.deps.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
-		// Rights follow user ids: a person may change any person's comment, an agent only its owner's agent comments.
-		const mine = comment.author?.userId === viewerUserId();
-		if (
-			this.#isHuman(actor)
-				? comment.authorKind !== 'human'
-				: !(mine && comment.authorKind === 'agent')
-		)
+		const kind = this.#isHuman(actor) ? 'human' : 'agent';
+		if (!(comment.author?.userId === viewerUserId() && comment.authorKind === kind))
 			throw new ForbiddenError(
-				this.#isHuman(actor)
-					? `Only ${this.#who(comment)} can ${verb} this comment`
-					: comment.authorKind === 'human'
-						? `Only the person can ${verb} a person's comment`
-						: `Only ${this.#who(comment)} can ${verb} this comment`
+				!this.#isHuman(actor) && comment.authorKind === 'human'
+					? `Only the person can ${verb} a person's comment`
+					: `Only ${this.#who(comment)} can ${verb} this comment`
 			);
 		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
 	}

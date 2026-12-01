@@ -407,7 +407,7 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 | `DATABASE_URL`                                        | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                             |
 | `BRIEFLINE_ATTACHMENTS_DIR`                           | `data/attachments`                                        | Where uploaded images are stored                                                  |
 | `PM_PUBLIC_URL`                                       | — (required in production)                                | Public URL: OAuth issuer, MCP resource, links in mails and ticket comments        |
-| `PM_SEED_DEMO`                                        | `true`                                                    | Give the first account to sign up the demo project                                |
+| `PM_SEED_DEMO`                                        | `true`                                                    | Demo project for the first account in an empty database (any earlier user: none)  |
 | `SMTP_HOST`, `SMTP_PORT`                              | — / `587`                                                 | Mail server for verification and reset links (Brevo: `smtp-relay.brevo.com`, 587) |
 | `SMTP_USER`, `SMTP_PASS`                              | —                                                         | SMTP login                                                                        |
 | `SMTP_FROM`                                           | —                                                         | Sender address; `SMTP_HOST` and `SMTP_FROM` are required in production            |

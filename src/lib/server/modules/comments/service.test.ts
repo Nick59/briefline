@@ -88,6 +88,19 @@ describe('task comments', () => {
 		expect((await app.tasks.detail('SHOP-1')).comments).toEqual([]);
 	});
 
+	it("keeps a teammate from changing another person's comment", async () => {
+		const { app, as, user } = await setup();
+		const comment = await app.comments.add('SHOP-1', { body: 'mine' }, 'dashboard');
+		const mate = await newTeammate(app, user, 'Mate');
+		await expect(
+			as(mate, () => app.comments.update(comment.id, { body: 'hijack' }, 'dashboard'))
+		).rejects.toThrow(expect.objectContaining({ status: 403 }));
+		await expect(as(mate, () => app.comments.delete(comment.id, 'dashboard'))).rejects.toThrow(
+			expect.objectContaining({ status: 403 })
+		);
+		expect((await app.comments.update(comment.id, { body: 'ok' }, 'dashboard')).body).toBe('ok');
+	});
+
 	it('keeps person and agent comments apart', async () => {
 		const { app } = await setup();
 		const person = await app.comments.add('SHOP-1', { body: 'p' }, 'dashboard');
