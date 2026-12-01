@@ -18,6 +18,11 @@
 
 <Section title="Teams" count={teams.length}>
 	{#snippet actions()}<CreateTeamDialog />{/snippet}
+	{#if teams.every((team) => team.isPersonal)}
+		<p class="mb-3 text-sm text-muted-foreground">
+			Your personal team is just for you. To work with others, create a team and invite them.
+		</p>
+	{/if}
 	{#if teams.length === 0}
 		<EmptyState title="No teams" />
 	{:else}

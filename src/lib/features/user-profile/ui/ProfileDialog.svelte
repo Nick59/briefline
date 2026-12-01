@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.js';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
@@ -44,7 +45,7 @@
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
-			name = profile?.name ?? '';
+			name = profile?.name ?? page.data.user?.name ?? '';
 			role = profile?.role ?? 'developer';
 			roleOther = profile?.roleOther ?? '';
 			codingLevel = profile?.codingLevel ?? 'intermediate';

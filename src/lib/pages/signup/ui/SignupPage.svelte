@@ -21,7 +21,7 @@
 <AuthCard title="Create your account" description="We email you a link to confirm your address.">
 	<form method="POST" use:enhance class="grid gap-4">
 		<input type="hidden" name="next" value={next} />
-		<Field label="Name" for="name" hint="Shown on what you change. No colons.">
+		<Field label="Name" for="name">
 			<Input
 				id="name"
 				name="name"

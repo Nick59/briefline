@@ -85,6 +85,10 @@ export class UserRepository {
 		await run(this.db, 'UPDATE users SET password_hash = NULL WHERE id = :id', { id });
 	}
 
+	async setName(id: string, name: string): Promise<void> {
+		await run(this.db, 'UPDATE users SET name = :name WHERE id = :id', { id, name });
+	}
+
 	async markVerified(id: string, at: string): Promise<void> {
 		await run(
 			this.db,

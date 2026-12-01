@@ -157,4 +157,16 @@ describe('user profile', () => {
 		expect(await initialize(app)).toContain('User: Tester, developer');
 		expect(await one(app.db, 'SELECT COUNT(*) AS n FROM user_profile')).toEqual({ n: 2 });
 	});
+
+	it('renames the user with the profile and rejects reserved names without saving anything', async () => {
+		const { app } = await testApp();
+		await expect(run(app, 'update_user_profile', { ...base, name: 'Seed' })).rejects.toThrow();
+		await expect(run(app, 'update_user_profile', { ...base, name: 'a:b' })).rejects.toThrow();
+		expect(await run(app, 'get_user_profile')).toEqual({ profile: null, guidance: null });
+		const saved = await run(app, 'update_user_profile', { ...base, name: ' Grace ' });
+		expect(saved.profile.name).toBe('Grace');
+		expect(await one(app.db, 'SELECT name FROM users WHERE name = :n', { n: 'Grace' })).toEqual({
+			name: 'Grace'
+		});
+	});
 });

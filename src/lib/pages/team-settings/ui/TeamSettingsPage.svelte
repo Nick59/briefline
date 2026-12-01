@@ -5,6 +5,7 @@
 	import { ConfirmAction } from '#lib/shared/ui/confirm-action/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import {
+		CreateTeamDialog,
 		InviteList,
 		MemberList,
 		postAction,
@@ -34,6 +35,15 @@
 		<h2 class="text-lg font-semibold">{team.name}</h2>
 	</div>
 
+	{#if team.isPersonal}
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+			<p class="text-sm text-muted-foreground" data-testid="personal-note">
+				This team is just for you. To work with others, create a team and invite them.
+			</p>
+			<CreateTeamDialog />
+		</div>
+	{/if}
+
 	{#if owner && shared}
 		<Section title="Name">
 			<div class="rounded-xl border bg-card p-5">
@@ -47,7 +57,7 @@
 	</Section>
 
 	{#if owner && shared}
-		<Section title="Invite links">
+		<Section title="Invite people">
 			<div class="rounded-xl border bg-card p-5"><InviteList {invites} /></div>
 		</Section>
 	{/if}

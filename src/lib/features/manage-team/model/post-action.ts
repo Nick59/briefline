@@ -5,7 +5,7 @@ import { toast } from 'svelte-sonner';
 export type ActionOutcome = { ok: true; data: Record<string, unknown> } | { ok: false };
 
 /**
- * Posts to a form action of the current team page and reports the outcome as a toast. Team
+ * Posts to a form action of the current page (or a full `path?/action` of another) and reports the outcome as a toast. Team
  * management lives in form actions only, so there is no API operation to call instead.
  */
 export async function postAction(
@@ -17,7 +17,7 @@ export async function postAction(
 	for (const [name, value] of Object.entries(fields)) body.set(name, value);
 	let message = 'Request failed';
 	try {
-		const response = await fetch(`?/${action}`, {
+		const response = await fetch(action.includes('?') ? action : `?/${action}`, {
 			method: 'POST',
 			body,
 			headers: { 'x-sveltekit-action': 'true' }

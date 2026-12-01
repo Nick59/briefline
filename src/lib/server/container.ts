@@ -118,7 +118,6 @@ export function createContainer(
 	const inbox = new InboxService(deps);
 	const tasks = new TaskService(deps);
 	const specs = new SpecService(deps, briefs);
-	const profile = new ProfileService(deps);
 	const presence = new PresenceService(new PresenceRepository(db), { clock });
 	const comments = new CommentService(deps);
 	const epics = new EpicService(deps, tasks, specs);
@@ -136,6 +135,8 @@ export function createContainer(
 		clock,
 		passwordParams
 	});
+
+	const profile = new ProfileService(deps, users);
 
 	const container = {
 		db,

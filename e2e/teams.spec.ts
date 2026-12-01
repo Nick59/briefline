@@ -24,6 +24,10 @@ test('an invited person joins a team through the link and loses it when removed'
 	// Ada creates a team with a project and an invite link.
 	await page.goto('/settings/teams');
 	await page.waitForLoadState('networkidle');
+	await page.getByTestId('team').first().click();
+	await expect(page.getByTestId('personal-note')).toBeVisible();
+	await page.goto('/settings/teams');
+	await page.waitForLoadState('networkidle');
 	await page.getByRole('button', { name: 'New team' }).click();
 	await page.getByLabel('Name').fill(`Acme ${label}`);
 	await page.getByRole('button', { name: 'Create team' }).click();

@@ -13,7 +13,7 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		busy = true;
-		const outcome = await postAction('create', { name }, 'Team created');
+		const outcome = await postAction('/settings/teams?/create', { name }, 'Team created');
 		busy = false;
 		if (outcome.ok) open = false;
 	}

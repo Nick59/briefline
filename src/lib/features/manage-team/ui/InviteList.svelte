@@ -44,9 +44,9 @@
 <div class="space-y-4">
 	<form class="flex flex-wrap items-end gap-3" onsubmit={create}>
 		<Field
-			label="Maximum uses (optional)"
+			label="Limit uses (optional)"
 			for="invite-max"
-			hint="Links expire after 7 days. Anyone with a link can join."
+			hint="Anyone with the link can join. It expires after 7 days."
 		>
 			<Input id="invite-max" type="number" min="1" max="1000" bind:value={maxUses} />
 		</Field>
@@ -55,7 +55,9 @@
 
 	{#if link}
 		<div class="space-y-1.5 rounded-lg border bg-muted/40 p-3" role="status">
-			<p class="text-xs font-medium">Copy this link now: it is not shown again.</p>
+			<p class="text-xs font-medium">
+				Send this link to the person you invite. Copy it now: it is not shown again.
+			</p>
 			<div class="flex gap-2">
 				<Input readonly value={link} aria-label="Invite link" data-testid="invite-link" />
 				<Button type="button" variant="outline" size="icon" aria-label="Copy link" onclick={copy}

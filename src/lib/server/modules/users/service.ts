@@ -210,6 +210,12 @@ export class UserService {
 		return { userId, name: user.name, teamIds: (await teams.teamsOf(userId)).map((t) => t.id) };
 	}
 
+	/** Renames the signed-in user; their name on old content follows because authors are joined by id. */
+	async rename(name: string): Promise<void> {
+		const clean = userNameSchema.parse(name);
+		await this.deps.repos.users.setName(currentViewer().userId, clean);
+	}
+
 	/** The viewer's own teams, personal one first. */
 	async teams() {
 		return await this.deps.repos.teams.teamsOf(currentViewer().userId);
