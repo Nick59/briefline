@@ -78,6 +78,20 @@
       "when": 1796120194214,
       "tag": "0010_drop_comment_author",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796123160235,
+      "tag": "0011_author_user_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796123164746,
+      "tag": "0012_drop_author_names",
+      "breakpoints": true
     }
   ]
 }

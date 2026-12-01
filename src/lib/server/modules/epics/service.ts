@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import { computeProgress, taskOverallStatus } from '#lib/shared/domain/progress.ts';
 import {
 	createEpicSchema,
@@ -208,7 +209,12 @@ export class EpicService {
 		return await transaction(this.deps.db, async () => {
 			const current = await requireEpic(this.deps.repos, idOrKey, true);
 			if (current.specsApprovedAt) return current;
-			const epic = { ...current, specsApprovedAt: now(), specsApprovedBy: actor, updatedAt: now() };
+			const epic = {
+				...current,
+				specsApprovedAt: now(),
+				specsApprovedBy: currentAuthor(actor),
+				updatedAt: now()
+			};
 			await this.deps.repos.epics.update(epic);
 			await this.deps.events.emit({
 				type: 'epic.updated',

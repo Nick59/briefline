@@ -88,8 +88,8 @@
 									class="size-3"
 								/>{:else}<BotIcon class="size-3" />{/if}
 							<span class="font-medium text-foreground"
-								>{comment.author?.name ??
-									comment.agent ??
+								>{comment.agent ??
+									comment.author?.name ??
 									comment.authorNickname ??
 									INTERNAL_LABEL}</span
 							>

@@ -1,3 +1,4 @@
+import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { Priority, WorkStatus } from '#lib/shared/domain/constants.ts';
 import type { ExternalRef, Task } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
@@ -20,7 +21,9 @@ interface TaskRow {
 	comment_count: number;
 	cancelled_at: string | null;
 	blocked_at: string | null;
-	blocked_by: string | null;
+	blocked_by_user_id: string | null;
+	blocked_by_agent: string | null;
+	blocked_by_name: string | null;
 	block_reason: string | null;
 	created_at: string;
 	updated_at: string;
@@ -45,13 +48,14 @@ const toTask = (row: TaskRow): Task => ({
 	commentCount: row.comment_count,
 	cancelledAt: row.cancelled_at,
 	blockedAt: row.blocked_at,
-	blockedBy: row.blocked_by,
+	blockedBy: toAuthor(row, 'blocked_by'),
 	blockReason: row.block_reason,
 	createdAt: row.created_at,
 	updatedAt: row.updated_at
 });
 
-const SELECT_TASK = `SELECT t.*, (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count FROM tasks t`;
+const SELECT_TASK = `SELECT t.*, (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count,
+	${authorName('blocked_by')} FROM tasks t`;
 
 export class TaskRepository {
 	constructor(private readonly db: Db) {}
@@ -131,9 +135,9 @@ export class TaskRepository {
 		await run(
 			this.db,
 			`INSERT INTO tasks (id, epic_id, key, title, description, summary, priority, assignee, dev_status,
-			 test_status, deploy_status, external_ref, position, cancelled_at, blocked_at, blocked_by, block_reason, created_at, updated_at)
+			 test_status, deploy_status, external_ref, position, cancelled_at, blocked_at, blocked_by_user_id, blocked_by_agent, block_reason, created_at, updated_at)
 			 VALUES (:id, :epicId, :key, :title, :description, :summary, :priority, :assignee, :dev, :test,
-			 :deploy, :externalRef, :position, :cancelledAt, :blockedAt, :blockedBy, :blockReason, :createdAt, :updatedAt)`,
+			 :deploy, :externalRef, :position, :cancelledAt, :blockedAt, :blockedByUserId, :blockedByAgent, :blockReason, :createdAt, :updatedAt)`,
 			{ ...this.#params(task), epicId: task.epicId, key: task.key, createdAt: task.createdAt }
 		);
 	}
@@ -144,7 +148,7 @@ export class TaskRepository {
 			`UPDATE tasks SET epic_id = :epicId, title = :title, description = :description, summary = :summary,
 			 priority = :priority, assignee = :assignee, dev_status = :dev, test_status = :test, deploy_status = :deploy,
 			 external_ref = :externalRef, position = :position, cancelled_at = :cancelledAt, blocked_at = :blockedAt,
-			 blocked_by = :blockedBy, block_reason = :blockReason, updated_at = :updatedAt WHERE id = :id`,
+			 blocked_by_user_id = :blockedByUserId, blocked_by_agent = :blockedByAgent, block_reason = :blockReason, updated_at = :updatedAt WHERE id = :id`,
 			this.#params(task)
 		);
 	}
@@ -173,7 +177,7 @@ export class TaskRepository {
 			position: task.position,
 			cancelledAt: task.cancelledAt,
 			blockedAt: task.blockedAt,
-			blockedBy: task.blockedBy,
+			...authorParams('blocked_by', task.blockedBy),
 			blockReason: task.blockReason,
 			updatedAt: task.updatedAt
 		};

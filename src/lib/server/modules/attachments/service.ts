@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,7 +77,7 @@ export class AttachmentService {
 			mime,
 			size: data.length,
 			sha256: createHash('sha256').update(data).digest('hex'),
-			uploadedBy: actor,
+			uploadedBy: currentAuthor(actor),
 			createdAt: now()
 		};
 

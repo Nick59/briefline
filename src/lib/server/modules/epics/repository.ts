@@ -1,10 +1,14 @@
+import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { Epic, ExternalRef } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
 import { projectVisible } from '../../core/viewer.ts';
 
 interface EpicRow {
+	specs_approved_by_user_id: string | null;
+	specs_approved_by_agent: string | null;
+	specs_approved_by_source: string | null;
+	specs_approved_by_name: string | null;
 	specs_approved_at: string | null;
-	specs_approved_by: string | null;
 	archived_at: string | null;
 	id: string;
 	project_id: string;
@@ -21,7 +25,7 @@ interface EpicRow {
 const toEpic = (row: EpicRow): Epic => ({
 	id: row.id,
 	specsApprovedAt: row.specs_approved_at,
-	specsApprovedBy: row.specs_approved_by,
+	specsApprovedBy: toAuthor(row, 'specs_approved_by'),
 	archivedAt: row.archived_at,
 	projectId: row.project_id,
 	key: row.key,
@@ -34,6 +38,8 @@ const toEpic = (row: EpicRow): Epic => ({
 	updatedAt: row.updated_at
 });
 
+const SELECT = `SELECT *, ${authorName('specs_approved_by')} FROM epics`;
+
 export class EpicRepository {
 	constructor(private readonly db: Db) {}
 
@@ -41,7 +47,7 @@ export class EpicRepository {
 		return (
 			await all<EpicRow>(
 				this.db,
-				'SELECT * FROM epics WHERE project_id = :projectId ORDER BY position, created_at, id',
+				`${SELECT} WHERE project_id = :projectId ORDER BY position, created_at, id`,
 				{ projectId }
 			)
 		).map(toEpic);
@@ -62,7 +68,7 @@ export class EpicRepository {
 	async find(idOrKey: string, lock: boolean | 'share' = false): Promise<Epic | undefined> {
 		const row = await one<EpicRow>(
 			this.db,
-			`SELECT * FROM epics WHERE (id = :v OR key = upper(:v)) AND ${projectVisible('project_id')}${lock === 'share' ? ' FOR SHARE' : lock ? ' FOR UPDATE' : ''}`,
+			`${SELECT} WHERE (id = :v OR key = upper(:v)) AND ${projectVisible('project_id')}${lock === 'share' ? ' FOR SHARE' : lock ? ' FOR UPDATE' : ''}`,
 			{
 				v: idOrKey
 			}
@@ -77,7 +83,7 @@ export class EpicRepository {
 		return (
 			await all<EpicRow>(
 				this.db,
-				`SELECT * FROM epics WHERE lower((external_ref::jsonb)->>'key') IN (${marks}) AND ${projectVisible('project_id')} ORDER BY key`,
+				`${SELECT} WHERE lower((external_ref::jsonb)->>'key') IN (${marks}) AND ${projectVisible('project_id')} ORDER BY key`,
 				params
 			)
 		).map(toEpic);
@@ -86,8 +92,8 @@ export class EpicRepository {
 	async insert(epic: Epic): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO epics (id, project_id, key, title, summary, external_ref, target_date, position, created_at, updated_at, specs_approved_at, specs_approved_by, archived_at)
-			 VALUES (:id, :projectId, :key, :title, :summary, :externalRef, :targetDate, :position, :createdAt, :updatedAt, :specsApprovedAt, :specsApprovedBy, :archivedAt)`,
+			`INSERT INTO epics (id, project_id, key, title, summary, external_ref, target_date, position, created_at, updated_at, specs_approved_at, specs_approved_by_user_id, specs_approved_by_agent, specs_approved_by_source, archived_at)
+			 VALUES (:id, :projectId, :key, :title, :summary, :externalRef, :targetDate, :position, :createdAt, :updatedAt, :specsApprovedAt, :specsApprovedByUserId, :specsApprovedByAgent, :specsApprovedBySource, :archivedAt)`,
 			{
 				...this.#params(epic),
 				projectId: epic.projectId,
@@ -102,7 +108,8 @@ export class EpicRepository {
 		await run(
 			this.db,
 			`UPDATE epics SET title = :title, summary = :summary, external_ref = :externalRef, target_date = :targetDate,
-			 specs_approved_at = :specsApprovedAt, specs_approved_by = :specsApprovedBy, archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id`,
+			 specs_approved_at = :specsApprovedAt, specs_approved_by_user_id = :specsApprovedByUserId, specs_approved_by_agent = :specsApprovedByAgent,
+			 specs_approved_by_source = :specsApprovedBySource, archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id`,
 			this.#params(epic)
 		);
 	}
@@ -115,7 +122,7 @@ export class EpicRepository {
 		return {
 			id: epic.id,
 			specsApprovedAt: epic.specsApprovedAt,
-			specsApprovedBy: epic.specsApprovedBy,
+			...authorParams('specs_approved_by', epic.specsApprovedBy),
 			archivedAt: epic.archivedAt,
 			title: epic.title,
 			summary: epic.summary,

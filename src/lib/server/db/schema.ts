@@ -178,7 +178,11 @@ export const epics = pgTable(
 		targetDate: text('target_date'),
 		position: integer().notNull().default(0),
 		specsApprovedAt: text('specs_approved_at'),
-		specsApprovedBy: text('specs_approved_by'),
+		specsApprovedByUserId: text('specs_approved_by_user_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
+		specsApprovedByAgent: text('specs_approved_by_agent'),
+		specsApprovedBySource: text('specs_approved_by_source'),
 		archivedAt: text('archived_at'),
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
@@ -206,7 +210,10 @@ export const tasks = pgTable(
 		position: integer().notNull(),
 		cancelledAt: text('cancelled_at'),
 		blockedAt: text('blocked_at'),
-		blockedBy: text('blocked_by'),
+		blockedByUserId: text('blocked_by_user_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
+		blockedByAgent: text('blocked_by_agent'),
 		blockReason: text('block_reason'),
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
@@ -329,8 +336,12 @@ export const epicQuestions = pgTable(
 		options: text(),
 		status: text().notNull().default('open'),
 		answer: text(),
-		askedBy: text('asked_by').notNull(),
-		answeredBy: text('answered_by'),
+		askedByUserId: text('asked_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+		askedByAgent: text('asked_by_agent'),
+		answeredByUserId: text('answered_by_user_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
+		answeredByAgent: text('answered_by_agent'),
 		createdAt: text('created_at').notNull(),
 		answeredAt: text('answered_at')
 	},
@@ -344,7 +355,8 @@ export const questionMessages = pgTable(
 		questionId: text('question_id')
 			.notNull()
 			.references(() => epicQuestions.id, { onDelete: 'cascade' }),
-		author: text().notNull(),
+		authorUserId: text('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+		authorAgent: text('author_agent'),
 		body: text().notNull(),
 		ord: integer().notNull().generatedAlwaysAsIdentity(),
 		createdAt: text('created_at').notNull()
@@ -438,7 +450,10 @@ export const attachments = pgTable(
 		mime: text().notNull(),
 		size: integer().notNull(),
 		sha256: text().notNull(),
-		uploadedBy: text('uploaded_by').notNull(),
+		uploadedByUserId: text('uploaded_by_user_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
+		uploadedByAgent: text('uploaded_by_agent'),
 		ord: integer().notNull().generatedAlwaysAsIdentity(),
 		createdAt: text('created_at').notNull()
 	},

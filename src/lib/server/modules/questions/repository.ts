@@ -1,3 +1,4 @@
+import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { QuestionStatus } from '#lib/shared/domain/constants.ts';
 import type { EpicQuestion, QuestionMessage } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
@@ -12,8 +13,12 @@ interface QuestionRow {
 	options: string | null;
 	status: string;
 	answer: string | null;
-	asked_by: string;
-	answered_by: string | null;
+	asked_by_user_id: string | null;
+	asked_by_agent: string | null;
+	asked_by_name: string | null;
+	answered_by_user_id: string | null;
+	answered_by_agent: string | null;
+	answered_by_name: string | null;
 	created_at: string;
 	answered_at: string | null;
 }
@@ -21,7 +26,9 @@ interface QuestionRow {
 interface MessageRow {
 	id: string;
 	question_id: string;
-	author: string;
+	author_user_id: string | null;
+	author_agent: string | null;
+	author_name: string | null;
 	body: string;
 	created_at: string;
 }
@@ -29,7 +36,7 @@ interface MessageRow {
 const toMessage = (row: MessageRow): QuestionMessage => ({
 	id: row.id,
 	questionId: row.question_id,
-	author: row.author,
+	author: toAuthor(row, 'author')!,
 	body: row.body,
 	createdAt: row.created_at
 });
@@ -43,12 +50,14 @@ const toQuestion = (row: QuestionRow, messages: QuestionMessage[]): EpicQuestion
 	options: fromJson<string[]>(row.options, []),
 	status: row.status as QuestionStatus,
 	answer: row.answer,
-	askedBy: row.asked_by,
-	answeredBy: row.answered_by,
+	askedBy: toAuthor(row, 'asked_by')!,
+	answeredBy: toAuthor(row, 'answered_by'),
 	createdAt: row.created_at,
 	answeredAt: row.answered_at,
 	messages
 });
+
+const SELECT = `SELECT *, ${authorName('asked_by')}, ${authorName('answered_by')} FROM epic_questions`;
 
 export class QuestionRepository {
 	constructor(private readonly db: Db) {}
@@ -58,13 +67,13 @@ export class QuestionRepository {
 		const params: Record<string, string> = status ? { epicId, status } : { epicId };
 		const rows = await all<QuestionRow>(
 			this.db,
-			`SELECT * FROM epic_questions WHERE epic_id = :epicId ${filter} ORDER BY position, created_at, id`,
+			`${SELECT} WHERE epic_id = :epicId ${filter} ORDER BY position, created_at, id`,
 			params
 		);
 		const messages = (
 			await all<MessageRow>(
 				this.db,
-				`SELECT m.* FROM question_messages m JOIN epic_questions q ON q.id = m.question_id
+				`SELECT m.*, (SELECT name FROM users WHERE id = m.author_user_id) AS author_name FROM question_messages m JOIN epic_questions q ON q.id = m.question_id
 			 WHERE q.epic_id = :epicId ORDER BY m.created_at, m.ord`,
 				{ epicId }
 			)
@@ -76,7 +85,7 @@ export class QuestionRepository {
 	async find(id: string, lock = false): Promise<EpicQuestion | undefined> {
 		const row = await one<QuestionRow>(
 			this.db,
-			`SELECT * FROM epic_questions WHERE id = :id AND ${epicVisible('epic_id')}${lock ? ' FOR UPDATE' : ''}`,
+			`${SELECT} WHERE id = :id AND ${epicVisible('epic_id')}${lock ? ' FOR UPDATE' : ''}`,
 			{
 				id
 			}
@@ -87,9 +96,9 @@ export class QuestionRepository {
 	async insertMessage(message: QuestionMessage): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO question_messages (id, question_id, author, body, created_at)
-			 VALUES (:id, :questionId, :author, :body, :createdAt)`,
-			{ ...message }
+			`INSERT INTO question_messages (id, question_id, author_user_id, author_agent, body, created_at)
+			 VALUES (:id, :questionId, :authorUserId, :authorAgent, :body, :createdAt)`,
+			{ ...message, ...authorParams('author', message.author) }
 		);
 	}
 
@@ -131,9 +140,14 @@ export class QuestionRepository {
 	async insert(q: EpicQuestion): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO epic_questions (id, epic_id, position, question, context, options, status, answer, asked_by, answered_by, created_at, answered_at)
-			 VALUES (:id, :epicId, :position, :question, :context, :options, :status, :answer, :askedBy, :answeredBy, :createdAt, :answeredAt)`,
-			{ ...this.#params(q), epicId: q.epicId, askedBy: q.askedBy, createdAt: q.createdAt }
+			`INSERT INTO epic_questions (id, epic_id, position, question, context, options, status, answer, asked_by_user_id, asked_by_agent, answered_by_user_id, answered_by_agent, created_at, answered_at)
+			 VALUES (:id, :epicId, :position, :question, :context, :options, :status, :answer, :askedByUserId, :askedByAgent, :answeredByUserId, :answeredByAgent, :createdAt, :answeredAt)`,
+			{
+				...this.#params(q),
+				...authorParams('asked_by', q.askedBy),
+				epicId: q.epicId,
+				createdAt: q.createdAt
+			}
 		);
 	}
 
@@ -141,7 +155,7 @@ export class QuestionRepository {
 		await run(
 			this.db,
 			`UPDATE epic_questions SET question = :question, context = :context, options = :options, status = :status,
-			 answer = :answer, answered_by = :answeredBy, answered_at = :answeredAt, position = :position WHERE id = :id`,
+			 answer = :answer, answered_by_user_id = :answeredByUserId, answered_by_agent = :answeredByAgent, answered_at = :answeredAt, position = :position WHERE id = :id`,
 			this.#params(q)
 		);
 	}
@@ -154,7 +168,7 @@ export class QuestionRepository {
 		return (
 			await all<MessageRow>(
 				this.db,
-				'SELECT * FROM question_messages WHERE question_id = :questionId ORDER BY created_at, ord',
+				`SELECT *, ${authorName('author')} FROM question_messages WHERE question_id = :questionId ORDER BY created_at, ord`,
 				{ questionId }
 			)
 		).map(toMessage);
@@ -169,7 +183,7 @@ export class QuestionRepository {
 			options: q.options.length ? toJson(q.options) : null,
 			status: q.status,
 			answer: q.answer,
-			answeredBy: q.answeredBy,
+			...authorParams('answered_by', q.answeredBy),
 			answeredAt: q.answeredAt
 		};
 	}

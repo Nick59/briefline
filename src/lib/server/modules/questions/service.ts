@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import {
 	addEpicQuestionsSchema,
 	answerQuestionSchema,
@@ -53,7 +54,7 @@ export class QuestionService {
 					options: item.options ?? [],
 					status: 'open',
 					answer: null,
-					askedBy: actor,
+					askedBy: currentAuthor(actor),
 					answeredBy: null,
 					createdAt: now(),
 					answeredAt: null,
@@ -91,7 +92,7 @@ export class QuestionService {
 			const message: QuestionMessage = {
 				id: newId(),
 				questionId: question.id,
-				author: actor,
+				author: currentAuthor(actor),
 				body,
 				createdAt: now()
 			};
@@ -153,7 +154,7 @@ export class QuestionService {
 				...(await this.get(id, true)),
 				status,
 				answer,
-				answeredBy: actor,
+				answeredBy: currentAuthor(actor),
 				answeredAt: now()
 			};
 			await this.deps.repos.questions.update(question);

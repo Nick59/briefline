@@ -13,7 +13,7 @@ const question = (id: string, position: number): EpicQuestion => ({
 	options: [],
 	status: 'open',
 	answer: null,
-	askedBy: 'claude',
+	askedBy: { user: null, agent: 'repo:claude', source: null },
 	answeredBy: null,
 	createdAt: 't',
 	answeredAt: null,
@@ -23,7 +23,7 @@ const question = (id: string, position: number): EpicQuestion => ({
 const message = (id: string, questionId: string, createdAt: string): QuestionMessage => ({
 	id,
 	questionId,
-	author: 'nick',
+	author: { user: null, agent: 'repo:nick', source: null },
 	body: id,
 	createdAt
 });

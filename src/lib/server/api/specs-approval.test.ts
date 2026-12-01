@@ -55,7 +55,7 @@ describe('epic spec approval', () => {
 		const approved = await run('approve_epic_specs', { epic: 'shop-e1' });
 		expect(approved).toMatchObject({
 			specsApprovedAt: expect.any(String),
-			specsApprovedBy: 'Nick'
+			specsApprovedBy: { user: { name: 'Tester' }, agent: null, source: null }
 		});
 		expect(await run('approve_epic_specs', { epic: 'SHOP-E1' })).toEqual(approved);
 		expect(
@@ -65,7 +65,7 @@ describe('epic spec approval', () => {
 		).toHaveLength(1);
 		expect((await app.tasks.detail('SHOP-1')).epic).toMatchObject({
 			specsApprovedAt: expect.any(String),
-			specsApprovedBy: 'Nick'
+			specsApprovedBy: { user: { name: 'Tester' }, agent: null, source: null }
 		});
 		await expect(
 			run('set_task_stage_status', { task: 'SHOP-1', stage: 'dev', status: 'in_progress' })
@@ -138,7 +138,7 @@ describe('epic spec approval', () => {
 		const kept = async () =>
 			expect(await app.epics.get(epic.id)).toMatchObject({
 				specsApprovedAt: approved.specsApprovedAt,
-				specsApprovedBy: 'Nick'
+				specsApprovedBy: { user: { name: 'Tester' }, agent: null, source: null }
 			});
 		await app.specs.update(epic.specs[0].id, { content: 'Changed' }, 'test');
 		await kept();

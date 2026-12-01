@@ -462,7 +462,7 @@ describe('epic questions', () => {
 			status: 'open',
 			context: 'Billing',
 			options: ['Stripe', 'Adyen'],
-			askedBy: 'claude',
+			askedBy: { user: { name: 'Tester' }, agent: null, source: null },
 			answer: null
 		});
 		const all = (await run(app, 'get_epic', { epic: 'SHOP-E1' })).questions;
@@ -512,7 +512,11 @@ describe('epic questions', () => {
 			{ question: q.id, answer: 'Stripe' },
 			'nick'
 		);
-		expect(answered).toMatchObject({ status: 'answered', answer: 'Stripe', answeredBy: 'nick' });
+		expect(answered).toMatchObject({
+			status: 'answered',
+			answer: 'Stripe',
+			answeredBy: { user: { name: 'Tester' }, agent: null, source: null }
+		});
 		expect(answered.answeredAt).not.toBeNull();
 		await expect(run(app, 'update_question', { question: q.id, answer: '  ' })).rejects.toThrow();
 		const ignored = await run(app, 'update_question', { question: q.id, status: 'ignored' });
@@ -540,16 +544,19 @@ describe('epic questions', () => {
 		const app = await setup();
 		const [q] = await ask(app, 'Which?');
 		const first = await run(app, 'reply_to_question', { question: q.id, body: 'More **detail**' });
-		expect(first).toMatchObject({ questionId: q.id, author: 'dashboard', body: 'More **detail**' });
+		expect(first).toMatchObject({
+			questionId: q.id,
+			author: { user: { name: 'Tester' }, agent: null, source: null },
+			body: 'More **detail**'
+		});
 		await run(app, 'update_question', { question: q.id, answer: 'Stripe' }, 'nick');
 		await run(app, 'reply_to_question', { question: q.id, body: 'Noted' }, 'claude');
 		const epic = await run(app, 'get_epic', { epic: 'SHOP-E1' });
 		const [listed] = epic.questions;
 		expect(listed.status).toBe('answered');
-		expect(listed.messages.map((m: { author: string }) => m.author)).toEqual([
-			'dashboard',
-			'claude'
-		]);
+		expect(
+			listed.messages.map((m: { author: { user: { name: string } } }) => m.author.user.name)
+		).toEqual(['Tester', 'Tester']);
 		expect((await app.questions.get(q.id)).messages).toHaveLength(2);
 
 		const { items } = await app.activity.list({});
@@ -576,7 +583,10 @@ describe('epic questions', () => {
 			},
 			'claude'
 		)) as McpReply;
-		expect(reply.result.structuredContent).toMatchObject({ author: 'claude', body: 'From agent' });
+		expect(reply.result.structuredContent).toMatchObject({
+			author: { user: { name: 'Tester' }, agent: null, source: null },
+			body: 'From agent'
+		});
 		expect((await app.questions.get(q.id)).messages).toHaveLength(1);
 	});
 
@@ -1092,7 +1102,11 @@ describe('merged operations', () => {
 			status: 'answered',
 			answer: 'A'
 		});
-		expect(answered).toMatchObject({ status: 'answered', answer: 'A', answeredBy: 'claude' });
+		expect(answered).toMatchObject({
+			status: 'answered',
+			answer: 'A',
+			answeredBy: { user: { name: 'Tester' }, agent: null, source: null }
+		});
 		const ignored = await run(app, 'update_question', { question: q.id, status: 'ignored' });
 		expect(ignored).toMatchObject({ status: 'ignored', answer: null });
 		const reopened = await run(app, 'update_question', { question: q.id, status: 'open' });
@@ -1156,7 +1170,10 @@ describe('blocking tasks', () => {
 			blocked: true,
 			blockReason: 'Waiting on API keys'
 		});
-		expect(blocked).toMatchObject({ blockedBy: 'claude', blockReason: 'Waiting on API keys' });
+		expect(blocked).toMatchObject({
+			blockedBy: { user: { name: 'Tester' }, agent: null, source: null },
+			blockReason: 'Waiting on API keys'
+		});
 		expect(blocked.blockedAt).not.toBeNull();
 		expect((await app.activity.forProject('SHOP')).items[0].message).toBe(
 			'Blocked task SHOP-1: Waiting on API keys'

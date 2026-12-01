@@ -85,7 +85,7 @@ export interface Project {
 
 export interface Epic {
 	specsApprovedAt: ISODate | null;
-	specsApprovedBy: string | null;
+	specsApprovedBy: Author | null;
 	archivedAt: ISODate | null;
 	id: string;
 	projectId: string;
@@ -119,10 +119,17 @@ export interface Task {
 	cancelledAt: ISODate | null;
 	/** Blocked tasks refuse stage changes until a person unblocks them. */
 	blockedAt: ISODate | null;
-	blockedBy: string | null;
+	blockedBy: Author | null;
 	blockReason: string | null;
 	createdAt: ISODate;
 	updatedAt: ISODate;
+}
+
+/** Who made a change: the linked user (current name), the agent label when an agent acted for them, or the internal source. */
+export interface Author {
+	user: { userId: string; name: string } | null;
+	agent: string | null;
+	source: string | null;
 }
 
 export interface TaskComment {
@@ -178,7 +185,7 @@ export interface Spec {
 export interface QuestionMessage {
 	id: string;
 	questionId: string;
-	author: string;
+	author: Author;
 	/** Markdown. */
 	body: string;
 	createdAt: ISODate;
@@ -196,8 +203,8 @@ export interface EpicQuestion {
 	options: string[];
 	status: QuestionStatus;
 	answer: string | null;
-	askedBy: string;
-	answeredBy: string | null;
+	askedBy: Author;
+	answeredBy: Author | null;
 	createdAt: ISODate;
 	answeredAt: ISODate | null;
 	/** Replies to the thread, oldest first. */

@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import { ANONYMOUS_ACTORS, isHumanActor, TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import { PRIORITIES, STAGES, type WorkStatus } from '#lib/shared/domain/constants.ts';
 import {
@@ -326,7 +327,7 @@ export class TaskService {
 			const task: Task = {
 				...current,
 				blockedAt: timestamp,
-				blockedBy: actor,
+				blockedBy: currentAuthor(actor),
 				blockReason: reason ?? null,
 				updatedAt: timestamp
 			};
