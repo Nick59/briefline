@@ -18,7 +18,7 @@ export const summarySchema = z.string().max(MAX_SUMMARY_LENGTH);
 export const MEANWHILE_MAX = 20;
 
 export interface Meanwhile {
-	items: Pick<Activity, 'actor' | 'message' | 'target' | 'createdAt'>[];
+	items: Pick<Activity, 'actor' | 'source' | 'message' | 'target' | 'createdAt'>[];
 	andMore: number;
 }
 
@@ -130,8 +130,9 @@ export class SessionService {
 		});
 		if (page.items.length === 0) return null;
 		return {
-			items: page.items.map(({ actor, message, target, createdAt }) => ({
+			items: page.items.map(({ actor, source, message, target, createdAt }) => ({
 				actor,
+				source,
 				message,
 				target,
 				createdAt
