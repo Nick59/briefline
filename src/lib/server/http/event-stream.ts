@@ -1,11 +1,27 @@
 import type { PresenceSnapshot } from '#lib/shared/domain/presence.ts';
 import type { PullMessage } from '#lib/shared/domain/pull-status.ts';
 import { asSystem, currentViewer } from '../core/viewer.ts';
+import type { DomainEvent } from '../core/events.ts';
 import { liveState } from '../live.ts';
 import { app } from '../runtime.ts';
 import { formatSse, toLiveEvent } from '../modules/activity/live.ts';
 
 const PING_MS = 25_000;
+
+// Looked up once per event and shared by every open stream, so the queries do not grow with the streams.
+const teamByEvent = new WeakMap<object, Promise<string | undefined>>();
+const keyByEvent = new WeakMap<object, Promise<string | null>>();
+const teamOf = (event: { projectId: string }) => {
+	let team = teamByEvent.get(event);
+	if (!team)
+		teamByEvent.set(event, (team = asSystem(() => app().projects.teamIdOf(event.projectId))));
+	return team;
+};
+const externalKeyOf = (event: DomainEvent) => {
+	let key = keyByEvent.get(event);
+	if (!key) keyByEvent.set(event, (key = asSystem(() => app().activity.externalKeyOf(event))));
+	return key;
+};
 
 /** A server-sent event stream of live events for one project, or for every project when `projectId` is null. */
 export async function liveEventStream(
@@ -16,13 +32,14 @@ export async function liveEventStream(
 	let cleanup = () => {};
 	// Events reach the bus in the publisher's context, so the subscriber's identity is fixed here.
 	const { userId } = currentViewer();
-	// Looked up per event, so leaving a team or moving a project cuts the stream off at once.
-	const visible = (id: string) =>
-		asSystem(async () => {
-			const team = await app().projects.teamIdOf(id);
-			if (team === undefined) return false;
-			return (await app().users.viewerOf(userId))?.teamIds.includes(team) ?? false;
-		});
+	// Reloaded on every membership change, so leaving a team cuts the stream off before the next event.
+	const loadTeams = () =>
+		asSystem(async () => new Set((await app().users.viewerOf(userId))?.teamIds ?? []));
+	let teams = loadTeams();
+	const visible = async (event: { projectId: string }) => {
+		const team = await teamOf(event);
+		return team !== undefined && (await teams).has(team);
+	};
 
 	const stream = new ReadableStream<Uint8Array>({
 		start(controller) {
@@ -33,27 +50,36 @@ export async function liveEventStream(
 					cleanup();
 				}
 			};
-			const unsubscribe = liveState().bus.subscribe(async (event) => {
-				if (!(await visible(event.projectId))) return;
-				const live = await asSystem(() =>
-					toLiveEvent(event, projectId, (e) => app().activity.externalKeyOf(e))
-				);
-				if (live) send(formatSse(live));
+			// Each stream drains its own queue, so a write never waits for its subscribers.
+			let queue: Promise<void> = Promise.resolve();
+			const unsubscribe = liveState().bus.subscribe((event) => {
+				queue = queue
+					.then(async () => {
+						if (!(await visible(event))) return;
+						const live = await asSystem(() => toLiveEvent(event, projectId, externalKeyOf));
+						if (live) send(formatSse(live));
+					})
+					.catch((error) => console.error('[events] live delivery failed', error));
 			});
+			const onMembership = () => (teams = loadTeams());
+			liveState().memberships.add(onMembership);
 			const onPresence = (snapshot: PresenceSnapshot, owner: string) => {
 				if (owner === userId) send(`event: presence\ndata: ${JSON.stringify(snapshot)}\n\n`);
 			};
 			const onPull = (message: PullMessage) => {
 				if (projectId !== null && message.projectId !== projectId) return;
-				void visible(message.projectId).then((ok) => {
-					if (ok) send(`event: pull\ndata: ${JSON.stringify(message)}\n\n`);
-				});
+				void visible(message)
+					.then((ok) => {
+						if (ok) send(`event: pull\ndata: ${JSON.stringify(message)}\n\n`);
+					})
+					.catch((error) => console.error('[events] live delivery failed', error));
 			};
 			liveState().presence.add(onPresence);
 			liveState().pulls.add(onPull);
 			const ping = setInterval(() => send('event: ping\ndata: \n\n'), PING_MS);
 			cleanup = () => {
 				unsubscribe();
+				liveState().memberships.delete(onMembership);
 				liveState().presence.delete(onPresence);
 				liveState().pulls.delete(onPull);
 				clearInterval(ping);

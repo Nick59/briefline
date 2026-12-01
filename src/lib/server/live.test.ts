@@ -18,6 +18,7 @@ function fake() {
 	return {
 		events: new EventBus(),
 		presence: { subscribe: () => () => {} },
+		teams: { subscribe: () => () => {} },
 		ticketPull: { stop, subscribe: () => () => {} },
 		db: { close }
 	};
@@ -25,7 +26,12 @@ function fake() {
 
 describe('installContainer', () => {
 	it('relays pull status to pull listeners without emitting a domain event', () => {
-		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
+		const state: LiveState = {
+			bus: new EventBus(),
+			presence: new Set(),
+			pulls: new Set(),
+			memberships: new Set()
+		};
 		const seenEvents = vi.fn();
 		const seenPulls = vi.fn();
 		state.bus.subscribe(seenEvents);
@@ -45,7 +51,12 @@ describe('installContainer', () => {
 	});
 
 	it('forwards events of the container to the relay bus', async () => {
-		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
+		const state: LiveState = {
+			bus: new EventBus(),
+			presence: new Set(),
+			pulls: new Set(),
+			memberships: new Set()
+		};
 		const seen = vi.fn();
 		state.bus.subscribe(seen);
 		const container = installContainer(state, fake);
@@ -54,7 +65,12 @@ describe('installContainer', () => {
 	});
 
 	it('retires the previous container: no forwarding, database closed', async () => {
-		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
+		const state: LiveState = {
+			bus: new EventBus(),
+			presence: new Set(),
+			pulls: new Set(),
+			memberships: new Set()
+		};
 		const seen = vi.fn();
 		state.bus.subscribe(seen);
 		const first = installContainer(state, fake);
@@ -68,7 +84,12 @@ describe('installContainer', () => {
 	});
 
 	it('stops the ticket pull before closing the database', () => {
-		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
+		const state: LiveState = {
+			bus: new EventBus(),
+			presence: new Set(),
+			pulls: new Set(),
+			memberships: new Set()
+		};
 		const first = installContainer(state, fake);
 		installContainer(state, fake);
 		expect(first.ticketPull.stop).toHaveBeenCalledTimes(1);
@@ -78,7 +99,12 @@ describe('installContainer', () => {
 	});
 
 	it('still installs when closing the old database throws', () => {
-		const state: LiveState = { bus: new EventBus(), presence: new Set(), pulls: new Set() };
+		const state: LiveState = {
+			bus: new EventBus(),
+			presence: new Set(),
+			pulls: new Set(),
+			memberships: new Set()
+		};
 		const first = installContainer(state, fake);
 		first.db.close.mockImplementation(() => {
 			throw new Error('boom');

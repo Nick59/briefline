@@ -34,12 +34,23 @@ export interface TeamDetail {
  */
 export class TeamService {
 	readonly #clock: () => number;
+	readonly #listeners = new Set<() => void>();
 
 	constructor(
 		private readonly deps: ServiceDeps,
 		clock: () => number = Date.now
 	) {
 		this.#clock = clock;
+	}
+
+	/** Told after a commit that changed who belongs to which team, so open live streams refresh what they may see. */
+	subscribe(listener: () => void): () => void {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+
+	async #membershipChanged() {
+		await this.deps.db.afterCommit(() => this.#listeners.forEach((listener) => listener()));
 	}
 
 	#iso = () => new Date(this.#clock()).toISOString();
@@ -71,6 +82,7 @@ export class TeamService {
 			const id = newId();
 			await teams.insert({ id, name, isPersonal: false, createdAt: at });
 			await teams.addMember(id, currentViewer().userId, 'owner', at);
+			await this.#membershipChanged();
 			return { id, name, isPersonal: false, role: 'owner' };
 		});
 	}
@@ -120,6 +132,7 @@ export class TeamService {
 			if (!(await this.deps.repos.teams.roleOf(teamId, userId)))
 				throw new NotFoundError('Member', userId);
 			await this.deps.repos.teams.removeMember(teamId, userId);
+			await this.#membershipChanged();
 		});
 	}
 
@@ -130,6 +143,7 @@ export class TeamService {
 			if (team.role === 'owner')
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			await this.deps.repos.teams.removeMember(teamId, currentViewer().userId);
+			await this.#membershipChanged();
 		});
 	}
 
@@ -156,6 +170,7 @@ export class TeamService {
 			if ((await teams.countConnections(teamId)) > 0)
 				throw new ConflictError('Delete the ticketing connections of this team first');
 			await teams.delete(teamId);
+			await this.#membershipChanged();
 		});
 	}
 
@@ -199,6 +214,7 @@ export class TeamService {
 			if (!(await teams.addMemberIfAbsent(teamId, userId, this.#iso()))) return teamId;
 			// Failing here rolls the membership back with it.
 			if (!(await invites.consume(tokenHash, this.#iso()))) throw new InviteInvalidError();
+			await this.#membershipChanged();
 			return teamId;
 		});
 	}

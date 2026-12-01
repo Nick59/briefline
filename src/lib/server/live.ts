@@ -7,6 +7,7 @@ export interface LiveState {
 	bus: EventBus;
 	presence: Set<(snapshot: PresenceSnapshot, userId: string) => void>;
 	pulls: Set<(message: PullMessage) => void>;
+	memberships: Set<() => void>;
 	dispose?: () => void;
 }
 
@@ -15,6 +16,7 @@ interface Closable {
 	presence: {
 		subscribe(listener: (snapshot: PresenceSnapshot, userId: string) => void): () => void;
 	};
+	teams: { subscribe(listener: () => void): () => void };
 	ticketPull: {
 		stop(): void;
 		subscribe(listener: (projectId: string, status: PullStatus) => void): () => void;
@@ -26,7 +28,12 @@ const globals = globalThis as { __brieflineLiveBus?: LiveState };
 
 /** The process-wide relay bus. Routes subscribe here, so they receive events of whichever container is current. */
 export const liveState = (): LiveState =>
-	(globals.__brieflineLiveBus ??= { bus: new EventBus(), presence: new Set(), pulls: new Set() });
+	(globals.__brieflineLiveBus ??= {
+		bus: new EventBus(),
+		presence: new Set(),
+		pulls: new Set(),
+		memberships: new Set()
+	});
 
 /**
  * Builds a container after retiring the previous one: its forwarder is removed and its database closed,
@@ -45,8 +52,12 @@ export function installContainer<T extends Closable>(state: LiveState, create: (
 	const unsubscribePull = container.ticketPull.subscribe((projectId, status) => {
 		for (const listener of state.pulls) listener({ projectId, status });
 	});
+	const unsubscribeTeams = container.teams.subscribe(() => {
+		for (const listener of state.memberships) listener();
+	});
 	state.dispose = () => {
 		unsubscribe();
+		unsubscribeTeams();
 		unsubscribePull();
 		unsubscribePresence();
 		container.ticketPull.stop();
