@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { request as playwrightRequest, type Page } from '@playwright/test';
 import { BASE_URL, TOKEN_FILE } from './env.ts';
 
@@ -45,11 +46,27 @@ export const authorizeUrl = (clientId: string, challenge: string) => {
 
 /** Approves on the consent page as the signed-in page and returns the redirect the client would receive. */
 export async function approve(page: Page, url: string): Promise<URL> {
-	// Nothing listens on the loopback address; the browser's failed navigation is the capture.
-	const redirected = page.waitForRequest((request) => request.url().startsWith(REDIRECT_URI));
-	await page.goto(url);
-	await page.getByRole('button', { name: 'Approve' }).click();
-	return new URL((await redirected).url());
+	// A real listener on the loopback address lets the redirect finish with a page, so a later goto
+	// cannot be interrupted by a browser error page that is still loading.
+	let received!: (url: URL) => void;
+	const redirected = new Promise<URL>((resolve) => (received = resolve));
+	const target = new URL(REDIRECT_URI);
+	const server = createServer((request, response) => {
+		received(new URL(request.url ?? '/', target.origin));
+		response.writeHead(200, { 'content-type': 'text/html' }).end('Connected');
+	});
+	await new Promise<void>((resolve) =>
+		server.listen(Number(target.port), target.hostname, resolve)
+	);
+	try {
+		await page.goto(url);
+		await page.getByRole('button', { name: 'Approve' }).click();
+		const redirect = await redirected;
+		await page.waitForURL((current) => current.href.startsWith(REDIRECT_URI));
+		return redirect;
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
 }
 
 export async function exchange(clientId: string, code: string, verifier: string): Promise<Tokens> {
