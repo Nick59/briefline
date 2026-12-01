@@ -61,7 +61,9 @@ export async function liveEventStream(
 					})
 					.catch((error) => console.error('[events] live delivery failed', error));
 			});
-			const onMembership = () => (teams = loadTeams());
+			const onMembership = () => {
+				teams = loadTeams();
+			};
 			liveState().memberships.add(onMembership);
 			const onPresence = (snapshot: PresenceSnapshot, owner: string) => {
 				if (owner === userId) send(`event: presence\ndata: ${JSON.stringify(snapshot)}\n\n`);

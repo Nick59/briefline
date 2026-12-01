@@ -42,6 +42,7 @@ export class ActivityService {
 				epicId,
 				taskId: event.taskId,
 				actor: event.actor,
+				source: event.source ?? null,
 				action: event.type,
 				message: describeEvent(event),
 				data: event.data as Record<string, unknown>,

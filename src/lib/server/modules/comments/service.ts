@@ -1,10 +1,11 @@
-import { isHumanActor } from '#lib/shared/domain/actors.ts';
+import { INTERNAL_LABEL, isHumanActor } from '#lib/shared/domain/actors.ts';
 import { taskCommentSchema } from '#lib/shared/domain/schemas.ts';
 import type { Task, TaskComment } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ForbiddenError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireTask } from '../../core/lookup.ts';
+import { systemSource } from '../../core/viewer.ts';
 
 type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_deleted';
 
@@ -13,15 +14,24 @@ const MAX_STORED = 500;
 export class CommentService {
 	constructor(private readonly deps: ServiceDeps) {}
 
-	async add(taskIdOrKey: string, input: { body: string }, actor: string): Promise<TaskComment> {
+	/** A null actor is internal work, which must run under `asSystem` with a source. */
+	async add(
+		taskIdOrKey: string,
+		input: { body: string },
+		actor: string | null
+	): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
 		const task = await requireTask(this.deps.repos, taskIdOrKey);
+		const source = actor === null ? systemSource() : undefined;
+		if (actor === null && !source)
+			throw new ForbiddenError('Only internal jobs write without an actor');
 		const timestamp = now();
 		const comment: TaskComment = {
 			id: newId(),
 			taskId: task.id,
 			author: actor,
-			authorKind: this.#isHuman(actor) ? 'human' : 'agent',
+			source: source ?? null,
+			authorKind: actor === null ? 'internal' : this.#isHuman(actor) ? 'human' : 'agent',
 			body,
 			createdAt: timestamp,
 			updatedAt: timestamp
@@ -60,19 +70,21 @@ export class CommentService {
 		if (!comment) throw new NotFoundError('Comment', id);
 		if (this.#isHuman(actor)) {
 			if (comment.authorKind !== 'human') {
-				throw new ForbiddenError(`Only ${comment.author} can ${verb} this comment`);
+				throw new ForbiddenError(
+					`Only ${comment.author ?? INTERNAL_LABEL} can ${verb} this comment`
+				);
 			}
 		} else if (comment.authorKind !== 'agent' || comment.author !== actor) {
 			throw new ForbiddenError(
 				comment.authorKind === 'human'
 					? `Only the person can ${verb} a person's comment`
-					: `Only ${comment.author} can ${verb} this comment`
+					: `Only ${comment.author ?? INTERNAL_LABEL} can ${verb} this comment`
 			);
 		}
 		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
 	}
 
-	async #emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string) {
+	async #emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string | null) {
 		const epic = await requireEpic(this.deps.repos, task.epicId);
 		await this.deps.events.emit({
 			type,

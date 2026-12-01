@@ -23,6 +23,8 @@ import { ProfileService } from './modules/profile/service.ts';
 import { SessionStore } from './auth/sessions.ts';
 import type { ScryptParams } from './auth/password.ts';
 import { seedDemo } from './seed.ts';
+import { SEED_SOURCE } from '#lib/shared/domain/actors.ts';
+import { asSystem } from './core/viewer.ts';
 import { InviteRepository } from './modules/teams/invite-repository.ts';
 import { TeamService } from './modules/teams/service.ts';
 import { TeamRepository } from './modules/teams/repository.ts';
@@ -167,7 +169,7 @@ export function createContainer(
 		})
 	};
 	users.afterFirstUser = async (teamId) => {
-		if (config.seedDemo) await seedDemo(container, teamId);
+		if (config.seedDemo) await asSystem(() => seedDemo(container, teamId), SEED_SOURCE);
 	};
 	return container;
 }

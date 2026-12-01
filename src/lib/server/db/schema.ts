@@ -260,7 +260,10 @@ export const activity = pgTable(
 			.references(() => projects.id, { onDelete: 'cascade' }),
 		epicId: text('epic_id'),
 		taskId: text('task_id'),
-		actor: text().notNull(),
+		/** Null for internal work, which sets `source` instead. */
+		actor: text(),
+		/** The internal job that made the change, such as `ticket-sync`; never a name a user can pick. */
+		source: text(),
 		action: text().notNull(),
 		message: text().notNull(),
 		data: text().notNull().default('{}'),
@@ -406,7 +409,9 @@ export const taskComments = pgTable(
 		taskId: text('task_id')
 			.notNull()
 			.references(() => tasks.id, { onDelete: 'cascade' }),
-		author: text().notNull(),
+		/** Null for comments written by internal work, which sets `source` instead. */
+		author: text(),
+		source: text(),
 		authorKind: text('author_kind').notNull().default('agent'),
 		body: text().notNull(),
 		ord: integer().notNull().generatedAlwaysAsIdentity(),

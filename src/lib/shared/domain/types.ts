@@ -128,9 +128,12 @@ export interface Task {
 export interface TaskComment {
 	id: string;
 	taskId: string;
-	author: string;
+	/** Null for a comment written by internal work. */
+	author: string | null;
+	/** The internal job behind the comment, when there is one. */
+	source: string | null;
 	/** Fixed when written, so a profile rename keeps a person's comments theirs. */
-	authorKind: 'human' | 'agent';
+	authorKind: 'human' | 'agent' | 'internal';
 	/** Markdown. */
 	body: string;
 	createdAt: ISODate;
@@ -224,7 +227,10 @@ export interface Activity {
 	projectId: string;
 	epicId: string | null;
 	taskId: string | null;
-	actor: string;
+	/** Null for internal work, which carries a `source` instead. */
+	actor: string | null;
+	/** The internal job that made the change, such as `ticket-sync`. */
+	source: string | null;
 	action: string;
 	message: string;
 	data: Record<string, unknown>;

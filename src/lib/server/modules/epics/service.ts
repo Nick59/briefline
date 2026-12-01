@@ -162,7 +162,7 @@ export class EpicService {
 		});
 	}
 
-	async update(idOrKey: string, input: UpdateEpicInput, actor: string): Promise<Epic> {
+	async update(idOrKey: string, input: UpdateEpicInput, actor: string | null): Promise<Epic> {
 		const data = updateEpicSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
 			const current = await requireEpic(this.deps.repos, idOrKey, true);

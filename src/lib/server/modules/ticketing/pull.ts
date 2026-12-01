@@ -3,7 +3,7 @@ import {
 	mappingKeyFromState,
 	stagesFor
 } from '#lib/shared/domain/status-mapping.ts';
-import { TICKET_SYNC_ACTOR } from '#lib/shared/domain/actors.ts';
+import { TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
@@ -18,7 +18,6 @@ import type { ResolvedConnection, TicketingConnectionService } from './connectio
 import { DescriptionHashes, hashDescription } from './description-hash.ts';
 import type { RemoteTicket } from './provider.ts';
 
-const ACTOR = TICKET_SYNC_ACTOR;
 const TICK_MS = 60_000;
 const OWN_FOOTERS = ['from Briefline._', 'from the AI project dashboard._'];
 const DESCRIPTION_HEADER = '**Briefline task description';
@@ -125,7 +124,7 @@ export class TicketPullService {
 	}
 
 	async #pull(project: Project) {
-		await asSystem(() => this.#runPull(project), ACTOR);
+		await asSystem(() => this.#runPull(project), TICKET_SYNC_SOURCE);
 	}
 
 	async #runPull(project: Project) {
@@ -216,7 +215,7 @@ export class TicketPullService {
 				projectId: project.id,
 				epicId: epic.id,
 				taskId: task?.id ?? null,
-				actor: ACTOR,
+				actor: null,
 				data: { provider: ref.provider, key: ref.key, error: message }
 			});
 			return 0;
@@ -235,7 +234,7 @@ export class TicketPullService {
 		const description = remote.description?.trim();
 		if (description && description !== epic.summary) input.summary = description;
 		if (!Object.keys(input).length) return 0;
-		await this.services.epics.update(epic.id, input, ACTOR);
+		await this.services.epics.update(epic.id, input, null);
 		return 1;
 	}
 
@@ -262,7 +261,7 @@ export class TicketPullService {
 		}
 		let changed = 0;
 		if (Object.keys(input).length) {
-			await this.services.tasks.update(task.id, input, ACTOR);
+			await this.services.tasks.update(task.id, input, null);
 			changed = 1;
 		}
 		return changed + (await this.#importComments(resolved, ref, task, remote));
@@ -312,7 +311,7 @@ export class TicketPullService {
 				{
 					body: `${comment.body}\n\n_Comment by ${comment.author ?? 'unknown'} in ${resolved.provider.label}._`
 				},
-				ACTOR
+				null
 			);
 			await run(
 				this.deps.db,

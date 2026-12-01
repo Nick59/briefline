@@ -1,4 +1,4 @@
-import { TICKET_SYNC_ACTOR } from '#lib/shared/domain/actors.ts';
+import { TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import { STAGE_LABELS, STATUS_LABELS } from '#lib/shared/domain/constants.ts';
 import {
 	computeProgress,
@@ -16,7 +16,7 @@ import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireProject } from '../../core/lookup.ts';
-import { asSystem, systemSource } from '../../core/viewer.ts';
+import { asSystem } from '../../core/viewer.ts';
 import type { TaskService } from '../tasks/service.ts';
 import { one, run } from '../../db/connection.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
@@ -117,7 +117,7 @@ export class TicketSyncService {
 	}
 
 	async #onEvent(event: DomainEvent) {
-		if (!SYNC_TRIGGERS.has(event.type) || !event.epicId || systemSource() === TICKET_SYNC_ACTOR)
+		if (!SYNC_TRIGGERS.has(event.type) || !event.epicId || event.source === TICKET_SYNC_SOURCE)
 			return;
 		const project = await this.deps.repos.projects.find(event.projectId);
 		if (!project?.ticketing.connectionId || !project.ticketing.autoSync) return;
@@ -335,7 +335,7 @@ export class TicketSyncService {
 		const previous = this.#queues.get(queueKey) ?? Promise.resolve();
 		const promise = previous
 			.catch(() => undefined)
-			.then(() => asSystem(() => this.#process(job), TICKET_SYNC_ACTOR));
+			.then(() => asSystem(() => this.#process(job), TICKET_SYNC_SOURCE));
 		this.#queues.set(queueKey, promise);
 		this.#inflight.add(promise);
 		const cleanup = () => {
@@ -424,8 +424,7 @@ export class TicketSyncService {
 			return;
 		}
 		await this.#hashes.set(task.id, resolved.connection.id, ref.key, hashDescription(text));
-		if (text !== task.description)
-			await this.tasks.update(task.id, { description: text }, TICKET_SYNC_ACTOR);
+		if (text !== task.description) await this.tasks.update(task.id, { description: text }, null);
 		result.status = 'succeeded';
 		result.lastError = null;
 		result.message = 'Description imported from the ticket';
@@ -561,7 +560,7 @@ export class TicketSyncService {
 				projectId: project.id,
 				epicId: job.epicId,
 				taskId: job.taskId,
-				actor: TICKET_SYNC_ACTOR,
+				actor: null,
 				data: { provider: job.provider, key: ref.key, error: result.lastError ?? undefined }
 			});
 		}

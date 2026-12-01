@@ -16,7 +16,8 @@ interface ActivityRow {
 	project_id: string;
 	epic_id: string | null;
 	task_id: string | null;
-	actor: string;
+	actor: string | null;
+	source: string | null;
 	action: string;
 	message: string;
 	data: string;
@@ -50,6 +51,7 @@ const toActivity = (row: ActivityRow): Activity => ({
 	epicId: row.epic_id,
 	taskId: row.task_id,
 	actor: row.actor,
+	source: row.source,
 	action: row.action,
 	message: row.message,
 	data: fromJson<Record<string, unknown>>(row.data, {}),
@@ -67,7 +69,7 @@ const PENDING = {};
  */
 export const NOT_SELF = `NOT COALESCE(a.user_id = :viewerUserId AND (CASE WHEN :selfAgent::text IS NULL
 		THEN position(':' in a.actor) = 0 ELSE a.actor = :selfAgent::text END), false)
-	AND (:selfAgent::text IS NOT NULL OR NOT (a.user_id IS NULL AND a.actor IN ('seed', 'dashboard')))`;
+	AND (:selfAgent::text IS NOT NULL OR a.source IS DISTINCT FROM 'seed')`;
 
 export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_PAGE_SIZE = 100;
@@ -123,7 +125,7 @@ export class ActivityRepository {
 		return (
 			await all<{ actor: string }>(
 				this.db,
-				`SELECT DISTINCT actor FROM activity a WHERE ${projectVisible('a.project_id')} ORDER BY actor`
+				`SELECT DISTINCT actor FROM activity a WHERE a.actor IS NOT NULL AND ${projectVisible('a.project_id')} ORDER BY actor`
 			)
 		).map((row) => row.actor);
 	}
@@ -158,14 +160,15 @@ export class ActivityRepository {
 	): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO activity (id, project_id, epic_id, task_id, actor, action, message, data, created_at, session_id, user_id)
-			 VALUES (:id, :projectId, :epicId, :taskId, :actor, :action, :message, :data, :createdAt, :sessionId, :userId)`,
+			`INSERT INTO activity (id, project_id, epic_id, task_id, actor, source, action, message, data, created_at, session_id, user_id)
+			 VALUES (:id, :projectId, :epicId, :taskId, :actor, :source, :action, :message, :data, :createdAt, :sessionId, :userId)`,
 			{
 				id: activity.id,
 				projectId: activity.projectId,
 				epicId: activity.epicId,
 				taskId: activity.taskId,
 				actor: activity.actor,
+				source: activity.source,
 				action: activity.action,
 				message: activity.message,
 				data: toJson(activity.data) ?? '{}',
@@ -204,8 +207,9 @@ export class ActivityRepository {
 			params.actor = filter.actor;
 		}
 		if (filter.who) {
+			// Internal entries have no actor, so they are neither a person's nor an agent's.
 			const person = "(position(':' in a.actor) = 0 AND a.actor NOT IN ('api', 'mcp'))";
-			where.push(filter.who === 'people' ? person : `NOT ${person}`);
+			where.push(filter.who === 'people' ? person : `(a.source IS NULL AND NOT ${person})`);
 		}
 		if (filter.excludeSelf) {
 			where.push(NOT_SELF);

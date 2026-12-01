@@ -20,6 +20,7 @@ export async function toLiveEvent(
 		type: event.type,
 		transport: event.transport ?? null,
 		actor: event.actor,
+		source: event.source ?? null,
 		taskId: event.taskId,
 		epicId: event.epicId,
 		key: externalKey && internalKey ? externalKey : internalKey,

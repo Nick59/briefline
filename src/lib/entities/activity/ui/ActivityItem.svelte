@@ -2,7 +2,7 @@
 	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import RefreshIcon from '@lucide/svelte/icons/refresh-cw';
+	import CogIcon from '@lucide/svelte/icons/cog';
 	import UserIcon from '@lucide/svelte/icons/user-round';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -10,7 +10,7 @@
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import { buttonVariants } from '#lib/shared/ui/primitives/button/index.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
-	import { isHumanActor } from '#lib/shared/domain/actors.ts';
+	import { actorLabel, isHumanActor } from '#lib/shared/domain/actors.ts';
 	import { splitOnKey } from '#lib/shared/lib/ticket-key.ts';
 
 	interface Props {
@@ -22,11 +22,7 @@
 	let { activity, project }: Props = $props();
 
 	const Icon = $derived(
-		activity.actor === 'ticket-sync'
-			? RefreshIcon
-			: isHumanActor(activity.actor)
-				? UserIcon
-				: BotIcon
+		activity.actor === null ? CogIcon : isHumanActor(activity.actor) ? UserIcon : BotIcon
 	);
 	const ticketUrl = $derived(
 		activity.ticket?.url && /^https?:\/\//i.test(activity.ticket.url) ? activity.ticket.url : null
@@ -140,7 +136,7 @@
 				>
 				<span aria-hidden="true">·</span>
 			{/if}
-			<span class="max-w-full truncate font-mono">{activity.actor}</span>
+			<span class="max-w-full truncate font-mono">{actorLabel(activity.actor)}</span>
 			<span aria-hidden="true">·</span>
 			<RelativeTime value={activity.createdAt} />
 			{#if ticketUrl && activity.ticket}

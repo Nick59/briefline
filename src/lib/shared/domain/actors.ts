@@ -1,15 +1,19 @@
 /** Actors that actorFrom falls back to; they say nothing about who is calling. */
 export const ANONYMOUS_ACTORS: ReadonlySet<string> = new Set(['api', 'mcp']);
 
-/** The actor of entries written by the ticket sync. Its privileges come from the system context (`asSystem`), never from this name. */
-export const TICKET_SYNC_ACTOR = 'ticket-sync';
+/**
+ * Internal jobs. They are recognised by the execution context (`asSystem(fn, source)`) and stored as a
+ * `source` beside a null actor, never as an actor name. The names stay reserved so no user can look like one.
+ */
+export const TICKET_SYNC_SOURCE = 'ticket-sync';
+export const SEED_SOURCE = 'seed';
+export const INTERNAL_SOURCES: ReadonlySet<string> = new Set([TICKET_SYNC_SOURCE, SEED_SOURCE]);
 
-/** Names of internal actors: a user cannot take them, so they never pass for a person. */
-export const INTERNAL_ACTORS: ReadonlySet<string> = new Set([
-	TICKET_SYNC_ACTOR,
-	'seed',
-	'dashboard'
-]);
+/** What the interface shows for a change made by an internal job. */
+export const INTERNAL_LABEL = 'Internal';
+
+/** Who to show for a change: its actor, or "Internal" when an internal job made it. */
+export const actorLabel = (actor: string | null) => actor ?? INTERNAL_LABEL;
 
 /** Agents are always `repo:name`; a person's actor is the user's name, which cannot contain a colon. */
 export const isHumanActor = (actor: string) => !actor.includes(':') && !ANONYMOUS_ACTORS.has(actor);

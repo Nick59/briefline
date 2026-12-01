@@ -1,5 +1,6 @@
 import type { Db } from '../db/connection.ts';
 import { currentTransport } from './operation-context.ts';
+import { systemSource } from './viewer.ts';
 import type { Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
 
 export type Transport = 'mcp';
@@ -8,7 +9,10 @@ interface Scope {
 	projectId: string;
 	epicId: string | null;
 	taskId: string | null;
-	actor: string;
+	/** Null for internal work, which carries a `source` instead. */
+	actor: string | null;
+	/** The internal job behind the event, set from the execution context; never chosen by a caller. */
+	source?: string;
 	/** Set from the operation that caused the event; absent for dashboard and background work. */
 	transport?: Transport;
 }
@@ -122,7 +126,12 @@ export class EventBus {
 	/** Listeners run one after another, so the caller's transaction and ordering cover their work. */
 	async emit(raw: DomainEvent): Promise<void> {
 		const transport = raw.transport ?? currentTransport();
-		const event = transport ? { ...raw, transport } : raw;
+		const source = systemSource();
+		const event = {
+			...raw,
+			...(transport && { transport }),
+			...(source && { source, actor: null })
+		} as DomainEvent;
 		// One transaction around the listeners, so a data change and the activity entry it causes commit together.
 		await this.db.transaction(async () => {
 			for (const [listener, { afterCommit }] of this.#listeners) {

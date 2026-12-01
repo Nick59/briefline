@@ -670,7 +670,7 @@ describe('epic questions', () => {
 		await run(app, 'delete_question', { question: b.id }, 'nick');
 		const entries = (await app.activity.forEpic('SHOP-E1')).items
 			.filter((i) => i.action.startsWith('question.'))
-			.map((i) => [i.action, i.actor, i.message])
+			.map((i) => [i.action, i.actor, i.message] as string[])
 			.sort((x, y) => x[0].localeCompare(y[0]));
 		expect(entries).toEqual([
 			['question.added', 'claude', 'Added 2 threads on SHOP-E1: \u201cWhich?\u201d +1 more'],

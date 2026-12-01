@@ -9,6 +9,8 @@
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
 	import BotIcon from '@lucide/svelte/icons/bot';
+	import CogIcon from '@lucide/svelte/icons/cog';
+	import { actorLabel } from '#lib/shared/domain/actors.ts';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import UserIcon from '@lucide/svelte/icons/user-round';
@@ -80,8 +82,12 @@
 				>
 					<div class="flex items-center justify-between gap-2">
 						<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-							{#if human}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
-							<span class="font-medium text-foreground">{comment.author}</span>
+							{#if human}<UserIcon
+									class="size-3"
+								/>{:else if comment.authorKind === 'internal'}<CogIcon
+									class="size-3"
+								/>{:else}<BotIcon class="size-3" />{/if}
+							<span class="font-medium text-foreground">{actorLabel(comment.author)}</span>
 							<RelativeTime value={comment.createdAt} />
 							{#if comment.updatedAt !== comment.createdAt}<span>· edited</span>{/if}
 						</p>

@@ -114,6 +114,12 @@ describe('signup', () => {
 			'SELECT team_id FROM ticketing_connections'
 		);
 		expect(connections.map((c) => c.team_id)).toEqual([rows[0].team]);
+		const entries = await all<{ actor: string | null; source: string | null }>(
+			app.db,
+			'SELECT DISTINCT actor, source FROM activity'
+		);
+		expect(entries.every((e) => e.actor === null)).toBe(true);
+		expect(entries.map((e) => e.source)).toContain('seed');
 	});
 
 	it('does not seed when the demo is off', async () => {

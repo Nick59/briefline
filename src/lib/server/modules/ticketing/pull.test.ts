@@ -47,7 +47,7 @@ async function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?
 const pushes = (calls: FetchCall[]) => calls.filter((c) => (c.init.method ?? 'GET') !== 'GET');
 
 describe('ticket pull', () => {
-	it('writes changed title, description and closed state with actor ticket-sync and pushes nothing back', async () => {
+	it('writes changed title, description and closed state as an internal change and pushes nothing back', async () => {
 		const { app, calls } = await setup({
 			'7': remote({ title: 'Renamed', body: 'New body', state: 'closed' })
 		});
@@ -59,7 +59,8 @@ describe('ticket pull', () => {
 			stages: { dev: 'done', test: 'done', deploy: 'done' }
 		});
 		const items = (await app.activity.forTask('SHOP-1')).items;
-		expect(items.some((a) => a.actor === 'ticket-sync')).toBe(true);
+		expect(items.some((a) => a.actor === null && a.source === 'ticket-sync')).toBe(true);
+		expect(items.some((a) => a.actor === 'ticket-sync')).toBe(false);
 		expect(pushes(calls)).toEqual([]);
 	});
 
@@ -133,7 +134,9 @@ describe('ticket pull', () => {
 		const comments = (await app.tasks.detail('SHOP-1')).comments;
 		expect(comments).toHaveLength(1);
 		expect(comments[0]).toMatchObject({
-			author: 'ticket-sync',
+			author: null,
+			source: 'ticket-sync',
+			authorKind: 'internal',
 			body: 'Looks good\n\n_Comment by bob in GitHub Issues._'
 		});
 	});

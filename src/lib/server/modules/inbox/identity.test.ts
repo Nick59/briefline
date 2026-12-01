@@ -67,7 +67,7 @@ describe('internal actors', () => {
 		).rejects.toMatchObject({
 			code: 'open_questions'
 		});
-		await asSystem(() => app.tasks.setStage(task.id, start, 'ticket-sync'), 'ticket-sync');
+		await asSystem(() => app.tasks.setStage(task.id, start, 'x'), 'ticket-sync');
 		expect((await app.tasks.get(task.id)).stages.dev).toBe('in_progress');
 	});
 });

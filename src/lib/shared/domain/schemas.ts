@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ANONYMOUS_ACTORS, INTERNAL_ACTORS } from './actors.ts';
+import { ANONYMOUS_ACTORS, INTERNAL_SOURCES } from './actors.ts';
 import {
 	CODING_LEVELS,
 	EFFORTS,
@@ -356,7 +356,7 @@ export const userProfileSchema = z.object({
 
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
 
-const RESERVED_NAMES = new Set([...ANONYMOUS_ACTORS, ...INTERNAL_ACTORS]);
+const RESERVED_NAMES = new Set([...ANONYMOUS_ACTORS, ...INTERNAL_SOURCES, 'dashboard']);
 
 export const userNameSchema = text(60)
 	.min(1, 'Enter your name')

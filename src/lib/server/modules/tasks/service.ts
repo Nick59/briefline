@@ -1,4 +1,4 @@
-import { ANONYMOUS_ACTORS, isHumanActor, TICKET_SYNC_ACTOR } from '#lib/shared/domain/actors.ts';
+import { ANONYMOUS_ACTORS, isHumanActor, TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import { PRIORITIES, STAGES, type WorkStatus } from '#lib/shared/domain/constants.ts';
 import {
 	blockTaskSchema,
@@ -110,7 +110,7 @@ export class TaskService {
 		});
 	}
 
-	async update(idOrKey: string, input: UpdateTaskInput, actor: string): Promise<Task> {
+	async update(idOrKey: string, input: UpdateTaskInput, actor: string | null): Promise<Task> {
 		const data = updateTaskSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
 			if (data.stages) await this.#lockEpicOf(idOrKey);
@@ -272,7 +272,7 @@ export class TaskService {
 	}
 
 	/** Idempotent: a task that is already cancelled is returned as is. */
-	async cancel(idOrKey: string, input: CancelTaskInput, actor: string): Promise<Task> {
+	async cancel(idOrKey: string, input: CancelTaskInput, actor: string | null): Promise<Task> {
 		const { reason } = cancelTaskSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
 			const current = await requireTask(this.deps.repos, idOrKey, true);
@@ -421,7 +421,7 @@ export class TaskService {
 	/** Work that already started may continue; only starting a stage waits for questions and, when the epic has specs, their approval. */
 	async #assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus) {
 		// A pulled ticket state wins over the guard: the work already started in the ticket.
-		if (systemSource() === TICKET_SYNC_ACTOR || from !== 'todo' || to === 'todo') return;
+		if (systemSource() === TICKET_SYNC_SOURCE || from !== 'todo' || to === 'todo') return;
 		const open = await this.deps.repos.questions.countOpen(epic.id);
 		if (open > 0) throw new OpenQuestionsError(epic.key, open);
 		if (!epic.specsApprovedAt && (await this.deps.repos.specs.countByEpic(epic.id)) > 0)
@@ -432,7 +432,7 @@ export class TaskService {
 		type: 'task.created' | 'task.updated' | 'task.deleted',
 		epic: Epic,
 		task: Task,
-		actor: string,
+		actor: string | null,
 		fields?: string[]
 	) {
 		await this.deps.events.emit({

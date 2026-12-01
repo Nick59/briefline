@@ -5,7 +5,8 @@ import { taskVisible } from '../../core/viewer.ts';
 interface CommentRow {
 	id: string;
 	task_id: string;
-	author: string;
+	author: string | null;
+	source: string | null;
 	author_kind: string;
 	body: string;
 	created_at: string;
@@ -16,7 +17,9 @@ const toComment = (row: CommentRow): TaskComment => ({
 	id: row.id,
 	taskId: row.task_id,
 	author: row.author,
-	authorKind: row.author_kind === 'human' ? 'human' : 'agent',
+	source: row.source,
+	authorKind:
+		row.author_kind === 'human' || row.author_kind === 'internal' ? row.author_kind : 'agent',
 	body: row.body,
 	createdAt: row.created_at,
 	updatedAt: row.updated_at
@@ -49,8 +52,8 @@ export class CommentRepository {
 	async insert(comment: TaskComment): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO task_comments (id, task_id, author, author_kind, body, created_at, updated_at)
-			 VALUES (:id, :taskId, :author, :authorKind, :body, :createdAt, :updatedAt)`,
+			`INSERT INTO task_comments (id, task_id, author, source, author_kind, body, created_at, updated_at)
+			 VALUES (:id, :taskId, :author, :source, :authorKind, :body, :createdAt, :updatedAt)`,
 			{ ...comment }
 		);
 	}
