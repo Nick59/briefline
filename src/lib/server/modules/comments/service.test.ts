@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainEvent } from '../../core/events.ts';
-import { connectProject, testApp } from '../../testing/app.ts';
-import { all } from '../../db/connection.ts';
+import { connectProject, newTeammate, testApp } from '../../testing/app.ts';
+import { all, run } from '../../db/connection.ts';
+import { asSystem } from '../../core/viewer.ts';
 
 async function setup() {
 	const ctx = await testApp({ GITHUB_TOKEN: 't' });
@@ -30,7 +31,8 @@ describe('task comments', () => {
 		]);
 		expect(second).toMatchObject({
 			taskId: (await app.tasks.get('SHOP-1')).id,
-			author: 'repo:claude'
+			agent: 'repo:claude',
+			author: { name: 'Tester' }
 		});
 
 		const counts = (await app.epics.detail('SHOP-E1')).tasks.map((t) => [t.key, t.commentCount]);
@@ -52,14 +54,15 @@ describe('task comments', () => {
 		await expect(app.comments.add('SHOP-99', { body: 'x' }, 'nick')).rejects.toThrow(/not found/);
 	});
 
-	it('lets an agent change only its own comments', async () => {
-		const { app } = await setup();
+	it('lets an agent change only comments of its own user', async () => {
+		const { app, as, user } = await setup();
 		const comment = await app.comments.add('SHOP-1', { body: 'mine' }, 'repo:claude');
 		expect(comment.authorKind).toBe('agent');
-		await expect(app.comments.update(comment.id, { body: 'hijack' }, 'repo:codex')).rejects.toThrow(
-			expect.objectContaining({ status: 403, code: 'forbidden' })
-		);
-		await expect(app.comments.delete(comment.id, 'repo:codex')).rejects.toThrow(
+		const stranger = await newTeammate(app, user, 'Stranger');
+		await expect(
+			as(stranger, () => app.comments.update(comment.id, { body: 'hijack' }, 'repo:claude'))
+		).rejects.toThrow(expect.objectContaining({ status: 403, code: 'forbidden' }));
+		await expect(as(stranger, () => app.comments.delete(comment.id, 'repo:codex'))).rejects.toThrow(
 			expect.objectContaining({ status: 403 })
 		);
 		const edited = await app.comments.update(comment.id, { body: 'edited' }, 'repo:claude');
@@ -160,5 +163,36 @@ describe('task comments', () => {
 
 		expect(calls).toEqual([]);
 		expect(await app.ticketing.jobs({ epicId: epic.id })).toHaveLength(jobs);
+	});
+
+	it('keeps tracker authors as labels that grant nothing, even to a user with the same name', async () => {
+		const { app, as, user } = await setup();
+		const external = await asSystem(
+			() => app.comments.add('SHOP-1', { body: 'From Jira' }, null, { nickname: 'Alice' }),
+			'ticket-sync'
+		);
+		expect(external).toMatchObject({
+			author: null,
+			authorNickname: 'Alice',
+			source: 'ticket-sync',
+			authorKind: 'external'
+		});
+		const alice = await newTeammate(app, user, 'Alice');
+		await expect(
+			as(alice, () => app.comments.update(external.id, { body: 'mine now' }, 'Alice'))
+		).rejects.toMatchObject({ status: 403 });
+		await expect(as(alice, () => app.comments.delete(external.id, 'Alice'))).rejects.toMatchObject({
+			status: 403
+		});
+		const [stored] = (await app.tasks.detail('SHOP-1')).comments;
+		expect(stored).toMatchObject({ authorNickname: 'Alice', author: null });
+	});
+
+	it('shows the current name of a user on their old comments', async () => {
+		const { app, user } = await setup();
+		await app.comments.add('SHOP-1', { body: 'before' }, 'Tester');
+		await run(app.db, "UPDATE users SET name = 'Renamed' WHERE id = :id", { id: user.userId });
+		const [comment] = (await app.tasks.detail('SHOP-1')).comments;
+		expect(comment.author).toEqual({ userId: user.userId, name: 'Renamed' });
 	});
 });

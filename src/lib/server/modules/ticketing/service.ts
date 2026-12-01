@@ -479,7 +479,9 @@ export class TicketSyncService {
 				{
 					id: commentId,
 					remoteId: mapping?.remote_id ?? null,
-					body: comment ? `${comment.body}\n\n_Comment by ${comment.author} from Briefline._` : null
+					body: comment
+						? `${comment.body}\n\n_Comment by ${comment.agent ?? comment.author?.name ?? comment.authorNickname ?? 'Briefline'} from Briefline._`
+						: null
 				}
 			);
 			if (comment && !remoteId) throw new InvalidInputError('Provider did not return a comment ID');

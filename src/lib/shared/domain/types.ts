@@ -128,12 +128,15 @@ export interface Task {
 export interface TaskComment {
 	id: string;
 	taskId: string;
-	/** Null for a comment written by internal work. */
-	author: string | null;
-	/** The internal job behind the comment, when there is one. */
+	/** The linked user, with their current name; null for tracker content and internal work. */
+	author: { userId: string; name: string } | null;
+	/** The agent label (`repo:name`) when an agent wrote it for `author`. */
+	agent: string | null;
+	/** The external author's name, for content pulled from a tracker. A label only: it grants nothing. */
+	authorNickname: string | null;
+	/** The internal job behind the comment, such as `ticket-sync`. */
 	source: string | null;
-	/** Fixed when written, so a profile rename keeps a person's comments theirs. */
-	authorKind: 'human' | 'agent' | 'internal';
+	authorKind: 'human' | 'agent' | 'internal' | 'external';
 	/** Markdown. */
 	body: string;
 	createdAt: ISODate;

@@ -409,8 +409,12 @@ export const taskComments = pgTable(
 		taskId: text('task_id')
 			.notNull()
 			.references(() => tasks.id, { onDelete: 'cascade' }),
-		/** Null for comments written by internal work, which sets `source` instead. */
-		author: text(),
+		/** The only link that confers rights on a comment; names never do. */
+		authorUserId: text('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+		/** The agent label (`repo:name`) when an agent wrote it for `authorUserId`; display only. */
+		agentLabel: text('agent_label'),
+		/** The external author's name for content pulled from a tracker; a label, never matched against users. */
+		authorNickname: text('author_nickname'),
 		source: text(),
 		authorKind: text('author_kind').notNull().default('agent'),
 		body: text().notNull(),

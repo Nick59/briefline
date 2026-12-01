@@ -1,11 +1,11 @@
-import { INTERNAL_LABEL, isHumanActor } from '#lib/shared/domain/actors.ts';
+import { INTERNAL_LABEL, isHumanActor, TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import { taskCommentSchema } from '#lib/shared/domain/schemas.ts';
 import type { Task, TaskComment } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ForbiddenError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireTask } from '../../core/lookup.ts';
-import { systemSource } from '../../core/viewer.ts';
+import { currentViewer, systemSource, viewerUserId } from '../../core/viewer.ts';
 
 type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_deleted';
 
@@ -14,24 +14,39 @@ const MAX_STORED = 500;
 export class CommentService {
 	constructor(private readonly deps: ServiceDeps) {}
 
-	/** A null actor is internal work, which must run under `asSystem` with a source. */
+	/**
+	 * A null actor is internal work, which must run under `asSystem` with a source. Only the ticket sync
+	 * may pass `external`, the name the tracker gives the author of content it imports.
+	 */
 	async add(
 		taskIdOrKey: string,
 		input: { body: string },
-		actor: string | null
+		actor: string | null,
+		external?: { nickname: string | null }
 	): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
 		const task = await requireTask(this.deps.repos, taskIdOrKey);
 		const source = actor === null ? systemSource() : undefined;
 		if (actor === null && !source)
 			throw new ForbiddenError('Only internal jobs write without an actor');
+		if (external && source !== TICKET_SYNC_SOURCE)
+			throw new ForbiddenError('Only the ticket sync imports external authors');
+		const userId = viewerUserId();
 		const timestamp = now();
 		const comment: TaskComment = {
 			id: newId(),
 			taskId: task.id,
-			author: actor,
+			author: userId ? { userId, name: currentViewer().name } : null,
+			agent: actor !== null && !this.#isHuman(actor) ? actor : null,
+			authorNickname: external?.nickname ?? null,
 			source: source ?? null,
-			authorKind: actor === null ? 'internal' : this.#isHuman(actor) ? 'human' : 'agent',
+			authorKind: external
+				? 'external'
+				: actor === null
+					? 'internal'
+					: this.#isHuman(actor)
+						? 'human'
+						: 'agent',
 			body,
 			createdAt: timestamp,
 			updatedAt: timestamp
@@ -60,7 +75,11 @@ export class CommentService {
 		return isHumanActor(actor);
 	}
 
-	/** The person may change any person's comment; an agent only its own. */
+	#who(comment: TaskComment) {
+		return comment.agent ?? comment.author?.name ?? comment.authorNickname ?? INTERNAL_LABEL;
+	}
+
+	/** The person may change any person's comment; an agent only its owner's agent comments. */
 	async #own(
 		id: string,
 		actor: string,
@@ -68,19 +87,20 @@ export class CommentService {
 	): Promise<{ task: Task; comment: TaskComment }> {
 		const comment = await this.deps.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
-		if (this.#isHuman(actor)) {
-			if (comment.authorKind !== 'human') {
-				throw new ForbiddenError(
-					`Only ${comment.author ?? INTERNAL_LABEL} can ${verb} this comment`
-				);
-			}
-		} else if (comment.authorKind !== 'agent' || comment.author !== actor) {
+		// Rights follow user ids: a person may change any person's comment, an agent only its owner's agent comments.
+		const mine = comment.author?.userId === viewerUserId();
+		if (
+			this.#isHuman(actor)
+				? comment.authorKind !== 'human'
+				: !(mine && comment.authorKind === 'agent')
+		)
 			throw new ForbiddenError(
-				comment.authorKind === 'human'
-					? `Only the person can ${verb} a person's comment`
-					: `Only ${comment.author ?? INTERNAL_LABEL} can ${verb} this comment`
+				this.#isHuman(actor)
+					? `Only ${this.#who(comment)} can ${verb} this comment`
+					: comment.authorKind === 'human'
+						? `Only the person can ${verb} a person's comment`
+						: `Only ${this.#who(comment)} can ${verb} this comment`
 			);
-		}
 		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
 	}
 

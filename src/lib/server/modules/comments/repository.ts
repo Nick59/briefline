@@ -5,7 +5,10 @@ import { taskVisible } from '../../core/viewer.ts';
 interface CommentRow {
 	id: string;
 	task_id: string;
-	author: string | null;
+	author_user_id: string | null;
+	author_name: string | null;
+	agent_label: string | null;
+	author_nickname: string | null;
 	source: string | null;
 	author_kind: string;
 	body: string;
@@ -16,14 +19,21 @@ interface CommentRow {
 const toComment = (row: CommentRow): TaskComment => ({
 	id: row.id,
 	taskId: row.task_id,
-	author: row.author,
+	author:
+		row.author_user_id && row.author_name
+			? { userId: row.author_user_id, name: row.author_name }
+			: null,
+	agent: row.agent_label,
+	authorNickname: row.author_nickname,
 	source: row.source,
 	authorKind:
-		row.author_kind === 'human' || row.author_kind === 'internal' ? row.author_kind : 'agent',
+		(['human', 'internal', 'external'] as const).find((k) => k === row.author_kind) ?? 'agent',
 	body: row.body,
 	createdAt: row.created_at,
 	updatedAt: row.updated_at
 });
+
+const SELECT = `SELECT c.*, u.name AS author_name FROM task_comments c LEFT JOIN users u ON u.id = c.author_user_id`;
 
 export class CommentRepository {
 	constructor(private readonly db: Db) {}
@@ -32,7 +42,7 @@ export class CommentRepository {
 		return (
 			await all<CommentRow>(
 				this.db,
-				'SELECT * FROM task_comments WHERE task_id = :taskId ORDER BY created_at, ord',
+				`${SELECT} WHERE c.task_id = :taskId ORDER BY c.created_at, c.ord`,
 				{ taskId }
 			)
 		).map(toComment);
@@ -41,7 +51,7 @@ export class CommentRepository {
 	async find(id: string): Promise<TaskComment | undefined> {
 		const row = await one<CommentRow>(
 			this.db,
-			`SELECT * FROM task_comments WHERE id = :id AND ${taskVisible('task_id')}`,
+			`${SELECT} WHERE c.id = :id AND ${taskVisible('c.task_id')}`,
 			{
 				id
 			}
@@ -52,9 +62,9 @@ export class CommentRepository {
 	async insert(comment: TaskComment): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO task_comments (id, task_id, author, source, author_kind, body, created_at, updated_at)
-			 VALUES (:id, :taskId, :author, :source, :authorKind, :body, :createdAt, :updatedAt)`,
-			{ ...comment }
+			`INSERT INTO task_comments (id, task_id, author_user_id, agent_label, author_nickname, source, author_kind, body, created_at, updated_at)
+			 VALUES (:id, :taskId, :authorUserId, :agent, :authorNickname, :source, :authorKind, :body, :createdAt, :updatedAt)`,
+			{ ...comment, authorUserId: comment.author?.userId ?? null }
 		);
 	}
 

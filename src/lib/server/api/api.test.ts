@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { testApp, type TestApp } from '../testing/app.ts';
+import { newTeammate, testApp, type TestApp } from '../testing/app.ts';
+import { currentViewer, runAs } from '../core/viewer.ts';
 import { compactSchema, handleMcp } from '../mcp/handler.ts';
 import { matchRoute } from './router.ts';
 import { buildOpenApi } from './openapi.ts';
@@ -777,7 +778,7 @@ describe('task comments', () => {
 		});
 		const comment = await run(app, 'add_task_comment', { task: 'SHOP-1', body: 'Looks **good**' });
 		expect(comment).toMatchObject({
-			author: 'dashboard',
+			author: { name: 'Tester' },
 			authorKind: 'human',
 			body: 'Looks **good**'
 		});
@@ -803,8 +804,11 @@ describe('task comments', () => {
 			{ task: 'SHOP-1', body: 'a' },
 			'repo:claude'
 		);
+		const stranger = await newTeammate(app, currentViewer(), 'Stranger');
 		await expect(
-			run(app, 'update_task_comment', { comment: comment.id, body: 'b' }, 'repo:codex')
+			runAs(stranger, () =>
+				run(app, 'update_task_comment', { comment: comment.id, body: 'b' }, 'repo:codex')
+			)
 		).rejects.toMatchObject({ status: 403 });
 		await expect(
 			run(app, 'delete_task_comment', { comment: comment.id }, 'dashboard')
@@ -839,7 +843,7 @@ describe('task comments', () => {
 			'claude'
 		)) as McpReply;
 		expect(reply.result.structuredContent).toMatchObject({
-			author: 'claude',
+			author: { name: 'Tester' },
 			body: 'Blocked on API'
 		});
 		expect((await app.tasks.detail('SHOP-1')).comments).toHaveLength(1);

@@ -64,6 +64,20 @@
       "when": 1796119760690,
       "tag": "0008_internal_source",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796120193754,
+      "tag": "0009_comment_author_user",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796120194214,
+      "tag": "0010_drop_comment_author",
+      "breakpoints": true
     }
   ]
 }

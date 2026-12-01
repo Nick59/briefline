@@ -41,6 +41,17 @@ export async function newUser(
 	return (await app.users.viewerOf(user.id))!;
 }
 
+/** A new user who also belongs to `owner`'s teams, so they see the same projects. */
+export async function newTeammate(app: Container, owner: Viewer, name: string) {
+	const user = await newUser(app, name);
+	for (const teamId of owner.teamIds)
+		await app.db.executor.query(
+			"INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ($1, $2, 'member', 't')",
+			[teamId, user.userId]
+		);
+	return (await app.users.viewerOf(user.userId))!;
+}
+
 export interface FetchCall {
 	url: string;
 	init: RequestInit;

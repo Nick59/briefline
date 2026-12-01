@@ -135,9 +135,10 @@ describe('ticket pull', () => {
 		expect(comments).toHaveLength(1);
 		expect(comments[0]).toMatchObject({
 			author: null,
+			authorNickname: 'bob',
 			source: 'ticket-sync',
-			authorKind: 'internal',
-			body: 'Looks good\n\n_Comment by bob in GitHub Issues._'
+			authorKind: 'external',
+			body: 'Looks good'
 		});
 	});
 

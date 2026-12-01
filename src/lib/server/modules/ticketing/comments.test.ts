@@ -29,7 +29,7 @@ describe('task comment sync', () => {
 		expect(calls).toHaveLength(1);
 		expect(calls[0].url).toBe('https://api.github.com/repos/acme/shop/issues/7/comments');
 		expect(JSON.parse(String(calls[0].init.body)).body).toBe(
-			`${body.trim()}\n\n_Comment by claude from Briefline._`
+			`${body.trim()}\n\n_Comment by Tester from Briefline._`
 		);
 		await app.comments.update(comment.id, { body: 'Edited' }, 'claude');
 		await app.ticketing.idle();

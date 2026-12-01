@@ -306,13 +306,9 @@ export class TicketPullService {
 			if (known) continue;
 			if (OWN_FOOTERS.some((footer) => comment.body.includes(footer))) continue;
 			if (comment.body.startsWith(DESCRIPTION_HEADER)) continue;
-			const added = await this.services.comments.add(
-				task.id,
-				{
-					body: `${comment.body}\n\n_Comment by ${comment.author ?? 'unknown'} in ${resolved.provider.label}._`
-				},
-				null
-			);
+			const added = await this.services.comments.add(task.id, { body: comment.body }, null, {
+				nickname: comment.author
+			});
 			await run(
 				this.deps.db,
 				'INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (:commentId, :connectionId, :key, :remoteId)',
