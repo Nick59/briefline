@@ -142,7 +142,6 @@ export interface HumanBrief {
 	whatChanges: string[];
 	acceptance: string[];
 	risks: string[];
-	openQuestions: string[];
 	glossary: { term: string; meaning: string }[];
 	effort: Effort;
 	readingMinutes: number;

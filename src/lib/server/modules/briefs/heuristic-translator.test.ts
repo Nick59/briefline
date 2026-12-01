@@ -19,10 +19,6 @@ Make search return results while the user types. Today results take two seconds.
 ## Risks
 - Cache can serve stale prices.
 
-## Open questions
-- Do we index archived products?
-
-TODO: decide on ranking
 `;
 
 describe('HeuristicTranslator', () => {
@@ -38,7 +34,6 @@ describe('HeuristicTranslator', () => {
 		]);
 		expect(brief.acceptance).toEqual(['Typing "sho" shows shoes.', 'p95 latency below 200 ms.']);
 		expect(brief.risks).toEqual(['Cache can serve stale prices.']);
-		expect(brief.openQuestions).toEqual(['Do we index archived products?', 'decide on ranking']);
 		expect(brief.glossary.map((g) => g.term)).toEqual(
 			expect.arrayContaining(['endpoint', 'cache', 'latency'])
 		);
