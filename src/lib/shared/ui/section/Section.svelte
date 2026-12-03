@@ -15,7 +15,7 @@
 
 <section class={cn('space-y-3', className)}>
 	<div class="flex min-h-8 items-center justify-between gap-2">
-		<h2 class="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
+		<h2 class="flex items-center gap-2 text-sm font-medium text-muted-foreground">
 			{title}
 			{#if count !== undefined}
 				<span class="rounded bg-muted px-1.5 font-mono text-[10px] tabular-nums">{count}</span>

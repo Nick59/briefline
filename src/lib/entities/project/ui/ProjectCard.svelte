@@ -22,11 +22,11 @@
 	{...rest}
 >
 	<span
-		class="grid h-6 w-9 shrink-0 place-items-center rounded bg-muted font-mono text-[10px] font-medium text-muted-foreground"
+		class="grid h-6 w-9 shrink-0 place-items-center rounded bg-muted font-mono text-[11px] font-medium text-muted-foreground"
 	>
 		{project.key.slice(0, 4)}
 	</span>
-	<h3 class="min-w-0 shrink-0 text-[13px] font-medium">
+	<h3 class="min-w-0 shrink-0 font-medium">
 		<a
 			{href}
 			class="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
@@ -34,7 +34,7 @@
 			{project.name}
 		</a>
 	</h3>
-	<p class="hidden min-w-0 flex-1 truncate text-[13px] text-muted-foreground md:block">
+	<p class="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground md:block">
 		{project.description}
 	</p>
 	{#if project.ticketing.provider}

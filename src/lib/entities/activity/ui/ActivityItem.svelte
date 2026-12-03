@@ -76,7 +76,7 @@
 	const failed = $derived(activity.action === 'ticket.sync_failed');
 </script>
 
-<li class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-3 px-2 py-2 text-[13px]">
+<li class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-3 px-2 py-2 text-sm">
 	<span
 		class={cn(
 			'mt-px grid size-5 place-items-center rounded-full bg-muted text-muted-foreground',
