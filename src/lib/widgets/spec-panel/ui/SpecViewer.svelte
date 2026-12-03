@@ -10,7 +10,7 @@
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import type { Spec } from '#lib/shared/domain/types.ts';
 	import { markSpecViewed } from '#lib/shared/lib/mark-spec-viewed.ts';
-	import { SpecBrief, SpecKindBadge } from '#lib/entities/spec/index.ts';
+	import { ArtifactFrame, SpecBrief, SpecKindBadge } from '#lib/entities/spec/index.ts';
 	import { SpecEditorDialog } from '#lib/features/spec-editor/index.ts';
 	import { SpecHistory } from '#lib/features/spec-history/index.ts';
 	import { SpecReadModeButton } from '#lib/features/spec-read-mode/index.ts';
@@ -71,6 +71,8 @@
 			/>
 		</div>
 	</header>
+
+	{#if spec.kind === 'artifact'}<ArtifactFrame {spec} />{/if}
 
 	<Tabs.Root bind:value={view}>
 		<Tabs.List>

@@ -1,5 +1,6 @@
 import type { Db } from '../db/connection.ts';
 import type { ActivityRepository } from '../modules/activity/repository.ts';
+import type { ArtifactDataRepository } from '../modules/artifact-data/repository.ts';
 import type { AttachmentRepository } from '../modules/attachments/repository.ts';
 import type { CommentRepository } from '../modules/comments/repository.ts';
 import type { EpicRepository } from '../modules/epics/repository.ts';
@@ -21,6 +22,7 @@ export interface Repositories {
 	comments: CommentRepository;
 	attachments: AttachmentRepository;
 	specs: SpecRepository;
+	artifactData: ArtifactDataRepository;
 	questions: QuestionRepository;
 	activity: ActivityRepository;
 	inbox: InboxRepository;

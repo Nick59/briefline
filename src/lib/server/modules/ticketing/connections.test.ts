@@ -254,7 +254,7 @@ describe('migration to ticketing connections', () => {
 		expect(JSON.parse(byKey.THR.ticketing_target as string)).toEqual({ doneStatus: 'Shipped' });
 		expect(byKey.THR).not.toHaveProperty('ticketing_post_comments');
 		expect(byKey.FOU.ticketing_connection_id).toBeNull();
-		expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 27 });
+		expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 28 });
 	});
 
 	it('keeps migrated projects working: connection resolves and falls back to the environment', async () => {
