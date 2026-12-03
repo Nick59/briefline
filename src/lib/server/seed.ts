@@ -177,10 +177,6 @@ sequenceDiagram
 - Double charges if the client retries during a timeout.
 - The migration locks the customers table for large tenants.
 
-## Open questions
-- Do we keep guest checkout in v2?
-- TBD: which regions get wallet payments first
-
 \`\`\`ts
 await payments.createIntent({ cartId, amount, currency });
 \`\`\`

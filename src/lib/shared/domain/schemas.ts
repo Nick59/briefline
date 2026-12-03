@@ -174,7 +174,6 @@ export const briefSchema = z.object({
 		.describe('What will be different once this ships, from the user point of view'),
 	acceptance: z.array(z.string()).describe('How a human can check that it is done'),
 	risks: z.array(z.string()),
-	openQuestions: z.array(z.string()).describe('Decisions a human still needs to make'),
 	glossary: z
 		.array(z.object({ term: z.string(), meaning: z.string() }))
 		.describe('Technical terms used, explained simply'),

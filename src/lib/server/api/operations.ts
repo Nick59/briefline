@@ -65,8 +65,9 @@ const decodeBase64 = (data: string) => {
 	return Buffer.from(data, 'base64');
 };
 
+const NO_QUESTIONS_IN_SPECS = `Never put questions for the user in a spec or its brief: ask them with add_epic_questions, which opens threads and blocks the epic until they are answered.`;
 const BRIEF_GUIDANCE = `The brief is for humans who are not engineers (product managers, designers, stakeholders): describe outcomes and impact, not code. Keep each list item to one plain sentence. Never invent requirements the spec does not state; leave a list empty when the spec is silent. effort is a T-shirt size (S, M, L or XL); readingMinutes is about the spec's word count divided by 200.`;
-const BRIEF_REQUIRED = `brief is required when an agent creates or changes a spec's content over MCP. Write it for non-engineers: summary, whyItMatters, whatChanges, acceptance, risks, openQuestions, glossary, effort (S, M, L, XL) and readingMinutes. Describe outcomes, not code; one plain sentence per item; never invent requirements; leave a list empty when the spec is silent.`;
+const BRIEF_REQUIRED = `brief is required when an agent creates or changes a spec's content over MCP. Write it for non-engineers: summary, whyItMatters, whatChanges, acceptance, risks, glossary, effort (S, M, L, XL) and readingMinutes. Describe outcomes, not code; one plain sentence per item; never invent requirements; leave a list empty when the spec is silent.`;
 const briefCheck = (input: { brief?: unknown }) => (input.brief ? null : BRIEF_REQUIRED);
 
 const connection = z.string().min(1).describe('Ticketing connection id');
@@ -328,7 +329,7 @@ export const operations: Operation[] = [
 		path: '/projects/{project}/epics',
 		tag: 'Epics',
 		summary: 'Create an epic, optionally with its full plan',
-		description: `Pass tasks (each with its specs) and epic specs in one call. Use this to turn an AI-generated plan into a trackable epic. Every spec with content needs a brief over MCP. ${BRIEF_GUIDANCE}`,
+		description: `Pass tasks (each with its specs) and epic specs in one call. Use this to turn an AI-generated plan into a trackable epic. Every spec with content needs a brief over MCP. ${BRIEF_GUIDANCE} ${NO_QUESTIONS_IN_SPECS}`,
 		input: createEpicSchema.extend({ project }),
 		mcp: {
 			check: (input) =>
@@ -723,7 +724,7 @@ export const operations: Operation[] = [
 		path: '/specs',
 		tag: 'Specs',
 		summary: 'Attach a markdown spec to a project, epic or task',
-		description: `Send exactly one of project, epic or task. Specs are for plans, designs and reference; content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec. ${BRIEF_GUIDANCE}`,
+		description: `Send exactly one of project, epic or task. Specs are for plans, designs and reference; content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec. ${BRIEF_GUIDANCE} ${NO_QUESTIONS_IN_SPECS}`,
 		input: createSpecSchema.extend({
 			project: project.optional(),
 			epic: epic.optional(),
@@ -764,7 +765,7 @@ export const operations: Operation[] = [
 		path: '/specs/{spec}',
 		tag: 'Specs',
 		summary: 'Edit a spec. Changing the content clears its human brief unless you send a new one.',
-		description: `Over MCP, brief is required whenever content is sent, so the human brief always matches the content. Title, kind and position edits do not need it. Send brief alone to rewrite the brief and leave the content untouched. ${BRIEF_GUIDANCE}`,
+		description: `Over MCP, brief is required whenever content is sent, so the human brief always matches the content. Title, kind and position edits do not need it. Send brief alone to rewrite the brief and leave the content untouched. ${BRIEF_GUIDANCE} ${NO_QUESTIONS_IN_SPECS}`,
 		input: updateSpecSchema.extend({ spec }),
 		mcp: { check: (input) => (input.content !== undefined ? briefCheck(input) : null) },
 		run: (app, input, { actor }) => app.specs.update(input.spec, pick(input, 'spec'), actor)

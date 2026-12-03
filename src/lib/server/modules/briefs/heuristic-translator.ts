@@ -16,8 +16,7 @@ const TOPICS = {
 		/\b(scope|change|changes|implementation|approach|solution|plan|tasks?|deliverables?|requirements?|design|steps?)\b/i,
 	acceptance:
 		/\b(acceptance|criteria|definition of done|dod|success|verification|verify|tests?)\b/i,
-	risks: /\b(risks?|caveats?|concerns?|trade-?offs?|limitations?|security|rollback)\b/i,
-	questions: /\b(questions?|unknowns?|tbd|open issues?|to decide)\b/i
+	risks: /\b(risks?|caveats?|concerns?|trade-?offs?|limitations?|security|rollback)\b/i
 };
 
 function sectionsAbout(sections: Section[], topic: RegExp) {
@@ -81,16 +80,6 @@ export class HeuristicTranslator implements BriefTranslator {
 
 		const risks = itemsAbout(sections, TOPICS.risks, 6);
 
-		const inlineQuestions = allProse
-			.flatMap((p) => p.match(/[^.!?]*\?/g) ?? [])
-			.map((q) => q.trim());
-		const todos = [...content.matchAll(/\b(?:TODO|TBD)\b[:\s-]*(.+)$/gm)].map((m) => plain(m[1]));
-		const listed = unique([...itemsAbout(sections, TOPICS.questions, 6), ...inlineQuestions]);
-		const extraTodos = todos.filter(
-			(todo) => !listed.some((q) => q.toLowerCase().includes(todo.toLowerCase()))
-		);
-		const openQuestions = unique([...listed, ...extraTodos]).slice(0, 6);
-
 		const score = whatChanges.length + acceptance.length / 2 + words / 400 + codeBlocks;
 
 		return {
@@ -99,7 +88,6 @@ export class HeuristicTranslator implements BriefTranslator {
 			whatChanges,
 			acceptance,
 			risks,
-			openQuestions,
 			glossary: findTerms(content),
 			effort: estimateEffort(score),
 			readingMinutes: Math.max(1, Math.ceil(words / 200))

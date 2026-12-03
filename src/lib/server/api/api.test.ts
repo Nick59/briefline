@@ -167,7 +167,6 @@ describe('mcp', () => {
 			whatChanges: ['Pages load sooner'],
 			acceptance: [],
 			risks: [],
-			openQuestions: [],
 			glossary: [],
 			effort: 'M',
 			readingMinutes: 1
@@ -258,7 +257,6 @@ describe('project specs', () => {
 		whatChanges: [],
 		acceptance: [],
 		risks: [],
-		openQuestions: [],
 		glossary: [],
 		effort: 'S',
 		readingMinutes: 1
@@ -367,7 +365,6 @@ describe('viewed specs', () => {
 		whatChanges: [],
 		acceptance: [],
 		risks: [],
-		openQuestions: [],
 		glossary: [],
 		effort: 'S' as const,
 		readingMinutes: 1

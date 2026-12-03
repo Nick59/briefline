@@ -9,8 +9,7 @@
 		[
 			{ title: 'What changes', items: brief.whatChanges, marker: '→' },
 			{ title: 'How we know it is done', items: brief.acceptance, marker: '✓' },
-			{ title: 'Risks', items: brief.risks, marker: '!' },
-			{ title: 'Open questions', items: brief.openQuestions, marker: '?' }
+			{ title: 'Risks', items: brief.risks, marker: '!' }
 		].filter((list) => list.items.length > 0)
 	);
 </script>

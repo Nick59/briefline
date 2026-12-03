@@ -17,8 +17,7 @@ Typical flow for an agent:
 0. Call register_agent { repo } (repo = owner/repo from git remote); with an X-Actor <repo>:<name> header you are already registered and the name is kept. Without it, the name is the trimmed content of .briefline/agent when it exists, else agent; a name the user gives you is written there (never a suffixed one like agent-2). Then get_last_session, then get_inbox; handle each item, then ack_inbox it with the seq you received. Responses include a \`meanwhile\` block with what other agents and people changed since your last call.
    The user's profile is at the end of these instructions: adapt your tone and every spec \`brief\` to the user's role and coding level.
 1. list_projects, then get_project to see its epics and project specs (ready: true lists only the epics you can start, in the user's order), then get_epic to read the plan and the current board.
-2. When you plan new work, call create_epic with tasks and specs in one call.
-   Before starting work on an epic, ask anything unclear with add_epic_questions (one call, several questions; add context and suggested options).
+2. When you plan new work, ask anything unclear first with add_epic_questions (one call, several questions; add context and suggested options); specs then record the answers, never open questions. Then call create_epic with tasks and specs in one call.
    Questions are threads: a person can open one too, and anyone can add replies over time. Read the replies in each question's \`messages\` (get_epic), reply or act on threads a person opened, and add details or findings with reply_to_question.
    When an epic has specs, its tasks cannot start until a person approves them in the epic Specs header (specsApprovedAt must be set; otherwise 409 specs_not_approved); epics without specs need no approval. Tasks may be created in any stage. Approval is a one-time gate: later spec changes keep the epic approved. Tasks cannot be started while an epic has open questions, whoever opened them. Read the answers and follow them; an ignored question means use your judgement.
 3. As you work, call set_task_stage_status (e.g. stage=dev status=in_progress, then done; then test...).
@@ -26,7 +25,7 @@ Typical flow for an agent:
    A task that will not be done: update_task { cancelled: true, cancelReason }; it stays visible but leaves the progress. cancelled: false restores it.
    A task that cannot proceed right now: update_task { blocked: true, blockReason }; while it is blocked its stage changes are refused (409 task_blocked) and only a person can unblock it, in the Briefline UI.
    Read a task's comments in get_task; people comment too, so act on their comments, and use add_task_comment to record findings, decisions or blockers on the task as you work.
-4. Attach your specs/plans as markdown with add_spec { project | epic | task }, always including the \`brief\` argument:
+4. After the questions are answered, attach your specs/plans as markdown with add_spec { project | epic | task }, always including the \`brief\` argument:
    the plain-language summary for non-engineers is written by you, in the same call (update_spec { spec, brief } rewrites it alone).
    Project-wide context (architecture, conventions, product goals) goes in project specs via add_spec { project }; read it with get_project before planning.
    Add diagrams as \`\`\`mermaid code blocks (flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, gantt...); the dashboard renders them.
@@ -83,6 +82,7 @@ Epic questions are threads. Ask before starting an epic when anything is unclear
 - add_epic_questions { epic, questions } opens several threads in one call; add context and suggested options. People open threads in the dashboard too.
 - Messages: a thread holds replies, oldest first, in messages (get_epic). reply_to_question adds details or findings in any status; it does not resolve the thread.
 - Status: open (waiting for a person), answered (follow the answer), ignored (use your own judgement). update_question { status } answers (with answer), ignores or reopens (clears the answer); it also edits the text, context or options.
+- Ask before writing the spec, then write the spec from the answers.
 - Gate: while any question of an epic is open, whoever opened it, its tasks cannot start (409 open_questions).
 - Gate: when an epic has specs, its tasks cannot start until a person approves them in the epic Specs header (409 specs_not_approved). Epics without specs need no approval. Creating tasks is never blocked. Approval is one-time: later spec changes keep the epic approved.
 - Thread activity by others flags the epic in your inbox.
@@ -94,8 +94,9 @@ const SPECS = `# Specs
 A spec is a markdown document attached to a project, an epic or a task.
 
 - Project specs hold context for every epic: architecture, conventions, product goals. get_project returns them: read them before planning. Epic and task specs hold plans for that work (get_epic, get_task). add_spec takes exactly one of project, epic or task.
+- A spec records decisions, not questions; anything unresolved is a thread (add_epic_questions).
 - Specs are for plans, designs and reference. Content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec.
-- brief is required over MCP whenever you create a spec or change its content: a plain-language summary for non-engineers (summary, whyItMatters, whatChanges, acceptance, risks, openQuestions, glossary, effort S/M/L/XL, readingMinutes). Write it for the user's profile (at the end of the MCP instructions), describe outcomes not code, and never invent requirements. update_spec { spec, brief } rewrites it alone.
+- brief is required over MCP whenever you create a spec or change its content: a plain-language summary for non-engineers (summary, whyItMatters, whatChanges, acceptance, risks, glossary, effort S/M/L/XL, readingMinutes). Write it for the user's profile (at the end of the MCP instructions), describe outcomes not code, and never invent requirements. update_spec { spec, brief } rewrites it alone.
 - Diagrams: use mermaid code blocks (flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, gantt...); the dashboard renders them.
 - Images: upload_attachment sends a PNG, JPEG, GIF or WebP up to 10 MB as base64 and returns markdown to embed in specs, task descriptions and comments. To see an image, list_attachments then get_attachment.
 - Versions: every content change keeps the previous version; people read the history in the dashboard.
