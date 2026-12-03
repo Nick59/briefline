@@ -4,6 +4,8 @@ import type { Repositories, ServiceDeps } from './core/deps.ts';
 import { EventBus } from './core/events.ts';
 import { ActivityRepository } from './modules/activity/repository.ts';
 import { ActivityService } from './modules/activity/service.ts';
+import { ArtifactDataRepository } from './modules/artifact-data/repository.ts';
+import { ArtifactDataService } from './modules/artifact-data/service.ts';
 import { AttachmentRepository } from './modules/attachments/repository.ts';
 import { AttachmentService } from './modules/attachments/service.ts';
 import { ClaudeTranslator } from './modules/briefs/claude-translator.ts';
@@ -66,6 +68,7 @@ export function createContainer(
 		comments: new CommentRepository(db),
 		attachments: new AttachmentRepository(db),
 		specs: new SpecRepository(db),
+		artifactData: new ArtifactDataRepository(db),
 		questions: new QuestionRepository(db),
 		activity: new ActivityRepository(db),
 		inbox: new InboxRepository(db),
@@ -114,6 +117,7 @@ export function createContainer(
 		comments,
 		search: new TicketSearchService(deps),
 		specs,
+		artifactData: new ArtifactDataService(deps),
 		questions: new QuestionService(deps),
 		briefs,
 		activity,

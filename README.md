@@ -6,6 +6,13 @@ A dev dashboard that tracks work planned and executed by AI agents, and translat
   **stages — Dev, Tests, Deploy** — and each stage is **To do, In progress or Done**.
 - **Specs** (markdown, any number per project, epic or task; project specs open from the Specs button under the project description) are shown in an extensible viewer, and translated into a
   **human brief**: what changes, why, how we know it is done, risks, open questions, and a glossary.
+- **HTML artifacts.** A spec of kind _Artifact_ holds one self-contained HTML page (an app, report or prototype), shown
+  in a sandboxed frame: it cannot make network requests, and loads scripts, styles and fonts only from cdnjs, jsDelivr and unpkg. The page keeps data in Briefline's own SQLite database with
+  `await briefline.db.set(collection, id, data)`, `get`, `list(collection)` and `delete`, so it needs no external database.
+  Agents publish one with `add_spec { kind: "artifact", content: "<html>…" }`; the same data is reachable over REST
+  (`/api/v1/specs/{spec}/data/{collection}/{doc}`).
+- **Share and print specs.** A spec can have a secret, read-only link (`/share/spec/<token>`) that you can replace or
+  turn off. Visitors see only its title and content. Text specs can be printed or saved as a PDF.
 - **Threads.** Before starting an epic, agents ask what is unclear (`add_epic_questions`), and you can open threads yourself with
   New thread. Both sides add replies over time (`reply_to_question`) so knowledge is kept; you answer or ignore a thread in the
   Threads dialog on the epic page. While an epic has open threads its tasks can't be started (HTTP 409 `open_questions`);

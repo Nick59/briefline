@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import FileCodeIcon from '@lucide/svelte/icons/file-code-2';
@@ -10,10 +12,11 @@
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import type { Spec } from '#lib/shared/domain/types.ts';
 	import { markSpecViewed } from '#lib/shared/lib/mark-spec-viewed.ts';
-	import { SpecBrief, SpecKindBadge } from '#lib/entities/spec/index.ts';
+	import { ArtifactFrame, SpecBrief, SpecKindBadge } from '#lib/entities/spec/index.ts';
 	import { SpecEditorDialog } from '#lib/features/spec-editor/index.ts';
 	import { SpecHistory } from '#lib/features/spec-history/index.ts';
 	import { SpecReadModeButton } from '#lib/features/spec-read-mode/index.ts';
+	import { ShareSpecButton } from '#lib/features/share-spec/index.ts';
 	import { TranslateSpecButton } from '#lib/features/translate-spec/index.ts';
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
 
@@ -56,6 +59,16 @@
 				}}
 			/>
 			<TranslateSpecButton specId={spec.id} hasBrief={spec.brief !== null} />
+			{#if spec.kind !== 'artifact'}
+				<Button
+					href={resolve('/print/spec/[spec]', { spec: spec.id })}
+					target="_blank"
+					variant="ghost"
+					size="icon-sm"
+					aria-label="Save spec as PDF"><FileDownIcon /></Button
+				>
+			{/if}
+			<ShareSpecButton specId={spec.id} title={spec.title} />
 			<SpecEditorDialog {owner} {spec}>
 				{#snippet trigger({ props })}
 					<Button {...props} variant="ghost" size="icon-sm" aria-label="Edit spec"
@@ -71,6 +84,8 @@
 			/>
 		</div>
 	</header>
+
+	{#if spec.kind === 'artifact'}<ArtifactFrame {spec} />{/if}
 
 	<Tabs.Root bind:value={view}>
 		<Tabs.List>
