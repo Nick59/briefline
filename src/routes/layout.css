@@ -1,8 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/ibm-plex-sans';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 @import '../lib/shared/config/tokens/tokens.css';
 @import '../lib/shared/ui/markdown/markdown.css';
 @plugin '@tailwindcss/typography';
@@ -19,8 +18,9 @@
 @custom-variant data-vertical (&:where([data-orientation='vertical']));
 
 @theme inline {
-	--font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
-	--font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+	--font-sans: var(--ui-sans);
+	--font-display: var(--ui-display);
+	--font-mono: var(--ui-mono);
 
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
@@ -80,12 +80,23 @@
 }
 
 @layer base {
+	:root {
+		--ui-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+		--ui-display: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+		--ui-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+		--display-weight: 600;
+		--display-tracking: -0.015em;
+	}
+	.font-display {
+		font-weight: var(--display-weight);
+		letter-spacing: var(--display-tracking);
+	}
 	* {
 		@apply border-border outline-ring/50;
 	}
 	html {
 		@apply bg-background font-sans text-foreground antialiased;
-		font-feature-settings: 'ss01', 'tnum';
+		font-feature-settings: 'tnum';
 	}
 	body {
 		@apply min-h-dvh;

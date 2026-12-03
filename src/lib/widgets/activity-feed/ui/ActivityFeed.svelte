@@ -110,7 +110,7 @@
 		{#if view.items.length === 0}
 			<p class="text-sm text-muted-foreground">{empty}</p>
 		{:else}
-			<ol class="divide-y divide-border/70 rounded-xl border bg-card px-4">
+			<ol class="divide-y divide-border border-y">
 				{#each view.items as activity (activity.id)}
 					<ActivityItem {activity} project={projects?.[activity.projectId]} />
 				{/each}
