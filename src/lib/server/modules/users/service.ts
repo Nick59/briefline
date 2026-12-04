@@ -11,12 +11,13 @@ import { hashToken, newToken, type SessionStore } from '../../auth/sessions.ts';
 import { LoginThrottle } from '../../auth/throttle.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import {
-	EmailNotVerifiedError,
+	AccountExistsError,
 	InvalidCredentialsError,
 	InvalidInputError,
 	TooManyAttemptsError
 } from '../../core/errors.ts';
 import { newId } from '../../core/ids.ts';
+import { safeNext } from '../../http/safe-next.ts';
 import { asSystem, currentViewer, type Viewer } from '../../core/viewer.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import type { Mailer } from './mailer.ts';
@@ -24,15 +25,14 @@ import type { OidcClaims } from './oidc.ts';
 import type { TokenKind, UserRecord } from './repository.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
-export const VERIFY_TTL_MS = 24 * HOUR_MS;
+export const SIGNUP_TTL_MS = HOUR_MS;
 export const RESET_TTL_MS = HOUR_MS;
-export const UNVERIFIED_MAX_AGE_MS = 7 * 24 * HOUR_MS;
 
 export interface RequestInfo {
 	ip?: string;
 	/** Origin that links in emails point to. */
 	baseUrl: string;
-	/** Same-site page the person was heading to; the confirmation link carries it through to sign-in. */
+	/** Same-site page the person was heading to; the signup link carries it through. */
 	next?: string;
 }
 
@@ -57,6 +57,7 @@ export class UserService {
 	readonly #requests: LoginThrottle;
 	readonly #background = new Set<Promise<void>>();
 	readonly #loginsByIp: LoginThrottle;
+	readonly #signupMails: LoginThrottle;
 	#dummyHash: Promise<string> | undefined;
 	/** Runs inside the transaction that creates the very first account. */
 	afterFirstUser: ((teamId: string) => Promise<void>) | undefined;
@@ -69,6 +70,7 @@ export class UserService {
 		this.#logins = new LoginThrottle(this.#clock);
 		this.#loginsByIp = new LoginThrottle(this.#clock, 30);
 		this.#requests = new LoginThrottle(this.#clock, 10);
+		this.#signupMails = new LoginThrottle(this.#clock, 3, HOUR_MS);
 	}
 
 	#iso = () => new Date(this.#clock()).toISOString();
@@ -78,7 +80,6 @@ export class UserService {
 		email: string | null;
 		name: string;
 		passwordHash: string | null;
-		verified?: boolean;
 	}): Promise<{ user: UserRecord; teamId: string }> {
 		const at = this.#iso();
 		const { users, teams } = this.deps.repos;
@@ -86,7 +87,6 @@ export class UserService {
 			const user: UserRecord = {
 				id: newId(),
 				email: input.email,
-				emailVerifiedAt: input.verified ? at : null,
 				name: userNameSchema.parse(input.name),
 				passwordHash: input.passwordHash,
 				createdAt: at
@@ -104,34 +104,75 @@ export class UserService {
 		});
 	}
 
-	/** Creates an unverified account and mails the verification link. The first account ever also gets the demo data. */
-	async signup(input: SignupInput, request: RequestInfo): Promise<void> {
+	/**
+	 * Tells whether the address has an account. For an unknown one it mails a signup link, unless
+	 * the address already got its quota, and the caller answers "sent" either way.
+	 */
+	async identify(rawEmail: string, request: RequestInfo): Promise<{ known: boolean }> {
+		const email = emailSchema.parse(rawEmail);
+		this.#throttleRequest('identify', request);
+		const { users } = this.deps.repos;
+		if (await users.findByEmail(email)) return { known: true };
+		const key = email.toLowerCase();
+		if (this.#signupMails.blocked(key)) return { known: false };
+		this.#signupMails.record(key);
+		const next = safeNext(request.next);
+		await users.expireSignupTokens(email, this.#iso());
+		const token = newToken();
+		await users.insertSignupToken(
+			hashToken(token),
+			email,
+			next,
+			new Date(this.#clock() + SIGNUP_TTL_MS).toISOString(),
+			this.#iso()
+		);
+		this.#send({
+			to: email,
+			subject: 'Finish creating your Briefline account',
+			text: `Hi,\n\nChoose a name and a password to finish creating your Briefline account:\n${request.baseUrl}/signup/${token}\n\nThe link works once and expires in 1 hour. If you did not ask for it, ignore this message.\n`
+		});
+		return { known: false };
+	}
+
+	/** Reads a signup link without using it up: mail scanners open links. */
+	async peekSignup(token: string): Promise<{ email: string; next: string } | null> {
+		const link = await this.deps.repos.users.peekSignupToken(hashToken(token), this.#iso());
+		return link && { email: link.email, next: safeNext(link.next) };
+	}
+
+	/** Creates the account a signup link was mailed for. The first account ever also gets the demo data. */
+	async completeSignup(
+		token: string,
+		input: SignupInput,
+		request: Pick<RequestInfo, 'ip'>
+	): Promise<LoggedIn & { next: string }> {
+		// Validated before the link is consumed, so a short password does not burn it.
 		const data = signupSchema.parse(input);
 		this.#throttleRequest('signup', request);
 		const passwordHash = await hashPassword(data.password, this.options.passwordParams);
 		const { users } = this.deps.repos;
 		// System scope for the whole transaction: the demo seed and the after-commit listeners it triggers act for nobody.
-		const outcome = await asSystem(() =>
+		const done = await asSystem(() =>
 			transaction(this.deps.db, async () => {
 				await advisoryLock(this.deps.db, 'users');
-				const existing = await users.findByEmail(data.email);
-				if (existing && existing.emailVerifiedAt) return { kind: 'taken' as const, user: existing };
-				// An unverified account holds no data and must not keep the address from its real owner.
-				if (existing) await users.deleteWithPersonalTeam(existing.id);
+				const link = await users.consumeSignupToken(hashToken(token), this.#iso());
+				if (!link) throw new InvalidInputError('This link is invalid or has expired');
+				if (await users.findByEmail(link.email)) throw new AccountExistsError();
 				const first = (await users.count()) === 0;
 				const created = await this.createUser({
-					email: data.email,
+					email: link.email,
 					name: data.name,
 					passwordHash
 				});
-				const issued = await this.#issueToken(created.user.id, 'verify', VERIFY_TTL_MS);
 				if (first) await this.afterFirstUser?.(created.teamId);
-				return { kind: 'new' as const, user: created.user, token: issued };
+				return { userId: created.user.id, next: safeNext(link.next) };
 			})
 		);
-		// Both outcomes answer alike, so the form cannot be used to probe which addresses have an account.
-		if (outcome.kind === 'taken') this.#mailAlreadyRegistered(outcome.user, request);
-		else this.#mailVerification(outcome.user, outcome.token, request);
+		return {
+			...(await this.options.sessions.create(done.userId)),
+			userId: done.userId,
+			next: done.next
+		};
 	}
 
 	async login(input: { email: string; password: string }, request: Pick<RequestInfo, 'ip'>) {
@@ -150,15 +191,11 @@ export class UserService {
 			this.#loginsByIp.record(ip);
 			throw new InvalidCredentialsError();
 		}
-		if (!user.emailVerifiedAt) throw new EmailNotVerifiedError();
 		this.#logins.reset(key);
 		return { ...(await this.options.sessions.create(user.id)), userId: user.id } satisfies LoggedIn;
 	}
 
-	/**
-	 * Signs in through an identity provider that has already vouched for the claims. An unverified
-	 * account holding the same address may belong to an impostor, so it loses its password and sessions first.
-	 */
+	/** Signs in through an identity provider that has already vouched for the claims. */
 	async loginWithOidc(claims: OidcClaims): Promise<LoggedIn> {
 		const { users } = this.deps.repos;
 		const userId = await asSystem(() =>
@@ -169,12 +206,6 @@ export class UserService {
 				const email = claims.emailVerified ? claims.email : null;
 				const match = email ? await users.findByEmail(email) : undefined;
 				if (match) {
-					if (!match.emailVerifiedAt) {
-						await users.clearPassword(match.id);
-						await this.options.sessions.destroyAll(match.id);
-						await users.expireAllTokens(match.id, this.#iso());
-						await users.markVerified(match.id, this.#iso());
-					}
 					await users.insertIdentity(claims.issuer, claims.subject, match.id, this.#iso());
 					return match.id;
 				}
@@ -182,8 +213,7 @@ export class UserService {
 				const created = await this.createUser({
 					email,
 					name: oidcName(claims),
-					passwordHash: null,
-					verified: email !== null
+					passwordHash: null
 				});
 				await users.insertIdentity(claims.issuer, claims.subject, created.user.id, this.#iso());
 				if (first) await this.afterFirstUser?.(created.teamId);
@@ -221,42 +251,14 @@ export class UserService {
 		return await this.deps.repos.teams.teamsOf(currentViewer().userId);
 	}
 
-	async hasUsers(): Promise<boolean> {
-		return (await this.deps.repos.users.count()) > 0;
-	}
-
-	async verifyEmail(token: string): Promise<boolean> {
-		const { users } = this.deps.repos;
-		return await transaction(this.deps.db, async () => {
-			// Signup deletes a stale unverified account under this lock; a verify must not land in between.
-			await advisoryLock(this.deps.db, 'users');
-			const userId = await users.consumeToken(hashToken(token), 'verify', this.#iso());
-			if (!userId) return false;
-			await users.markVerified(userId, this.#iso());
-			return true;
-		});
-	}
-
-	/** Sends a fresh link to an unverified account. Answers the same whether or not the address is known. */
-	async resendVerification(rawEmail: string, request: RequestInfo): Promise<void> {
-		this.#throttleRequest('resend', request);
-		const email = emailSchema.safeParse(rawEmail);
-		if (!email.success) return;
-		const { users } = this.deps.repos;
-		const user = await users.findByEmail(email.data);
-		if (!user || user.emailVerifiedAt) return;
-		await users.expireTokens(user.id, 'verify', this.#iso());
-		this.#mailVerification(user, await this.#issueToken(user.id, 'verify', VERIFY_TTL_MS), request);
-	}
-
-	/** Mails a reset link to a verified account. Answers the same whether or not the address is known. */
+	/** Mails a reset link to an account. Answers the same whether or not the address is known. */
 	async forgotPassword(rawEmail: string, request: RequestInfo): Promise<void> {
 		this.#throttleRequest('forgot', request);
 		const email = emailSchema.safeParse(rawEmail);
 		if (!email.success) return;
 		const { users } = this.deps.repos;
 		const user = await users.findByEmail(email.data);
-		if (!user?.email || !user.emailVerifiedAt) return;
+		if (!user?.email) return;
 		await users.expireTokens(user.id, 'reset', this.#iso());
 		const token = await this.#issueToken(user.id, 'reset', RESET_TTL_MS);
 		this.#send({
@@ -276,22 +278,17 @@ export class UserService {
 			const userId = await users.consumeToken(hashToken(token), 'reset', this.#iso());
 			if (!userId) throw new InvalidInputError('This link is invalid or has expired');
 			await users.setPassword(userId, passwordHash);
-			// A reset link proves control of the address.
-			await users.markVerified(userId, this.#iso());
 			await this.options.sessions.destroyAll(userId);
 			await this.options.revokeGrants(userId);
 		});
 	}
 
-	/** Removes accounts that never verified their address, and expired sessions and tokens. */
+	/** Removes expired sessions and tokens, and the throttle keys nobody asked about again. */
 	async sweep(): Promise<void> {
-		const { users } = this.deps.repos;
-		const cutoff = new Date(this.#clock() - UNVERIFIED_MAX_AGE_MS).toISOString();
-		for (const id of await users.unverifiedBefore(cutoff)) {
-			await transaction(this.deps.db, () => users.deleteWithPersonalTeam(id));
-		}
+		for (const throttle of [this.#logins, this.#loginsByIp, this.#requests, this.#signupMails])
+			throttle.purge();
 		await this.options.sessions.purge();
-		await users.purgeTokens(this.#iso());
+		await this.deps.repos.users.purgeTokens(this.#iso());
 	}
 
 	/** Resolves when every mail started so far has been handed to the mailer. */
@@ -315,25 +312,6 @@ export class UserService {
 			this.#iso()
 		);
 		return token;
-	}
-
-	#mailVerification(user: UserRecord, token: string, { baseUrl, next }: RequestInfo) {
-		const query = next && next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
-		if (!user.email) return;
-		this.#send({
-			to: user.email,
-			subject: 'Confirm your email for Briefline',
-			text: `Hi ${user.name},\n\nConfirm your email address to finish creating your Briefline account:\n${baseUrl}/verify-email/${token}${query}\n\nThe link works once and expires in 24 hours. If you did not sign up, ignore this message.\n`
-		});
-	}
-
-	#mailAlreadyRegistered(user: UserRecord, { baseUrl }: RequestInfo) {
-		if (!user.email) return;
-		this.#send({
-			to: user.email,
-			subject: 'Someone tried to sign up with your Briefline address',
-			text: `Hi ${user.name},\n\nSomeone tried to create a Briefline account with your email address, which already has one. Nothing changed. Log in at ${baseUrl}/login, or reset your password at ${baseUrl}/forgot-password if you forgot it.\n\nIf this was not you, ignore this message.\n`
-		});
 	}
 
 	/** Not awaited by callers: a reply that waits for the mail server would tell known addresses from unknown ones. */

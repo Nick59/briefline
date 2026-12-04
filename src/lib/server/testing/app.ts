@@ -26,7 +26,7 @@ export async function useTestUser(app: Container, name = 'Tester') {
 	return user;
 }
 
-/** A verified account with its personal team, ready to act as. */
+/** An account with its personal team, ready to act as. */
 export async function newUser(
 	app: Container,
 	name: string,
@@ -35,8 +35,7 @@ export async function newUser(
 	const { user } = await app.users.createUser({
 		email,
 		name,
-		passwordHash: null,
-		verified: true
+		passwordHash: null
 	});
 	return (await app.users.viewerOf(user.id))!;
 }

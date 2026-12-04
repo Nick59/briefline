@@ -187,18 +187,17 @@ describe('UserService.loginWithOidc', () => {
 		return ctx;
 	}
 	const usersNamed = (db: Parameters<typeof all>[0]) =>
-		all<{ id: string; name: string; email: string | null; email_verified_at: string | null }>(
+		all<{ id: string; name: string; email: string | null }>(
 			db,
-			'SELECT id, name, email, email_verified_at FROM users ORDER BY name'
+			'SELECT id, name, email FROM users ORDER BY name'
 		);
 
-	it('creates a verified user with a personal team for a new identity', async () => {
+	it('creates a user with a personal team for a new identity', async () => {
 		const { app } = await setup();
 		const login = await app.users.loginWithOidc(claims());
 		const [user] = await usersNamed(app.db);
 		expect(login.userId).toBe(user.id);
 		expect(user).toMatchObject({ name: 'Ada', email: 'ada@example.com' });
-		expect(user.email_verified_at).not.toBeNull();
 		expect(
 			await all(
 				app.db,
@@ -226,16 +225,15 @@ describe('UserService.loginWithOidc', () => {
 		);
 		expect(second.userId).not.toBe(first.userId);
 		const mallory = (await usersNamed(app.db)).find((u) => u.name === 'Mallory')!;
-		expect(mallory).toMatchObject({ email: null, email_verified_at: null });
+		expect(mallory).toMatchObject({ email: null });
 	});
 
-	it('links a verified address to the verified user that owns it and keeps the password', async () => {
+	it('links a verified address to the user that owns it and keeps the password', async () => {
 		const { app, user } = await setup();
 		const { user: existing } = await app.users.createUser({
 			email: 'ada@example.com',
 			name: 'Ada',
-			passwordHash: 'hash',
-			verified: true
+			passwordHash: 'hash'
 		});
 		const login = await app.users.loginWithOidc(claims());
 		expect(login.userId).toBe(existing.id);
@@ -249,38 +247,6 @@ describe('UserService.loginWithOidc', () => {
 			))!.password_hash
 		).toBe('hash');
 		expect(user).toBeDefined();
-	});
-
-	it('takes over an unverified account: password, sessions and mail links are gone, then it is linked', async () => {
-		const { app, mailer } = await setup();
-		await app.users.signup(
-			{ name: 'Ada', email: 'ada@example.com', password: 'a long password' },
-			{ baseUrl: 'http://briefline.test', ip: '1.1.1.1' }
-		);
-		await app.users.idle();
-		const link = mailer.linkTo('ada@example.com')!;
-		const [existing] = await usersNamed(app.db);
-		await run(
-			app.db,
-			`INSERT INTO login_sessions (token_hash, user_id, expires_at, created_at)
-			 VALUES ('h', :id, '2999-01-01', '2026-01-01')`,
-			{ id: existing.id }
-		);
-		const login = await app.users.loginWithOidc(claims());
-		expect(login.userId).toBe(existing.id);
-		const row = (await one<{ password_hash: string | null; email_verified_at: string | null }>(
-			app.db,
-			'SELECT password_hash, email_verified_at FROM users WHERE id = :id',
-			{ id: existing.id }
-		))!;
-		expect(row.password_hash).toBeNull();
-		expect(row.email_verified_at).not.toBeNull();
-		expect(await all(app.db, `SELECT 1 FROM login_sessions WHERE token_hash = 'h'`)).toEqual([]);
-		expect(await app.users.verifyEmail(link.split('/').pop()!)).toBe(false);
-		expect(await all(app.db, 'SELECT 1 FROM user_identities')).toHaveLength(1);
-		await expect(
-			app.users.login({ email: 'ada@example.com', password: 'a long password' }, {})
-		).rejects.toMatchObject({ status: 401 });
 	});
 
 	it('derives a valid name from the claims', async () => {

@@ -10,7 +10,6 @@ export const users = pgTable(
 	{
 		id: text().primaryKey(),
 		email: text(),
-		emailVerifiedAt: text('email_verified_at'),
 		name: text().notNull(),
 		passwordHash: text('password_hash'),
 		createdAt: text('created_at').notNull()
@@ -98,8 +97,21 @@ export const emailTokens = pgTable(
 	},
 	(t) => [
 		index('email_tokens_user').on(t.userId, t.kind),
-		check('email_tokens_kind_check', sql`${t.kind} IN ('verify', 'reset')`)
+		check('email_tokens_kind_check', sql`${t.kind} IN ('reset')`)
 	]
+);
+
+export const signupTokens = pgTable(
+	'signup_tokens',
+	{
+		tokenHash: text('token_hash').primaryKey(),
+		email: text().notNull(),
+		next: text().notNull(),
+		expiresAt: text('expires_at').notNull(),
+		usedAt: text('used_at'),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [index('signup_tokens_email').on(t.email)]
 );
 
 export const userIdentities = pgTable(

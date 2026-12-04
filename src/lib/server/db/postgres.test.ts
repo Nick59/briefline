@@ -152,7 +152,7 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		expect(members.filter((m) => m.role === 'owner')).toHaveLength(1);
 	});
 
-	it('never deletes an account that a verification landed on', async () => {
+	it('creates one account when two completions of the same address race', async () => {
 		const mailer = new FakeMailer();
 		const mailing = createContainer(db, {
 			config: testConfig(),
@@ -160,22 +160,24 @@ describe.skipIf(!url)('node-postgres pool', () => {
 			mailer,
 			passwordParams: TEST_PASSWORD_PARAMS
 		});
-		for (let i = 0; i < 10; i++) {
-			const request = (n: number) => ({ baseUrl: 'https://briefline.test', ip: `10.0.${i}.${n}` });
+		for (let i = 0; i < 5; i++) {
 			const email = `claim${i}@test.dev`;
-			const input = { name: `Claim${i}`, email, password: 'a long enough password' };
-			await mailing.users.signup(input, request(1));
+			await mailing.users.identify(email, { baseUrl: 'https://briefline.test', ip: `10.0.${i}.1` });
 			await mailing.users.idle();
 			const token = mailer.linkTo(email)!.split('/').pop()!;
-			const [verified] = await Promise.all([
-				mailing.users.verifyEmail(token),
-				mailing.users.signup({ ...input, name: `Again${i}` }, request(2))
-			]);
-			const user = await run(
-				db,
-				`SELECT 1 FROM users WHERE email = '${email}' AND email_verified_at IS NOT NULL`
+			const results = await Promise.allSettled(
+				['Ada', 'Eve'].map((name) =>
+					mailing.users.completeSignup(
+						token,
+						{ name: `${name}${i}`, password: 'a long enough password' },
+						{ ip: `10.1.${i}.1` }
+					)
+				)
 			);
-			if (verified) expect(user.changes).toBe(1);
+			expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+			expect(await run(db, `SELECT 1 FROM users WHERE email = '${email}'`)).toMatchObject({
+				changes: 1
+			});
 		}
 	});
 

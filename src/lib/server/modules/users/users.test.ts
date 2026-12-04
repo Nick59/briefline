@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { all, one, run } from '../../db/connection.ts';
 import { hashToken } from '../../auth/sessions.ts';
 import { formOf, oauthLogin, TEST_ORIGIN, testApp, viewerOfToken } from '../../testing/app.ts';
-import { RESET_TTL_MS, UNVERIFIED_MAX_AGE_MS, VERIFY_TTL_MS } from './service.ts';
+import { RESET_TTL_MS, SIGNUP_TTL_MS } from './service.ts';
 
 const base = { baseUrl: 'http://briefline.test', ip: '1.1.1.1' };
 const input = { name: 'Ada', email: 'ada@example.com', password: 'a long password' };
@@ -14,28 +14,98 @@ async function setup(seed = false) {
 	// Start with no accounts, as on a fresh install.
 	await run(ctx.app.db, 'DELETE FROM teams');
 	await run(ctx.app.db, 'DELETE FROM users');
+	const link = async (
+		email = input.email,
+		request: Partial<typeof base> & { next?: string } = {}
+	) => {
+		await ctx.app.users.identify(email, { ...base, ...request });
+		await ctx.app.users.idle();
+		return tokenOf(ctx.mailer.linkTo(email));
+	};
+	/** Requests a link and completes it: an account exists afterwards. */
 	const signup = async (extra: Partial<typeof input> = {}) => {
 		const data = { ...input, ...extra };
-		await ctx.app.users.signup(data, base);
-		await ctx.app.users.idle();
-		return data;
+		const done = await ctx.app.users.completeSignup(await link(data.email), data, base);
+		return { ...data, ...done };
 	};
-	const verify = async (email = input.email) => {
-		const token = tokenOf(ctx.mailer.linkTo(email));
-		expect(await ctx.app.users.verifyEmail(token)).toBe(true);
-	};
-	return { ...ctx, time, signup, verify };
+	return { ...ctx, time, link, signup };
 }
 
-describe('signup', () => {
-	it('creates an unverified user with a personal team and mails a verification link', async () => {
+describe('identify', () => {
+	it('sends a known address to the password step without mailing', async () => {
 		const { app, mailer, signup } = await setup();
 		await signup();
+		mailer.sent.length = 0;
+		expect(await app.users.identify('ADA@example.com', base)).toEqual({ known: true });
+		await app.users.idle();
+		expect(mailer.sent).toEqual([]);
+	});
+
+	it('mails one signup link to an unknown address and stores only its hash', async () => {
+		const { app, mailer, link } = await setup();
+		const token = await link();
+		expect(mailer.sent).toHaveLength(1);
+		expect(mailer.linkTo(input.email)).toBe(`http://briefline.test/signup/${token}`);
+		const rows = await all<{ token_hash: string; email: string }>(
+			app.db,
+			'SELECT token_hash, email FROM signup_tokens'
+		);
+		expect(rows).toEqual([{ token_hash: hashToken(token), email: input.email }]);
+	});
+
+	it('invalidates the older link when a newer one is mailed', async () => {
+		const { app, link, time } = await setup();
+		const first = await link();
+		time.now += 1000;
+		const second = await link();
+		expect(await app.users.peekSignup(first)).toBeNull();
+		expect(await app.users.peekSignup(second)).toEqual({ email: input.email, next: '/' });
+	});
+
+	it('refuses an invalid address with a validation error', async () => {
+		const { app } = await setup();
+		await expect(app.users.identify('not-an-email', base)).rejects.toThrow();
+	});
+
+	it('throttles the eleventh request from one address', async () => {
+		const { app } = await setup();
+		for (let i = 0; i < 10; i++) await app.users.identify(`u${i}@example.com`, base);
+		await expect(app.users.identify('late@example.com', base)).rejects.toMatchObject({
+			status: 429
+		});
+		await expect(
+			app.users.identify('late@example.com', { ...base, ip: '2.2.2.2' })
+		).resolves.toEqual({ known: false });
+	});
+
+	it('mails an address at most three times an hour and answers the same afterwards', async () => {
+		const { app, mailer, time } = await setup();
+		for (let i = 0; i < 3; i++) {
+			await app.users.identify(input.email, { ...base, ip: `3.3.3.${i}` });
+			await app.users.idle();
+		}
+		expect(mailer.sent).toHaveLength(3);
+		const fourth = await app.users.identify(input.email, { ...base, ip: '3.3.3.9' });
+		await app.users.idle();
+		expect(fourth).toEqual({ known: false });
+		expect(mailer.sent).toHaveLength(3);
+		time.now += 60 * 60_000 + 1;
+		await app.users.identify(input.email, { ...base, ip: '3.3.3.9' });
+		await app.users.idle();
+		expect(mailer.sent).toHaveLength(4);
+	});
+});
+
+describe('completeSignup', () => {
+	it('creates the user with a personal team and a session', async () => {
+		const { app, signup } = await setup();
+		const done = await signup();
+		expect((await app.users.viewerFor(done.token))?.name).toBe('Ada');
 		const user = (await one<Record<string, string | null>>(
 			app.db,
 			`SELECT * FROM users WHERE name = 'Ada'`
 		))!;
-		expect(user).toMatchObject({ email: 'ada@example.com', email_verified_at: null });
+		expect(user.email).toBe(input.email);
 		expect(user.password_hash).toMatch(/^scrypt\$/);
 		const teams = await all<{ is_personal: number; role: string }>(
 			app.db,
@@ -44,58 +114,79 @@ describe('signup', () => {
 			{ id: user.id }
 		);
 		expect(teams).toEqual([{ is_personal: 1, role: 'owner' }]);
-		expect(mailer.sent).toHaveLength(1);
-		expect(mailer.linkTo(input.email)).toMatch(/^http:\/\/briefline\.test\/verify-email\/[\w-]+$/);
 	});
 
-	it('carries the page the person was heading to in the verification link', async () => {
-		const { app, mailer } = await setup();
-		await app.users.signup(input, { ...base, next: '/invite/abc' });
-		await app.users.idle();
-		expect(mailer.linkTo(input.email)).toMatch(/\/verify-email\/[\w-]+\?next=%2Finvite%2Fabc$/);
+	it('works once', async () => {
+		const { app, link } = await setup();
+		const token = await link();
+		await app.users.completeSignup(token, input, base);
+		await expect(app.users.completeSignup(token, input, base)).rejects.toMatchObject({
+			status: 400
+		});
+		expect(await app.users.peekSignup(token)).toBeNull();
 	});
 
-	it('answers a taken address like a new one, mails its owner, and lets an unverified one be claimed again', async () => {
-		const { app, signup, verify, mailer } = await setup();
-		await signup();
-		await signup({ name: 'Mallory', password: 'another password' });
-		expect(await all(app.db, 'SELECT name FROM users')).toEqual([
-			expect.objectContaining({ name: 'Mallory' })
-		]);
-		await verify();
-		mailer.sent.length = 0;
-		await signup({ email: 'ADA@example.com', name: 'Eve' });
-		await app.users.idle();
-		expect(await all(app.db, 'SELECT name FROM users')).toEqual([
-			expect.objectContaining({ name: 'Mallory' })
-		]);
-		expect(mailer.sent).toHaveLength(1);
-		expect(mailer.sent[0].subject).toMatch(/tried to sign up/);
-		expect(mailer.linkTo(input.email)).not.toMatch(/verify-email/);
+	it('expires after an hour', async () => {
+		const { app, link, time } = await setup();
+		const token = await link();
+		time.now += SIGNUP_TTL_MS;
+		expect(await app.users.peekSignup(token)).toBeNull();
+		await expect(app.users.completeSignup(token, input, base)).rejects.toMatchObject({
+			status: 400
+		});
 	});
 
-	it('validates the name, the email and the password', async () => {
-		const { signup } = await setup();
-		for (const bad of [
-			{ name: '' },
-			{ name: 'a:b' },
-			{ name: 'x'.repeat(61) },
-			{ name: 'API' },
-			{ email: 'not-an-email' },
-			{ password: 'short' }
-		])
-			await expect(signup(bad)).rejects.toThrow();
+	it('peeking does not use the link up', async () => {
+		const { app, link } = await setup();
+		const token = await link();
+		await app.users.peekSignup(token);
+		await app.users.peekSignup(token);
+		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
+	});
+
+	it('does not burn the link on a short password or a bad name', async () => {
+		const { app, link } = await setup();
+		const token = await link();
+		await expect(
+			app.users.completeSignup(token, { ...input, password: 'short' }, base)
+		).rejects.toThrow();
+		await expect(
+			app.users.completeSignup(token, { ...input, name: 'a:b' }, base)
+		).rejects.toThrow();
+		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
+	});
+
+	it('refuses an address that got an account while the link waited', async () => {
+		const { app, link } = await setup();
+		const token = await link();
+		await app.users.createUser({ email: input.email, name: 'Other', passwordHash: null });
+		await expect(app.users.completeSignup(token, input, base)).rejects.toMatchObject({
+			code: 'account_exists'
+		});
+		expect(await all(app.db, `SELECT 1 FROM users WHERE name = 'Ada'`)).toEqual([]);
+	});
+
+	it('round-trips next and falls back to / for a foreign one', async () => {
+		const { app, link } = await setup();
+		const inside = await link(input.email, { next: '/invite/abc' });
+		expect(await app.users.peekSignup(inside)).toEqual({ email: input.email, next: '/invite/abc' });
+		expect((await app.users.completeSignup(inside, input, base)).next).toBe('/invite/abc');
+		const foreign = await link('eve@example.com', { next: 'https://evil.example/x' });
+		expect(await app.users.peekSignup(foreign)).toEqual({ email: 'eve@example.com', next: '/' });
+		expect((await app.users.completeSignup(foreign, input, base)).next).toBe('/');
 	});
 
 	it('creates the user and the team together or not at all', async () => {
-		const { app, signup } = await setup();
+		const { app, link } = await setup();
+		const token = await link();
 		app.users.afterFirstUser = async () => {
 			throw new Error('seed failed');
 		};
-		await expect(signup()).rejects.toThrow('seed failed');
+		await expect(app.users.completeSignup(token, input, base)).rejects.toThrow('seed failed');
 		expect(await all(app.db, 'SELECT 1 FROM users')).toEqual([]);
 		expect(await all(app.db, 'SELECT 1 FROM teams')).toEqual([]);
-		expect(await all(app.db, 'SELECT 1 FROM email_tokens')).toEqual([]);
+		app.users.afterFirstUser = undefined;
+		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
 	});
 
 	it('seeds the demo once, into the personal team of the first account', async () => {
@@ -127,92 +218,31 @@ describe('signup', () => {
 		await signup();
 		expect(await all(app.db, 'SELECT 1 FROM projects')).toEqual([]);
 	});
-
-	it('throttles signups per address', async () => {
-		const { signup } = await setup();
-		for (let i = 0; i < 10; i++)
-			await signup({ name: `U${i}`, email: `u${i}@example.com` }).catch(() => {});
-		await expect(signup({ email: 'late@example.com' })).rejects.toMatchObject({ status: 429 });
-	});
 });
 
-describe('email verification', () => {
-	it('verifies once: the link works a single time', async () => {
-		const { app, mailer, signup } = await setup();
-		await signup();
-		const token = tokenOf(mailer.linkTo(input.email));
-		expect(await app.users.verifyEmail(token)).toBe(true);
-		expect(await app.users.verifyEmail(token)).toBe(false);
-		expect(await app.users.verifyEmail('unknown')).toBe(false);
-	});
-
-	it('expires after 24 hours', async () => {
-		const { app, mailer, signup, time } = await setup();
-		await signup();
-		const token = tokenOf(mailer.linkTo(input.email));
-		time.now += VERIFY_TTL_MS;
-		expect(await app.users.verifyEmail(token)).toBe(false);
-	});
-
-	it('stores only the hash of a token', async () => {
-		const { app, mailer, signup } = await setup();
-		await signup();
-		const token = tokenOf(mailer.linkTo(input.email));
-		const rows = await all<{ token_hash: string; kind: string }>(
-			app.db,
-			'SELECT token_hash, kind FROM email_tokens'
-		);
-		expect(rows).toEqual([{ token_hash: hashToken(token), kind: 'verify' }]);
-	});
-
-	it('resends a fresh link that replaces the old one, and says nothing about unknown addresses', async () => {
-		const { app, mailer, signup, time } = await setup();
-		await signup();
-		const first = tokenOf(mailer.linkTo(input.email));
-		time.now += 1000;
-		await app.users.resendVerification(input.email, base);
-		await app.users.resendVerification('nobody@example.com', base);
-		await app.users.idle();
-		expect(mailer.sent.map((m) => m.to)).toEqual([input.email, input.email]);
-		expect(await app.users.verifyEmail(first)).toBe(false);
-		expect(await app.users.verifyEmail(tokenOf(mailer.linkTo(input.email)))).toBe(true);
-		await app.users.resendVerification(input.email, base);
-		await app.users.idle();
-		expect(mailer.sent).toHaveLength(2);
-	});
-
-	it('removes accounts that stay unverified for 7 days, with their personal team', async () => {
-		const { app, signup, verify, time } = await setup(true);
-		await signup();
-		await signup({ name: 'Bob', email: 'bob@example.com' });
-		await verify('bob@example.com');
-		time.now += UNVERIFIED_MAX_AGE_MS - 1000;
+describe('sweep', () => {
+	it('removes expired signup tokens and forgets expired throttle keys', async () => {
+		const { app, link, time } = await setup();
+		await link();
 		await app.users.sweep();
-		expect(await all(app.db, 'SELECT 1 FROM users')).toHaveLength(2);
-		time.now += 2000;
+		expect(await all(app.db, 'SELECT 1 FROM signup_tokens')).toHaveLength(1);
+		time.now += SIGNUP_TTL_MS + 1;
 		await app.users.sweep();
-		expect(
-			(await all<{ name: string }>(app.db, 'SELECT name FROM users')).map((u) => u.name)
-		).toEqual(['Bob']);
-		expect(await all(app.db, 'SELECT 1 FROM teams')).toHaveLength(1);
-		expect(await all(app.db, 'SELECT 1 FROM projects')).toEqual([]);
+		expect(await all(app.db, 'SELECT 1 FROM signup_tokens')).toEqual([]);
 	});
 });
 
 describe('login', () => {
-	it('is refused until the email is verified, after the right password', async () => {
-		const { app, signup, verify } = await setup();
+	it('signs in with the right password', async () => {
+		const { app, signup } = await setup();
 		const data = await signup();
-		await expect(app.users.login(data, base)).rejects.toMatchObject({ code: 'email_not_verified' });
-		await verify();
 		const login = await app.users.login(data, base);
 		expect((await app.users.viewerFor(login.token))?.name).toBe('Ada');
 	});
 
 	it('gives the same error for an unknown email and a wrong password', async () => {
-		const { app, signup, verify } = await setup();
+		const { app, signup } = await setup();
 		const data = await signup();
-		await verify();
 		const unknown = await app.users
 			.login({ email: 'nobody@example.com', password: data.password }, base)
 			.catch((e) => e);
@@ -224,19 +254,9 @@ describe('login', () => {
 		expect(unknown.status).toBe(401);
 	});
 
-	it('does not hint at an unverified account before the password is right', async () => {
-		const { app, signup } = await setup();
-		const data = await signup();
-		const error = await app.users
-			.login({ ...data, password: 'wrong wrong wrong' }, base)
-			.catch((e) => e);
-		expect(error.code).toBe('invalid_credentials');
-	});
-
 	it('throttles after five failures per address and email, and a success resets the count', async () => {
-		const { app, signup, verify, time } = await setup();
+		const { app, signup, time } = await setup();
 		const data = await signup();
-		await verify();
 		const bad = { ...data, password: 'wrong wrong wrong' };
 		for (let i = 0; i < 4; i++) await app.users.login(bad, base).catch(() => {});
 		await app.users.login(data, base);
@@ -249,9 +269,8 @@ describe('login', () => {
 	});
 
 	it('throttles after thirty failures from one address, whatever the email', async () => {
-		const { app, signup, verify } = await setup();
+		const { app, signup } = await setup();
 		const data = await signup();
-		await verify();
 		for (let i = 0; i < 30; i++)
 			await app.users
 				.login({ email: `nobody${i}@example.com`, password: 'wrong wrong wrong' }, base)
@@ -261,9 +280,8 @@ describe('login', () => {
 	});
 
 	it('ends the session on logout', async () => {
-		const { app, signup, verify } = await setup();
+		const { app, signup } = await setup();
 		const data = await signup();
-		await verify();
 		const { token } = await app.users.login(data, base);
 		await app.users.logout(token);
 		expect(await app.users.viewerFor(token)).toBeNull();
@@ -274,7 +292,6 @@ describe('password reset', () => {
 	const reset = async () => {
 		const ctx = await setup();
 		const data = await ctx.signup();
-		await ctx.verify();
 		await ctx.app.users.forgotPassword(data.email, base);
 		await ctx.app.users.idle();
 		return { ...ctx, data, token: tokenOf(ctx.mailer.linkTo(data.email)) };
@@ -327,14 +344,12 @@ describe('password reset', () => {
 		await expect(app.users.resetPassword(token, 'a brand new password')).resolves.toBeUndefined();
 	});
 
-	it('mails nothing for an unknown or unverified address, and answers the same', async () => {
-		const { app, mailer, signup } = await setup();
-		await signup();
+	it('mails nothing for an unknown address, and answers the same', async () => {
+		const { app, mailer } = await setup();
 		await app.users.forgotPassword('nobody@example.com', base);
-		await app.users.forgotPassword(input.email, base);
 		await app.users.forgotPassword('not an email', base);
 		await app.users.idle();
-		expect(mailer.sent.map((m) => m.subject)).toEqual(['Confirm your email for Briefline']);
+		expect(mailer.sent).toEqual([]);
 	});
 
 	it('invalidates an older reset link when a new one is asked for', async () => {
@@ -348,9 +363,8 @@ describe('password reset', () => {
 
 describe('users and viewers', () => {
 	it('builds a viewer from live team membership', async () => {
-		const { app, signup, verify } = await setup();
+		const { app, signup } = await setup();
 		const data = await signup();
-		await verify();
 		const { userId } = await app.users.login(data, base);
 		const viewer = await app.users.viewerOf(userId);
 		const personal = await one<{ id: string }>(

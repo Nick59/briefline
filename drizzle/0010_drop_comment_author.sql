@@ -1,1 +1,0 @@
-ALTER TABLE "task_comments" DROP COLUMN "author";

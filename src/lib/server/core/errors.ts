@@ -90,9 +90,10 @@ export class InvalidCredentialsError extends DomainError {
 	}
 }
 
-export class EmailNotVerifiedError extends DomainError {
+/** The address of a signup link got an account before the link was used. */
+export class AccountExistsError extends DomainError {
 	constructor() {
-		super('Verify your email address before signing in', 403, 'email_not_verified');
+		super('An account with this email address already exists', 409, 'account_exists');
 	}
 }
 

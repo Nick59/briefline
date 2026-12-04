@@ -369,7 +369,6 @@ export const passwordSchema = z
 
 export const signupSchema = z.object({
 	name: userNameSchema,
-	email: emailSchema,
 	password: passwordSchema
 });
 
