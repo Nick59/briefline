@@ -16,12 +16,21 @@ export class LoginThrottle {
 		return recent;
 	}
 
+	get size(): number {
+		return this.#hits.size;
+	}
+
 	blocked(key: string): boolean {
 		return this.#recent(key).length >= this.max;
 	}
 
 	record(key: string): void {
 		this.#hits.set(key, [...this.#recent(key), this.clock()]);
+	}
+
+	/** Drops every expired key; `#recent` only forgets the key it is asked about. */
+	purge(): void {
+		for (const key of [...this.#hits.keys()]) this.#recent(key);
 	}
 
 	reset(key: string): void {

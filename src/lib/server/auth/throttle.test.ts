@@ -21,4 +21,19 @@ describe('LoginThrottle', () => {
 		throttle.reset('k');
 		expect(throttle.blocked('k')).toBe(false);
 	});
+
+	it('purge forgets keys whose attempts have all expired and keeps live ones', () => {
+		const time = { now: 0 };
+		const throttle = new LoginThrottle(() => time.now, 1);
+		throttle.record('old');
+		time.now += 10 * 60_000;
+		throttle.record('fresh');
+		time.now += 6 * 60_000;
+		throttle.purge();
+		expect(throttle.size).toBe(1);
+		expect(throttle.blocked('fresh')).toBe(true);
+		time.now += 15 * 60_000;
+		throttle.purge();
+		expect(throttle.size).toBe(0);
+	});
 });

@@ -291,6 +291,8 @@ export class OAuthService {
 	}
 
 	async sweep(): Promise<void> {
+		for (const throttle of [this.#registrations, this.#allRegistrations, this.#tokenCalls])
+			throttle.purge();
 		await this.repo.sweep(this.#iso(), this.#iso(-UNUSED_CLIENT_MAX_AGE_MS));
 	}
 
