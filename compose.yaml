@@ -29,6 +29,26 @@ services:
       traefik.http.routers.briefline.entrypoints: ${BRIEFLINE_ENTRYPOINT:-web}
       traefik.http.services.briefline.loadbalancer.server.port: '3000'
 
+  # Local mail catcher, started when COMPOSE_PROFILES includes mail; the web inbox is at mail.<BRIEFLINE_DOMAIN>.
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: [mail]
+    restart: unless-stopped
+    environment:
+      # The app requires STARTTLS; the app trusts this certificate through NODE_EXTRA_CA_CERTS.
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/key.pem
+    volumes:
+      - ./data/mailpit:/certs:ro
+    networks:
+      - default
+      - traefik
+    labels:
+      traefik.enable: 'true'
+      traefik.http.routers.briefline-mail.rule: Host(`mail.${BRIEFLINE_DOMAIN:-briefline.localhost}`)
+      traefik.http.routers.briefline-mail.entrypoints: ${BRIEFLINE_ENTRYPOINT:-web}
+      traefik.http.services.briefline-mail.loadbalancer.server.port: '8025'
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
