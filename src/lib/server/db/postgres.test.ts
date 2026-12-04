@@ -26,7 +26,8 @@ vi.mock('$app/env/private', () => ({
 	OIDC_CLIENT_SECRET: undefined,
 	OIDC_NAME: undefined,
 	BRIEFLINE_MAIL_FILE: undefined,
-	BRIEFLINE_SECRET_KEY: undefined
+	BRIEFLINE_SECRET_KEY: undefined,
+	BRIEFLINE_REQUEST_LIMIT: undefined
 }));
 
 // Real connections run transactions in parallel, which PGlite's single connection cannot show.
