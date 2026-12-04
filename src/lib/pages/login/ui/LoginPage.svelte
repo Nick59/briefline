@@ -10,64 +10,53 @@
 		next: string;
 		oidc: string | null;
 		notice: string | null;
-		form?: { error?: string; code?: string; email?: string; resent?: boolean } | null;
+		form?: { error?: string; email?: string; sent?: boolean } | null;
 	}
 
 	let { next, notice, oidc, form }: Props = $props();
 
 	const NOTICES: Record<string, string> = {
-		'check-email': 'Check your inbox: we sent you a link to confirm your email address.',
-		verified: 'Your email address is confirmed. You can sign in now.',
 		reset: 'Your password has changed. Sign in with the new one.',
 		'invalid-link': 'That link is invalid or has expired.',
+		'account-exists': 'That address already has an account. Continue to sign in.',
 		'oidc-failed': 'Single sign-on did not work. Try again, or sign in with your password.'
 	};
-	const signup = $derived(
-		resolve('/signup') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
+	const retry = $derived(
+		resolve('/login') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
 	);
 </script>
 
-<AuthCard title="Sign in">
-	{#if notice && NOTICES[notice]}
-		<p class="text-sm" role="status">{NOTICES[notice]}</p>
-	{/if}
-	<form method="POST" action="?/login" use:enhance class="grid gap-4">
-		<input type="hidden" name="next" value={next} />
-		<Field label="Email" for="email">
-			<Input
-				id="email"
-				name="email"
-				type="email"
-				required
-				autocomplete="email"
-				value={form?.email ?? ''}
-			/>
-		</Field>
-		<Field label="Password" for="password">
-			<Input
-				id="password"
-				name="password"
-				type="password"
-				required
-				autocomplete="current-password"
-				aria-invalid={form?.error ? 'true' : undefined}
-			/>
-		</Field>
-		{#if form?.error}<p class="text-sm text-danger" role="alert">{form.error}</p>{/if}
-		<Button type="submit">Sign in</Button>
-		{#if form?.code === 'email_not_verified'}
-			<Button type="submit" formaction="?/resend" variant="outline">Resend the email</Button>
-		{/if}
-		{#if form?.resent}
-			<p class="text-sm" role="status">If the account needs it, a new link is on its way.</p>
-		{/if}
-	</form>
-	{#if oidc}<SsoButton name={oidc} {next} />{/if}
-	{#snippet footer()}
-		<p>
-			<a class="underline" href={resolve('/forgot-password')}>Forgot your password?</a>
+{#if form?.sent}
+	<AuthCard title="Check your inbox" description="We sent a link to {form.email}.">
+		<p class="text-sm" role="status">
+			Open it to finish creating your account. The link works once and expires in one hour.
 		</p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() plus a same-site next -->
-		<p>No account yet? <a class="underline" href={signup}>Sign up</a></p>
-	{/snippet}
-</AuthCard>
+		{#snippet footer()}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() plus a same-site next -->
+			<p><a class="underline" href={retry}>Use a different email</a></p>
+		{/snippet}
+	</AuthCard>
+{:else}
+	<AuthCard title="Continue to Briefline" description="Enter your email to sign in or sign up.">
+		{#if notice && NOTICES[notice]}
+			<p class="text-sm" role="status">{NOTICES[notice]}</p>
+		{/if}
+		<form method="POST" use:enhance class="grid gap-4">
+			<input type="hidden" name="next" value={next} />
+			<Field label="Email" for="email">
+				<Input
+					id="email"
+					name="email"
+					type="email"
+					required
+					autocomplete="email"
+					value={form?.email ?? ''}
+					aria-invalid={form?.error ? 'true' : undefined}
+				/>
+			</Field>
+			{#if form?.error}<p class="text-sm text-danger" role="alert">{form.error}</p>{/if}
+			<Button type="submit">Continue</Button>
+		</form>
+		{#if oidc}<SsoButton name={oidc} {next} />{/if}
+	</AuthCard>
+{/if}

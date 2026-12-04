@@ -12,13 +12,13 @@ const OAUTH_CLIENT_PATHS = ['/oauth/register', '/oauth/token', '/oauth/revoke'];
 const PUBLIC_PATHS = [
 	'/login',
 	'/login/oidc',
+	'/login/password',
 	'/login/oidc/callback',
-	'/signup',
 	'/logout',
 	'/forgot-password',
 	...OAUTH_CLIENT_PATHS
 ];
-const PUBLIC_PREFIXES = ['/invite/', '/verify-email/', '/reset-password/', '/.well-known/'];
+const PUBLIC_PREFIXES = ['/invite/', '/signup/', '/reset-password/', '/.well-known/'];
 const FORM_TYPE = /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)/i;
 const isPublic = (path: string) =>
 	PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
@@ -60,9 +60,7 @@ const respond: Handle = async ({ event, resolve }) => {
 		if (viewer) return await runAs(viewer, () => resolve(event));
 		// Without a viewer every scoped query fails, so public pages can only touch their own data.
 		if (isPublic(path)) return await resolve(event);
-		if (await app.users.hasUsers())
-			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
-		redirect(303, '/signup');
+		redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
 
 	// Agents do not send Origin; browsers do. A foreign Origin means another site is calling us.

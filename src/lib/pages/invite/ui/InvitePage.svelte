@@ -20,11 +20,7 @@
 			<Button type="submit" class="w-full">Join team</Button>
 		</form>
 	{:else}
-		<div class="grid gap-2">
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() plus a same-site next -->
-			<Button href={resolve('/login') + query} class="w-full">Log in</Button>
-			<Button href={resolve('/signup') + query} variant="outline" class="w-full">Sign up</Button>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		</div>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() plus a same-site next -->
+		<Button href={resolve('/login') + query} class="w-full">Continue</Button>
 	{/if}
 </AuthCard>
