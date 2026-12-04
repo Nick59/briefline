@@ -40,6 +40,11 @@ export default defineConfig({
 			DATABASE_URL: databaseUrl,
 			BRIEFLINE_ATTACHMENTS_DIR: `${dataDir}/attachments`,
 			BRIEFLINE_MAIL_FILE: MAIL_FILE,
+			// Empty values win over a developer's .env, so mail goes to the file the specs read.
+			// Every spec shares one client address and signs in through the throttled identify step.
+			BRIEFLINE_REQUEST_LIMIT: '1000',
+			SMTP_HOST: '',
+			SMTP_FROM: '',
 			PM_SEED_DEMO: 'true',
 			PM_PUBLIC_URL: BASE_URL
 		}

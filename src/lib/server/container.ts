@@ -133,7 +133,8 @@ export function createContainer(
 		revokeGrants: (userId) => oauthRepo.deleteAllOf(userId),
 		mailer,
 		clock,
-		passwordParams
+		passwordParams,
+		requestLimit: Number(env.BRIEFLINE_REQUEST_LIMIT) || undefined
 	});
 
 	const profile = new ProfileService(deps, users);

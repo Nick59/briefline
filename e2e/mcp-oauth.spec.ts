@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
+import { completeSignup, requestSignupLink } from './mail.ts';
 import { approve, authorizeUrl, exchange, pkce, registerClient, type Tokens } from './oauth.ts';
 
 const initialize = {
@@ -81,4 +82,27 @@ test('the consent page refuses an unregistered redirect address without redirect
 	await page.goto(url.href);
 	await expect(page.getByText('Cannot connect this application')).toBeVisible();
 	expect(page.url()).toContain('/oauth/authorize');
+});
+
+test('an unknown person sent to authorize registers by mail and lands back on it', async ({
+	browser
+}, testInfo) => {
+	const context = await browser.newContext({
+		baseURL: BASE_URL,
+		storageState: { cookies: [], origins: [] }
+	});
+	const page = await context.newPage();
+	const user = {
+		name: 'Newcomer',
+		email: `mcp-${testInfo.project.name}-${Date.now()}@e2e.test`,
+		password: 'mcp long password'
+	};
+	const clientId = await registerClient('E2E new person');
+	await page.goto(authorizeUrl(clientId, pkce().challenge));
+	await page.waitForURL(/\/login\?next=/);
+	await requestSignupLink(page, user.email);
+	await completeSignup(page, user);
+	await page.waitForURL(/\/oauth\/authorize\?/);
+	await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+	await context.close();
 });

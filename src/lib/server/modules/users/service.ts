@@ -43,6 +43,8 @@ export interface UserServiceOptions {
 	mailer: Mailer;
 	clock?: () => number;
 	passwordParams?: ScryptParams;
+	/** Mail-triggering requests per address and quarter hour; only the browser tests raise it. */
+	requestLimit?: number;
 }
 
 export interface LoggedIn {
@@ -69,7 +71,7 @@ export class UserService {
 		this.#clock = options.clock ?? Date.now;
 		this.#logins = new LoginThrottle(this.#clock);
 		this.#loginsByIp = new LoginThrottle(this.#clock, 30);
-		this.#requests = new LoginThrottle(this.#clock, 10);
+		this.#requests = new LoginThrottle(this.#clock, options.requestLimit ?? 10);
 		this.#signupMails = new LoginThrottle(this.#clock, 3, HOUR_MS);
 	}
 

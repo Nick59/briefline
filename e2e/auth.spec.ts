@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USER } from './env.ts';
-import { confirmEmail, signIn, signUp } from './mail.ts';
+import { completeSignup, lastMailLink, register, requestSignupLink, signIn } from './mail.ts';
 import { bearerHeaders } from './oauth.ts';
 
 // Each flow starts signed out; the shared session of the other specs is never touched.
@@ -11,14 +11,12 @@ const unique = (label: string, project: string) =>
 
 test.describe('accounts', () => {
 	test('offers no single sign-on button while no provider is configured', async ({ page }) => {
-		for (const path of ['/login', '/signup']) {
-			await page.goto(path);
-			await expect(page.getByRole('heading')).toBeVisible();
-			await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
-		}
+		await page.goto('/login');
+		await expect(page.getByRole('heading')).toBeVisible();
+		await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
 	});
 
-	test('signs up, confirms the email, signs in and gets a personal team to create projects in', async ({
+	test('registers through the mailed link and gets a personal team to create projects in', async ({
 		page
 	}, testInfo) => {
 		const user = {
@@ -26,32 +24,76 @@ test.describe('accounts', () => {
 			email: unique('grace', testInfo.project.name),
 			password: 'another long password'
 		};
-		await signUp(page, user);
-		await expect(page.getByRole('status')).toContainText('Check your inbox');
-
-		// A sign-in before the email is confirmed is refused, and offers to resend it.
-		await signIn(page, user);
-		await expect(page.getByRole('alert')).toContainText('Verify your email');
-		await expect(page.getByRole('button', { name: 'Resend the email' })).toBeVisible();
-
-		await confirmEmail(page, user.email);
-		await signIn(page, user);
+		await register(page, user);
 		await page.waitForURL('/');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Grace');
 		await expect(page.getByText('Storefront')).toHaveCount(0);
 	});
 
+	test('shows the email read-only on the password step and Change account goes back', async ({
+		page
+	}) => {
+		await page.goto('/login');
+		await page.getByLabel('Email').fill(USER.email);
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.waitForURL(/\/login\/password/);
+		await expect(page.getByLabel('Email')).toHaveValue(USER.email);
+		await expect(page.getByLabel('Email')).toHaveJSProperty('readOnly', true);
+		await page.getByRole('link', { name: 'Change account' }).click();
+		await page.waitForURL(/\/login$/);
+		await expect(page.getByLabel('Email')).toHaveValue('');
+		await page.goto('/login/password');
+		await page.waitForURL(/\/login(\?|$)/);
+	});
+
 	test('refuses a wrong password with one generic message', async ({ page }) => {
 		await signIn(page, { email: USER.email, password: 'definitely wrong' });
 		await expect(page.getByRole('alert')).toHaveText('Wrong email or password');
-		await signIn(page, { email: 'nobody@e2e.test', password: 'definitely wrong' });
-		await expect(page.getByRole('alert')).toHaveText('Wrong email or password');
+	});
+
+	test('sends the password step to the sign-in page without the email cookie', async ({ page }) => {
+		await page.goto('/login/password?next=%2Fsettings');
+		await page.waitForURL(/\/login\?next=%2Fsettings/);
+	});
+
+	test('a used signup link leads to the invalid-link notice', async ({ page }, testInfo) => {
+		const user = {
+			name: 'Reuse',
+			email: unique('reuse', testInfo.project.name),
+			password: 'a reused long password'
+		};
+		await register(page, user);
+		const link = lastMailLink(user.email);
+		await page.context().clearCookies();
+		await page.goto(link);
+		await page.waitForURL(/\/login\?notice=invalid-link/);
+		await expect(page.getByRole('status')).toContainText('invalid or has expired');
+	});
+
+	test('sends a signed-in person away from the login, password and signup pages', async ({
+		page
+	}, testInfo) => {
+		const user = {
+			name: 'Signed',
+			email: unique('signed', testInfo.project.name),
+			password: 'a signed in password'
+		};
+		await page.goto('/login');
+		await requestSignupLink(page, user.email);
+		const link = lastMailLink(user.email);
+		await completeSignup(page, user);
+		for (const path of ['/login', '/login/password', link.replace(/^https?:\/\/[^/]+/, '')]) {
+			await page.goto(path);
+			await page.waitForURL('/');
+		}
 	});
 
 	test('keeps the page it came from through sign-in', async ({ page }) => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/login\?next=%2Fsettings/);
 		await page.getByLabel('Email').fill(USER.email);
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.waitForURL(/\/login\/password\?next=%2Fsettings/);
 		await page.getByLabel('Password').fill(USER.password);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForURL('/settings');
@@ -82,9 +124,7 @@ test.describe('accounts', () => {
 			email: unique('linus', testInfo.project.name),
 			password: 'yet another password'
 		};
-		await signUp(page, user);
-		await confirmEmail(page, user.email);
-		await signIn(page, user);
+		await register(page, user);
 		await page.waitForURL('/');
 		expect((await page.goto('/projects/SHOP'))?.status()).toBe(404);
 		expect((await page.request.get('/projects/SHOP/events')).status()).toBe(404);

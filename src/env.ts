@@ -20,7 +20,8 @@ const names = [
 	'OIDC_CLIENT_SECRET',
 	'OIDC_NAME',
 	'BRIEFLINE_MAIL_FILE',
-	'BRIEFLINE_DEBUG_TICKETING'
+	'BRIEFLINE_DEBUG_TICKETING',
+	'BRIEFLINE_REQUEST_LIMIT'
 ] as const;
 
 export const variables = defineEnvVars(

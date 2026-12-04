@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
-import { confirmEmail } from './mail.ts';
+import { completeSignup, requestSignupLink } from './mail.ts';
 import { bearerHeaders } from './oauth.ts';
 
 test('an invited person joins a team through the link and loses it when removed', async ({
@@ -42,7 +42,7 @@ test('an invited person joins a team through the link and loses it when removed'
 	const link = await page.getByTestId('invite-link').inputValue();
 	expect(link).toContain('/invite/');
 
-	// Bob has no account: the link leads through signup, email confirmation and sign-in back to the invite.
+	// Bob has no account: the link leads through a mailed signup link back to the invite.
 	const context = await browser.newContext({
 		baseURL: BASE_URL,
 		storageState: { cookies: [], origins: [] }
@@ -50,16 +50,9 @@ test('an invited person joins a team through the link and loses it when removed'
 	const guest = await context.newPage();
 	await guest.goto(link);
 	await expect(guest.getByRole('heading', { name: `Join Acme ${label}` })).toBeVisible();
-	await guest.getByRole('link', { name: 'Sign up' }).click();
-	await guest.getByLabel('Name').fill(bob.name);
-	await guest.getByLabel('Email').fill(bob.email);
-	await guest.getByLabel('Password').fill(bob.password);
-	await guest.getByRole('button', { name: 'Sign up' }).click();
-	await guest.waitForURL(/\/login\?notice=check-email/);
-	await confirmEmail(guest, bob.email);
-	await guest.getByLabel('Email').fill(bob.email);
-	await guest.getByLabel('Password').fill(bob.password);
-	await guest.getByRole('button', { name: 'Sign in' }).click();
+	await guest.getByRole('link', { name: 'Continue' }).click();
+	await requestSignupLink(guest, bob.email);
+	await completeSignup(guest, bob);
 	await guest.waitForURL(/\/invite\//);
 	await guest.getByRole('button', { name: 'Join team' }).click();
 	await guest.waitForURL(BASE_URL + '/');
