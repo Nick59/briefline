@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
 	emailSchema,
+	PASSWORD_MAX,
 	passwordSchema,
 	signupSchema,
 	userNameSchema,
@@ -220,10 +221,10 @@ export class UserService {
 		if (this.#logins.blocked(key) || this.#loginsByIp.blocked(ip)) throw new TooManyAttemptsError();
 		const user = email.success ? await this.deps.repos.users.findByEmail(email.data) : undefined;
 		// Hash against a dummy for an unknown account so the response time does not tell it apart.
-		const matches = await verifyPassword(
-			input.password,
-			user?.passwordHash ?? (await this.#dummy())
-		);
+		// Checked before hashing: scrypt would otherwise run on a body of any size.
+		const matches =
+			input.password.length <= PASSWORD_MAX &&
+			(await verifyPassword(input.password, user?.passwordHash ?? (await this.#dummy())));
 		if (!user?.activatedAt || !user.passwordHash || !matches) {
 			this.#logins.record(key);
 			this.#loginsByIp.record(ip);

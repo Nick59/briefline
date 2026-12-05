@@ -330,6 +330,24 @@ describe('login', () => {
 		expect(unknown.status).toBe(401);
 	});
 
+	it('refuses a password over 200 characters like a wrong one, and counts it as a failure', async () => {
+		const { app, signup } = await setup();
+		const data = await signup();
+		const long = { ...data, password: 'a'.repeat(201) };
+		const wrong = await app.users
+			.login({ ...data, password: 'wrong wrong wrong' }, base)
+			.catch((e) => e);
+		const tooLong = await app.users.login(long, base).catch((e) => e);
+		expect([tooLong.status, tooLong.code, tooLong.message]).toEqual([
+			wrong.status,
+			wrong.code,
+			wrong.message
+		]);
+		for (let i = 0; i < 2; i++) await app.users.login(long, base).catch(() => {});
+		await expect(app.users.login(long, base)).rejects.toMatchObject({ status: 401 });
+		await expect(app.users.login(data, base)).rejects.toMatchObject({ status: 429 });
+	});
+
 	it('throttles after five failures per address and email, and a success resets the count', async () => {
 		const { app, signup, time } = await setup();
 		const data = await signup();
