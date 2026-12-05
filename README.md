@@ -71,14 +71,14 @@ the `data/` folder for the images. Run `make` to list every target.
 ## Accounts and teams
 
 Sign-in starts with the email address. A known address goes on to its password; an unknown one gets a link by email
-(valid one hour, once) to choose a name and a password, which also proves the address
+(valid one hour, once). The link opens a page to choose a password (at least 10 characters, with a strength check), which also proves the address; then `/welcome` asks for a name, a role and comfort with code
 (configure `SMTP_*`; in development, without it, the link is printed in the server log). Each account has a personal team, and every
 project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. A password reset signs the account out everywhere and revokes its agent (OAuth) grants.
 
 ### Single sign-on
 
-Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (and `BRIEFLINE_SECRET_KEY`) to add "Sign in with ..."
+Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` to add "Sign in with ..."
 to the login pages for any OpenID Connect provider (authorization code flow with PKCE). Register
 `<PM_PUBLIC_URL>/login/oidc/callback` as the redirect URI. A person who signs in is matched by provider and subject.
 Otherwise, if the provider reports a verified email that an existing account uses, the identity is linked to it.
@@ -286,8 +286,8 @@ created on the fly, and `DELETE /mcp` with the header marks the session ended.
 
 ### User profile
 
-On first launch the dashboard asks for your name, role, comfort with code and preferred language for briefs
-(there is a Profile entry in the sidebar to edit it later). There is one profile per install. Agents get it in the
+After you choose a password at signup, `/welcome` asks for your name, role and comfort with code. The Profile entry in
+the sidebar edits it later, including the preferred language for briefs. Each account has its own profile. Agents get it in the
 MCP `initialize` instructions once set, so they adapt their tone and how technical their briefs are. Over REST,
 `GET /api/v1/profile` (`get_user_profile`) returns `{ profile, guidance }`.
 `update_user_profile` (`PUT /api/v1/profile`) sets it. The Claude-based `translate_spec` also writes briefs for this
@@ -311,7 +311,7 @@ stage (Dev, Test, Deploy), then Done; an epic follows its current stage the same
 remotely the default is used and the sync job records it. Each push is a **sync job**: visible in the sync log, with
 its error, and retryable.
 
-Set `BRIEFLINE_SECRET_KEY` (32 bytes, base64 or hex) before saving API keys:
+`BRIEFLINE_SECRET_KEY` is required in production and encrypts the API keys. Generate it (32 bytes, base64 or hex) with:
 
 ```bash
 openssl rand -base64 32
