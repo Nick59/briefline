@@ -14,6 +14,7 @@ import { ConflictError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { requireProject, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
+import { placeBefore, renumber } from '../planning/ordering.ts';
 import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
 
 export class ProjectService {
@@ -124,12 +125,8 @@ export class ProjectService {
 			const before = beforeProject ? await this.get(beforeProject) : null;
 			if (before?.id === project.id) return project;
 			await advisoryLock(db, 'projects');
-			const order = (await repos.projects.list()).filter((p) => p.id !== project.id);
-			const index = before ? order.findIndex((p) => p.id === before.id) : order.length;
-			order.splice(index, 0, project);
-			for (const [position, p] of order.entries()) {
-				if (p.position !== position) await repos.projects.setPosition(p.id, position);
-			}
+			const order = placeBefore(await repos.projects.list(), project, before);
+			await renumber(order, (id, position) => repos.projects.setPosition(id, position));
 			return await this.get(project.id);
 		});
 	}

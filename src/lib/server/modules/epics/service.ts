@@ -20,6 +20,7 @@ import {
 	planningLookup,
 	type PlanningLookup
 } from '../planning/lookup.ts';
+import { placeBefore, renumber } from '../planning/ordering.ts';
 import { toSpecSummary } from '../specs/summary.ts';
 import type { SpecService } from '../specs/service.ts';
 import type { TaskService } from '../tasks/service.ts';
@@ -253,14 +254,8 @@ export class EpicService {
 				throw new InvalidInputError('beforeEpic must belong to the same project');
 			if (before?.id === epic.id) return epic;
 			await advisoryLock(db, `epics:${epic.projectId}`);
-			const order = (await repos.epics.listByProject(epic.projectId)).filter(
-				(e) => e.id !== epic.id
-			);
-			const index = before ? order.findIndex((e) => e.id === before.id) : order.length;
-			order.splice(index, 0, epic);
-			for (const [position, e] of order.entries()) {
-				if (e.position !== position) await repos.epics.setPosition(e.id, position);
-			}
+			const order = placeBefore(await repos.epics.listByProject(epic.projectId), epic, before);
+			await renumber(order, (id, position) => repos.epics.setPosition(id, position));
 			return await this.get(epic.id);
 		});
 	}
