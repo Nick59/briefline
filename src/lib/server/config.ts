@@ -1,6 +1,7 @@
 import type { OidcSettings } from './modules/users/oidc.ts';
 import { isLoopback } from './modules/oauth/redirect-uri.ts';
 import type { SmtpConfig } from './modules/users/mailer.ts';
+import { SECRET_KEY_ENV } from './crypto/secrets.ts';
 
 export interface ServerConfig {
 	databaseUrl: string;
@@ -24,6 +25,9 @@ export function readConfig(
 	if (production && !env.PM_PUBLIC_URL) throw new Error('PM_PUBLIC_URL must be set in production');
 	if (production && !(env.SMTP_HOST && env.SMTP_FROM))
 		throw new Error('SMTP_HOST and SMTP_FROM must be set in production');
+	// The password login step seals its cookie with this key, so every login fails without it.
+	if (production && !env[SECRET_KEY_ENV])
+		throw new Error(`${SECRET_KEY_ENV} must be set in production`);
 	const issuer = env.OIDC_ISSUER;
 	// A plain-http issuer would let the network read or alter the login exchange.
 	if (production && issuer?.startsWith('http:') && !isLoopback(issuer))

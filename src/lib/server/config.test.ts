@@ -39,7 +39,12 @@ describe('readConfig', () => {
 		});
 	});
 
-	const production = { PM_PUBLIC_URL: 'https://b.example', SMTP_HOST: 'smtp', SMTP_FROM: 'a@b.c' };
+	const production = {
+		PM_PUBLIC_URL: 'https://b.example',
+		SMTP_HOST: 'smtp',
+		SMTP_FROM: 'a@b.c',
+		BRIEFLINE_SECRET_KEY: 'key'
+	};
 
 	it('refuses to start in production without a public URL', () => {
 		expect(() => readConfig({ ...production, PM_PUBLIC_URL: '' }, true)).toThrow('PM_PUBLIC_URL');
@@ -48,6 +53,12 @@ describe('readConfig', () => {
 
 	it('refuses to start in production without SMTP', () => {
 		expect(() => readConfig({ PM_PUBLIC_URL: 'https://b.example' }, true)).toThrow('SMTP_HOST');
+	});
+
+	it('refuses to start in production without the secret key', () => {
+		expect(() => readConfig({ ...production, BRIEFLINE_SECRET_KEY: undefined }, true)).toThrow(
+			'BRIEFLINE_SECRET_KEY must be set in production'
+		);
 	});
 
 	it('refuses a plain-http issuer in production unless it is loopback', () => {

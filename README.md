@@ -56,7 +56,7 @@ Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the ser
 
 > **Required in production** (`NODE_ENV=production`, as in the Docker image): the server refuses to start without
 > `PM_PUBLIC_URL` and `SMTP_HOST` + `SMTP_FROM`. SMTP on any port but 465 must offer STARTTLS. Set
-> `BRIEFLINE_SECRET_KEY` as well when you save ticketing API keys or use single sign-on. With Docker Compose, put these
+> `BRIEFLINE_SECRET_KEY` as well: the password login step seals its cookie with it, so every login fails without it. With Docker Compose, put these
 > in `.env`.
 
 ## Run with Docker and Traefik
@@ -413,7 +413,7 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | —                                                         | OpenID Connect single sign-on; all three enable it (https issuer in production)  |
 | `OIDC_NAME`                                           | `SSO`                                                     | Label of the button: "Sign in with ..."                                          |
 | `ADDRESS_HEADER`                                      | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients        |
-| `BRIEFLINE_SECRET_KEY`                                | —                                                         | Encrypts API keys saved on ticketing connections                                 |
+| `BRIEFLINE_SECRET_KEY`                                | —                                                         | Required in production; seals login cookies and encrypts ticketing API keys      |
 | `BRIEFLINE_DEBUG_TICKETING`                           | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)        |
 | `ANTHROPIC_API_KEY`                                   | —                                                         | Use Claude for human briefs                                                      |
 | `PM_BRIEF_MODEL`                                      | `claude-opus-5-5`                                         | Claude model for briefs                                                          |
