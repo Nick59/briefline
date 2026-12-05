@@ -5,7 +5,7 @@ import { clearLoginEmail, setLoginEmail } from '#lib/server/http/login-email.ts'
 import { safeNext } from '#lib/server/http/safe-next.ts';
 import { app, baseUrl } from '#lib/server/runtime.ts';
 
-const NOTICES = new Set(['reset', 'invalid-link', 'account-exists', 'oidc-failed']);
+const NOTICES = new Set(['reset', 'invalid-link', 'oidc-failed']);
 
 export const load: PageServerLoad = ({ url, locals, cookies }) => {
 	const next = safeNext(url.searchParams.get('next'));
@@ -31,7 +31,7 @@ export const actions: Actions = {
 			return formFailure(error, { email });
 		}
 		if (!known) return { sent: true, email: email.trim() };
-		setLoginEmail(event.cookies, event.url, email.trim());
+		setLoginEmail(event.cookies, event.url, app().secrets, email.trim());
 		redirect(303, `/login/password?next=${encodeURIComponent(next)}`);
 	}
 };

@@ -45,6 +45,7 @@ export default defineConfig({
 			BRIEFLINE_REQUEST_LIMIT: '1000',
 			SMTP_HOST: '',
 			SMTP_FROM: '',
+			BRIEFLINE_SECRET_KEY: Buffer.alloc(32, 9).toString('base64'),
 			PM_SEED_DEMO: 'true',
 			PM_PUBLIC_URL: BASE_URL
 		}
