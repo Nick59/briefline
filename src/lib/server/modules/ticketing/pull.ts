@@ -1,8 +1,3 @@
-import {
-	mappingKeyForTask,
-	mappingKeyFromState,
-	stagesFor
-} from '#lib/shared/domain/status-mapping.ts';
 import { TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
@@ -10,28 +5,16 @@ import type { PlanningLookup } from '../planning/lookup.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import type { CommentService } from '../comments/service.ts';
-import type { EpicService } from '../epics/service.ts';
-import type { TaskService } from '../tasks/service.ts';
 import { asSystem } from '../../core/viewer.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
-import { hashDescription } from './description-hash.ts';
-import type { RemoteTicket } from './provider.ts';
+import { pullEpic, pullTask, type PullImportContext, type PullServices } from './pull-epic.ts';
 import type { TicketingRepositories } from './repositories.ts';
 
 const TICK_MS = 60_000;
-const OWN_FOOTERS = ['from Briefline._', 'from the AI project dashboard._'];
-const DESCRIPTION_HEADER = '**Briefline task description';
 
 type PullListener = (projectId: string, status: PullStatus) => void;
 
 const idle = (): PullStatus => ({ running: false, lastPulledAt: null, updated: 0, error: null });
-
-interface Services {
-	tasks: TaskService;
-	epics: EpicService;
-	comments: CommentService;
-}
 
 /** Reads linked tickets and writes their changes into Briefline; the ticket always wins. */
 export class TicketPullService {
@@ -43,6 +26,7 @@ export class TicketPullService {
 	#status = new Map<string, PullStatus>();
 	#listeners = new Set<PullListener>();
 	#inFlight = new Set<Promise<void>>();
+	readonly #imports: PullImportContext;
 
 	constructor(
 		private readonly deps: ServiceDeps,
@@ -52,9 +36,11 @@ export class TicketPullService {
 		>,
 		private readonly planning: PlanningLookup,
 		private readonly connections: TicketingConnectionService,
-		private readonly services: Services,
+		private readonly services: PullServices,
 		private readonly clock: () => number
-	) {}
+	) {
+		this.#imports = { repos, services };
+	}
 
 	/** `onTick` rides on the same timer for housekeeping that has nothing to do with tickets. */
 	start(onTick?: () => Promise<void>) {
@@ -147,13 +133,13 @@ export class TicketPullService {
 					const epicRef = epic.externalRef;
 					if (hasOwnRef(epicRef, resolved))
 						updated += await this.#guarded(project, epic, null, epicRef, failures, () =>
-							this.#pullEpic(resolved, epicRef, epic)
+							pullEpic(this.#imports, resolved, epicRef, epic)
 						);
 					for (const task of await this.planning.listTasksByEpic(epic.id)) {
 						const taskRef = task.externalRef;
 						if (hasOwnRef(taskRef, resolved))
 							updated += await this.#guarded(project, epic, task, taskRef, failures, () =>
-								this.#pullTask(project, resolved, taskRef, task)
+								pullTask(this.#imports, project, resolved, taskRef, task)
 							);
 					}
 				}
@@ -223,95 +209,6 @@ export class TicketPullService {
 			});
 			return 0;
 		}
-	}
-
-	async #fetch(resolved: ResolvedConnection, ref: ExternalRef): Promise<RemoteTicket> {
-		return await resolved.provider.fetchTicket!({ ...resolved.context, ref, mapped: null });
-	}
-
-	async #pullEpic(resolved: ResolvedConnection, ref: ExternalRef, epic: Epic): Promise<number> {
-		const remote = await this.#fetch(resolved, ref);
-		const input: { title?: string; summary?: string } = {};
-		const title = remote.title.trim();
-		if (title && title !== epic.title) input.title = title;
-		const description = remote.description?.trim();
-		if (description && description !== epic.summary) input.summary = description;
-		if (!Object.keys(input).length) return 0;
-		await this.services.epics.update(epic.id, input, null);
-		return 1;
-	}
-
-	async #pullTask(
-		project: Project,
-		resolved: ResolvedConnection,
-		ref: ExternalRef,
-		task: Task
-	): Promise<number> {
-		const remote = await this.#fetch(resolved, ref);
-		const input: {
-			title?: string;
-			description?: string;
-			stages?: Task['stages'];
-		} = {};
-		const title = remote.title.trim();
-		if (title && title !== task.title) input.title = title;
-		const description = await this.#remoteDescriptionEdit(resolved, ref, task, remote);
-		if (description && description !== task.description) input.description = description;
-		if (remote.state && !task.cancelledAt && !task.blockedAt) {
-			const current = mappingKeyForTask(task.stages);
-			const key = mappingKeyFromState(remote.state, project.ticketing.statusMapping, current);
-			if (key && key !== current) input.stages = stagesFor(key);
-		}
-		let changed = 0;
-		if (Object.keys(input).length) {
-			await this.services.tasks.update(task.id, input, null);
-			changed = 1;
-		}
-		return changed + (await this.#importComments(resolved, ref, task, remote));
-	}
-
-	/**
-	 * The ticket's description, only when it changed there since Briefline last wrote or read it.
-	 * Otherwise the ticket holds a stale copy (Plane returns plain text, not our markdown) and the
-	 * Briefline text stays.
-	 */
-	async #remoteDescriptionEdit(
-		resolved: ResolvedConnection,
-		ref: ExternalRef,
-		task: Task,
-		remote: RemoteTicket
-	): Promise<string | undefined> {
-		const connectionId = resolved.connection.id;
-		const hash = hashDescription(remote.description);
-		const known = await this.repos.descriptionHashes.get(task.id, connectionId, ref.key);
-		if (known === hash) return undefined;
-		await this.repos.descriptionHashes.set(task.id, connectionId, ref.key, hash);
-		// A first sight of the ticket only fills an empty Briefline description.
-		if (known === undefined && task.description.trim()) return undefined;
-		return remote.description?.trim() || undefined;
-	}
-
-	async #importComments(
-		resolved: ResolvedConnection,
-		ref: ExternalRef,
-		task: Task,
-		remote: RemoteTicket
-	): Promise<number> {
-		let imported = 0;
-		const connectionId = resolved.connection.id;
-		const sorted = [...remote.comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-		for (const comment of sorted) {
-			const known = await this.repos.ticketComments.hasRemote(connectionId, ref.key, comment.id);
-			if (known) continue;
-			if (OWN_FOOTERS.some((footer) => comment.body.includes(footer))) continue;
-			if (comment.body.startsWith(DESCRIPTION_HEADER)) continue;
-			const added = await this.services.comments.add(task.id, { body: comment.body }, null, {
-				nickname: comment.author
-			});
-			await this.repos.ticketComments.insert(added.id, connectionId, ref.key, comment.id);
-			imported++;
-		}
-		return imported;
 	}
 }
 
