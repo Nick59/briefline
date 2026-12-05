@@ -6,6 +6,7 @@
 	import { Badge } from '#lib/shared/ui/primitives/badge/index.js';
 	import { quickJump } from '../model/state.svelte.ts';
 	import { readRecent, rememberRecent } from '../model/recent.ts';
+	import { searchTickets } from '../model/search.ts';
 	import type { TicketHit } from '../model/types.ts';
 
 	const DEBOUNCE_MS = 120;
@@ -38,14 +39,6 @@
 		});
 	}
 
-	async function search(text: string, signal?: AbortSignal): Promise<TicketHit[]> {
-		const response = await fetch(`/quick-jump?query=${encodeURIComponent(text)}&limit=8`, {
-			signal
-		});
-		if (!response.ok) throw new Error(String(response.status));
-		return (await response.json()) as TicketHit[];
-	}
-
 	function onWindowKeydown(event: KeyboardEvent) {
 		if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
 			event.preventDefault();
@@ -71,7 +64,7 @@
 		const controller = new AbortController();
 		const run = async () => {
 			try {
-				hits = await search(text, controller.signal);
+				hits = await searchTickets(text, controller.signal);
 				failed = false;
 				active = 0;
 				settledQuery = text;
@@ -104,7 +97,7 @@
 	async function submit() {
 		if (!trimmed || settledQuery === trimmed) return choose(items[active]);
 		try {
-			await choose((await search(trimmed))[0]);
+			await choose((await searchTickets(trimmed))[0]);
 		} catch {
 			failed = true;
 		}
