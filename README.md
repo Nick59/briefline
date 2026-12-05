@@ -368,6 +368,36 @@ through a single form action (`run`, see `shared/lib/run-operation.ts`).
 
 Services emit **domain events**; the activity log and ticket sync subscribe to them.
 
+### Server slices
+
+`src/lib/server/modules` is split into slices. Each slice owns its tables:
+
+| Slice               | Modules                                            | Tables                                                                                                |
+| ------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Identity            | users, teams, profile, `auth/`                     | users, teams, team_members, team_invites, login_sessions, email_tokens, user_identities, user_profile |
+| Planning            | projects, epics, tasks, specs, questions, comments | projects, epics, tasks, specs, spec_versions, epic_questions, question_messages, task_comments        |
+| Ticket sync         | ticketing                                          | ticketing_connections, sync_jobs, ticket_comments, ticket_description_hashes                          |
+| Agents and activity | sessions, activity, presence, inbox                | activity, activity_counter, agent_sessions, session_cursors, agent_presence, inbox, inbox_acks        |
+| Attachments         | attachments                                        | attachments                                                                                           |
+| OAuth               | oauth                                              | oauth_clients, oauth_codes, oauth_tokens                                                              |
+
+Rules:
+
+1. A module reads or writes only its own tables.
+2. A module calls another module only through its `service.ts` or a small exported read port (for Planning,
+   `planning/lookup.ts`), never through another module's `repos.*` or `repository.ts`.
+3. Cross-domain reactions go through the event bus.
+
+Exception: a module may `JOIN` another slice's table read-only as a read model, to show a name or filter by
+visibility in one query. It never writes another slice's table. The current read-model joins:
+
+- `activity/repository.ts` and `inbox/repository.ts` join `tasks`, `epics` and `projects` (Planning).
+- `sessions/session-queries.ts` joins `projects` (Planning) and reads `activity` (same slice).
+- `comments/repository.ts` and `questions/repository.ts` read `users.name` for author names (Identity), as does
+  `core/author.ts` for the `*_user_id` columns of tasks.
+- `projects/repository.ts` joins `ticketing_connections` for the provider name (Ticket sync).
+- `core/viewer.ts` (`projectVisible`, `epicVisible`, `taskVisible`) reads `projects`, `epics` and `tasks` to scope every query to the viewer's teams.
+
 ## Design tokens
 
 `src/lib/shared/config/tokens/tokens.css` defines three tiers: primitives (`--p-*` palette and scales), semantic tokens
