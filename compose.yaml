@@ -30,6 +30,7 @@ services:
       traefik.http.services.briefline.loadbalancer.server.port: '3000'
 
   # Local mail catcher, started when COMPOSE_PROFILES includes mail; the web inbox is at mail.<BRIEFLINE_DOMAIN>.
+  # Its web UI has no authentication: anyone who reaches that host reads every signup and reset link. Local use only.
   mailpit:
     image: axllent/mailpit:latest
     profiles: [mail]
