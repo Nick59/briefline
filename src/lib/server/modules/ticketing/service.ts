@@ -16,7 +16,7 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic, requireProject } from '../../core/lookup.ts';
+import { requireEpic, requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { asSystem } from '../../core/viewer.ts';
 import type { TaskService } from '../tasks/service.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
@@ -56,6 +56,7 @@ export class TicketSyncService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly planning: PlanningLookup,
 		private readonly registry: TicketProviderRegistry,
 		private readonly connections: TicketingConnectionService,
 		private readonly tasks: TaskService,
@@ -90,7 +91,7 @@ export class TicketSyncService {
 
 	/** Pushes the current epic status now, even when automatic sync is off. */
 	async syncEpic(epicIdOrKey: string, actor: string): Promise<SyncJob> {
-		const epic = await requireEpic(this.deps.repos, epicIdOrKey);
+		const epic = await requireEpic(this.planning, epicIdOrKey);
 		if (!epic.externalRef) throw new InvalidInputError(`Epic ${epic.key} has no linked ticket`);
 		const job = await this.#enqueue(
 			epic,
@@ -117,12 +118,12 @@ export class TicketSyncService {
 	async #onEvent(event: DomainEvent) {
 		if (!SYNC_TRIGGERS.has(event.type) || !event.epicId || event.source === TICKET_SYNC_SOURCE)
 			return;
-		const project = await this.deps.repos.projects.find(event.projectId);
+		const project = await this.planning.findProject(event.projectId);
 		if (!project?.ticketing.connectionId || !project.ticketing.autoSync) return;
-		const epic = await this.deps.repos.epics.find(event.epicId);
+		const epic = await this.planning.findEpic(event.epicId);
 		if (!epic) return;
 		if (event.type === 'epic.created') {
-			for (const task of await this.deps.repos.tasks.listByEpic(epic.id)) {
+			for (const task of await this.planning.listTasksByEpic(epic.id)) {
 				if (task.externalRef)
 					await this.#enqueueDescription(
 						{
@@ -169,7 +170,7 @@ export class TicketSyncService {
 				event.type === 'task.restored') &&
 			event.taskId
 		) {
-			const task = await this.deps.repos.tasks.find(event.taskId);
+			const task = await this.planning.findTask(event.taskId);
 			if (task?.externalRef?.provider === project.ticketing.provider) {
 				void this.#background(
 					await this.#enqueue(
@@ -185,7 +186,7 @@ export class TicketSyncService {
 
 	async #enqueueComment(event: DomainEvent, project: Project, epic: Epic) {
 		if (!event.taskId) return;
-		const task = await this.deps.repos.tasks.find(event.taskId);
+		const task = await this.planning.findTask(event.taskId);
 		if (!task?.externalRef || task.externalRef.provider !== project.ticketing.provider) return;
 		await this.#enqueueSync(project, epic, task, 'sync_comment', {
 			commentId: 'commentId' in event.data ? event.data.commentId : ''
@@ -194,7 +195,7 @@ export class TicketSyncService {
 
 	async #enqueueDescription(event: DomainEvent, project: Project, epic: Epic) {
 		if (!event.taskId) return;
-		const task = await this.deps.repos.tasks.find(event.taskId);
+		const task = await this.planning.findTask(event.taskId);
 		if (!task?.externalRef || task.externalRef.provider !== project.ticketing.provider) return;
 		if (
 			!task.description.trim() &&
@@ -263,7 +264,7 @@ export class TicketSyncService {
 	}
 
 	async #epicUpdate(epic: Epic, comment: string | null): Promise<TicketUpdate> {
-		const progress = computeProgress(await this.deps.repos.tasks.listByEpic(epic.id));
+		const progress = computeProgress(await this.planning.listTasksByEpic(epic.id));
 		const summary = `Progress ${progress.percent}%${progress.currentStage ? ` · current stage: ${STAGE_LABELS[progress.currentStage]}` : ''}`;
 		return {
 			status: progress.status,
@@ -296,7 +297,7 @@ export class TicketSyncService {
 
 	async #dashboardUrl(epic: Epic, task?: Task): Promise<string | null> {
 		if (!this.options.publicUrl) return null;
-		const project = await requireProject(this.deps.repos, epic.projectId);
+		const project = await requireProject(this.planning, epic.projectId);
 		const base = `${this.options.publicUrl.replace(/\/+$/, '')}/projects/${project.key}/epics/${epic.key}`;
 		return task ? `${base}/tasks/${task.key}` : base;
 	}
@@ -360,7 +361,7 @@ export class TicketSyncService {
 		result: SyncJob
 	) {
 		if (this.#connectionChanged(job, project, result)) return;
-		const task = job.taskId ? await this.deps.repos.tasks.find(job.taskId) : undefined;
+		const task = job.taskId ? await this.planning.findTask(job.taskId) : undefined;
 		if (!task || task.externalRef?.provider !== ref.provider || task.externalRef.key !== ref.key) {
 			result.status = 'skipped';
 			result.lastError = 'Task no longer exists or its linked ticket changed';
@@ -399,7 +400,7 @@ export class TicketSyncService {
 		result: SyncJob
 	) {
 		if (this.#connectionChanged(job, project, result)) return;
-		const task = job.taskId ? await this.deps.repos.tasks.find(job.taskId) : undefined;
+		const task = job.taskId ? await this.planning.findTask(job.taskId) : undefined;
 		if (!task || task.externalRef?.provider !== ref.provider || task.externalRef.key !== ref.key) {
 			result.status = 'skipped';
 			result.lastError = 'Task no longer exists or its linked ticket changed';
@@ -475,7 +476,7 @@ export class TicketSyncService {
 		);
 		// Read the current comment at execution time: queued edits and retries must never
 		// recreate deleted comments or replace a newer body with an old event snapshot.
-		const comment = await this.deps.repos.comments.find(commentId);
+		const comment = await this.planning.findComment(commentId);
 		if (comment || mappedRemoteId !== undefined) {
 			const remoteId = await provider.syncComment(
 				{ ...context, ref, mapped: null },
@@ -504,7 +505,7 @@ export class TicketSyncService {
 		if (job.status === 'succeeded') return job;
 		const { ref, update } = job.payload as { ref: ExternalRef; update: TicketUpdate };
 		const provider = this.registry.get(job.provider);
-		const project = await repos.projects.find(job.projectId);
+		const project = await this.planning.findProject(job.projectId);
 		const result: SyncJob = { ...job, attempts: job.attempts + 1, message: null, updatedAt: now() };
 
 		if (!provider || !project) {

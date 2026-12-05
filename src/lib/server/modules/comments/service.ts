@@ -4,7 +4,12 @@ import type { Task, TaskComment } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ForbiddenError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic, requireTask } from '../../core/lookup.ts';
+import {
+	requireEpic,
+	requireTask,
+	planningLookup,
+	type PlanningLookup
+} from '../planning/lookup.ts';
 import { currentViewer, systemSource, viewerUserId } from '../../core/viewer.ts';
 
 type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_deleted';
@@ -12,7 +17,11 @@ type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_de
 const MAX_STORED = 500;
 
 export class CommentService {
-	constructor(private readonly deps: ServiceDeps) {}
+	readonly #lookup: PlanningLookup;
+
+	constructor(private readonly deps: ServiceDeps) {
+		this.#lookup = planningLookup(deps.repos);
+	}
 
 	/**
 	 * A null actor is internal work, which must run under `asSystem` with a source. Only the ticket sync
@@ -25,7 +34,7 @@ export class CommentService {
 		external?: { nickname: string | null }
 	): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
-		const task = await requireTask(this.deps.repos, taskIdOrKey);
+		const task = await requireTask(this.#lookup, taskIdOrKey);
 		const source = actor === null ? systemSource() : undefined;
 		if (actor === null && !source)
 			throw new ForbiddenError('Only internal jobs write without an actor');
@@ -94,11 +103,11 @@ export class CommentService {
 					? `Only the person can ${verb} a person's comment`
 					: `Only ${this.#who(comment)} can ${verb} this comment`
 			);
-		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
+		return { task: await requireTask(this.#lookup, comment.taskId), comment };
 	}
 
 	async #emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string | null) {
-		const epic = await requireEpic(this.deps.repos, task.epicId);
+		const epic = await requireEpic(this.#lookup, task.epicId);
 		await this.deps.events.emit({
 			type,
 			projectId: epic.projectId,

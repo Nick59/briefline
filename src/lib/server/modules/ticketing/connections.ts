@@ -18,7 +18,8 @@ import { SecretError, type SecretBox } from '../../crypto/secrets.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, DomainError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireProject, requireTeam } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
+import { requireTeam } from '../../core/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import { validateHeaders, type HeaderEntry } from './headers.ts';
@@ -75,6 +76,7 @@ function validateFields(
 export class TicketingConnectionService {
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly planning: PlanningLookup,
 		private readonly registry: TicketProviderRegistry,
 		private readonly secrets: SecretBox,
 		private readonly options: ConnectionOptions
@@ -175,7 +177,7 @@ export class TicketingConnectionService {
 		projectIdOrKey: string,
 		override: { connectionId?: string; target?: Record<string, string> } = {}
 	): Promise<TicketingState[]> {
-		const project = await requireProject(this.deps.repos, projectIdOrKey);
+		const project = await requireProject(this.planning, projectIdOrKey);
 		const connectionId = override.connectionId ?? project.ticketing.connectionId;
 		if (!connectionId) throw new InvalidInputError('Select a ticketing connection first');
 		try {
@@ -209,7 +211,7 @@ export class TicketingConnectionService {
 		const data = setProjectTicketingSchema.parse(input);
 		const { repos, events } = this.deps;
 		return await transaction(this.deps.db, async () => {
-			const current = await requireProject(repos, projectIdOrKey, true);
+			const current = await requireProject(this.planning, projectIdOrKey, true);
 			const autoSync = data.autoSync ?? current.ticketing.autoSync;
 			const autoPull = data.autoPull ?? current.ticketing.autoPull;
 			const pullMinutes = data.pullMinutes ?? current.ticketing.pullMinutes;

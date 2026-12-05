@@ -5,7 +5,7 @@ import { PRESENCE_OFFLINE_MS, PRESENCE_ONLINE_MS } from '#lib/shared/domain/cons
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { currentSessionId } from '../../core/request-context.ts';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../activity/constants.ts';
@@ -40,7 +40,8 @@ export interface LastSessionQuery extends Paging {
 export class SessionService {
 	constructor(
 		private readonly deps: ServiceDeps,
-		private readonly activity: ActivityService
+		private readonly activity: ActivityService,
+		private readonly planning: PlanningLookup
 	) {}
 
 	/** Creates a session and returns its id. An existing id is left as it is. */
@@ -178,7 +179,9 @@ export class SessionService {
 		const { repos } = this.deps;
 		const id = await repos.sessions.latestId({
 			actor: query.actor,
-			projectId: query.project ? (await requireProject(repos, query.project)).id : undefined,
+			projectId: query.project
+				? (await requireProject(this.planning, query.project)).id
+				: undefined,
 			excludeId: currentSessionId()
 		});
 		return id ? await this.get(id, { limit: query.limit, offset: query.offset }) : null;

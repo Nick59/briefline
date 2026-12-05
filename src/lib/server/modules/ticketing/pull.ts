@@ -6,6 +6,7 @@ import {
 import { TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
+import type { PlanningLookup } from '../planning/lookup.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
@@ -44,6 +45,7 @@ export class TicketPullService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly planning: PlanningLookup,
 		private readonly connections: TicketingConnectionService,
 		private readonly services: Services,
 		private readonly clock: () => number
@@ -69,7 +71,7 @@ export class TicketPullService {
 	}
 
 	async #tick() {
-		const due = (await this.deps.repos.projects.list()).filter((project) => {
+		const due = (await this.planning.listProjects()).filter((project) => {
 			const { autoPull, pullMinutes, connectionId } = project.ticketing;
 			if (!autoPull || !connectionId) return false;
 			const last = this.#lastRun.get(project.id);
@@ -80,13 +82,13 @@ export class TicketPullService {
 	}
 
 	async status(projectId: string): Promise<PullStatus> {
-		const project = await this.deps.repos.projects.find(projectId);
+		const project = await this.planning.findProject(projectId);
 		return { ...((project && this.#status.get(project.id)) ?? idle()) };
 	}
 
 	/** Whether the project has a connection whose provider can pull tickets. */
 	async canPull(projectId: string): Promise<boolean> {
-		const project = await this.deps.repos.projects.find(projectId);
+		const project = await this.planning.findProject(projectId);
 		return Boolean(project && (await this.connections.forProject(project))?.provider.fetchTicket);
 	}
 
@@ -102,13 +104,13 @@ export class TicketPullService {
 	}
 
 	async pullProject(projectId: string) {
-		const project = await this.deps.repos.projects.find(projectId);
+		const project = await this.planning.findProject(projectId);
 		if (project?.ticketing.autoPull) await this.#pull(project);
 	}
 
 	/** Starts a pull at once, even when autoPull is off or the interval has not passed, and returns without waiting for it. */
 	async pullNow(projectId: string): Promise<PullStatus> {
-		const project = await this.deps.repos.projects.find(projectId);
+		const project = await this.planning.findProject(projectId);
 		if (!project) throw new NotFoundError('Project', projectId);
 		if (!(await this.canPull(project.id)))
 			throw new ConflictError('This project has no ticketing connection that supports pulling.');
@@ -136,13 +138,13 @@ export class TicketPullService {
 			const resolved = await this.connections.forProject(project);
 			if (resolved?.provider.fetchTicket) {
 				pulled = true;
-				for (const epic of await this.deps.repos.epics.listByProject(project.id)) {
+				for (const epic of await this.planning.listEpicsByProject(project.id)) {
 					const epicRef = epic.externalRef;
 					if (hasOwnRef(epicRef, resolved))
 						updated += await this.#guarded(project, epic, null, epicRef, failures, () =>
 							this.#pullEpic(resolved, epicRef, epic)
 						);
-					for (const task of await this.deps.repos.tasks.listByEpic(epic.id)) {
+					for (const task of await this.planning.listTasksByEpic(epic.id)) {
 						const taskRef = task.externalRef;
 						if (hasOwnRef(taskRef, resolved))
 							updated += await this.#guarded(project, epic, task, taskRef, failures, () =>

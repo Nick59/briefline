@@ -12,13 +12,18 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
-import { requireProject, requireTeam } from '../../core/lookup.ts';
+import { requireProject, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
+import { requireTeam } from '../../core/lookup.ts';
 
 export class ProjectService {
+	readonly #lookup: PlanningLookup;
+
 	constructor(
 		private readonly deps: ServiceDeps,
 		private readonly afterDelete: () => void | Promise<void> = () => {}
-	) {}
+	) {
+		this.#lookup = planningLookup(deps.repos);
+	}
 
 	async list(): Promise<ProjectSummary[]> {
 		const { repos } = this.deps;
@@ -39,7 +44,7 @@ export class ProjectService {
 	}
 
 	async get(idOrKey: string): Promise<Project> {
-		return await requireProject(this.deps.repos, idOrKey);
+		return await requireProject(this.#lookup, idOrKey);
 	}
 
 	async create(input: CreateProjectInput, actor: string): Promise<Project> {
@@ -85,7 +90,7 @@ export class ProjectService {
 	async update(idOrKey: string, input: UpdateProjectInput, actor: string): Promise<Project> {
 		const data = updateProjectSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
-			const current = await requireProject(this.deps.repos, idOrKey, true);
+			const current = await requireProject(this.#lookup, idOrKey, true);
 			const project: Project = {
 				...current,
 				name: data.name ?? current.name,

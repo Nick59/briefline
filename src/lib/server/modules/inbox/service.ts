@@ -4,7 +4,7 @@ import { transaction } from '../../db/connection.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { now } from '../../core/ids.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { currentViewer } from '../../core/viewer.ts';
 import { MAX_ACTIVITY_LIST_SIZE } from '../activity/constants.ts';
 import type { InboxTarget } from './repository.ts';
@@ -23,7 +23,10 @@ const TASK_ACTIONS = new Set([
 ]);
 
 export class InboxService {
-	constructor(private readonly deps: ServiceDeps) {
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly planning: PlanningLookup
+	) {
 		// Must be created after ActivityService: its before-commit step has to number the entries first.
 		deps.events.subscribe(async (event) => {
 			const target: InboxTarget | null =
@@ -56,13 +59,13 @@ export class InboxService {
 		const rows = await repos.inbox.list(
 			ack,
 			agent,
-			project ? (await requireProject(repos, project)).id : undefined
+			project ? (await requireProject(this.planning, project)).id : undefined
 		);
 		const items: InboxItem[] = [];
 		for (const row of rows) {
-			const task = row.taskId ? await repos.tasks.find(row.taskId) : undefined;
-			const epic = await repos.epics.find(row.epicId ?? task?.epicId ?? '');
-			const owner = epic && (await repos.projects.find(epic.projectId));
+			const task = row.taskId ? await this.planning.findTask(row.taskId) : undefined;
+			const epic = await this.planning.findEpic(row.epicId ?? task?.epicId ?? '');
+			const owner = epic && (await this.planning.findProject(epic.projectId));
 			if (!epic || !owner) continue;
 			const page = await repos.activity.list({
 				...(task ? { taskId: task.id } : { epicId: epic.id, actionPrefix: 'question.' }),
@@ -96,7 +99,7 @@ export class InboxService {
 		return await repos.inbox.count(
 			ack,
 			agent,
-			project ? (await requireProject(repos, project)).id : undefined
+			project ? (await requireProject(this.planning, project)).id : undefined
 		);
 	}
 
@@ -146,10 +149,9 @@ export class InboxService {
 	}
 
 	async #resolve(item: string): Promise<{ key: string; target: InboxTarget }> {
-		const { repos } = this.deps;
-		const task = await repos.tasks.find(item);
+		const task = await this.planning.findTask(item);
 		if (task) return { key: task.key, target: { taskId: task.id } };
-		const epic = await repos.epics.find(item);
+		const epic = await this.planning.findEpic(item);
 		if (!epic) throw new NotFoundError('Task or epic', item);
 		return { key: epic.key, target: { epicId: epic.id } };
 	}

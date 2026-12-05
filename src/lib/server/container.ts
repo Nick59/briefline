@@ -32,6 +32,7 @@ import { createMailer, type Mailer } from './modules/users/mailer.ts';
 import { createOidcClient, type OidcClient } from './modules/users/oidc.ts';
 import { UserRepository } from './modules/users/repository.ts';
 import { UserService } from './modules/users/service.ts';
+import { planningLookup } from './modules/planning/lookup.ts';
 import { ProjectRepository } from './modules/projects/repository.ts';
 import { ProjectService } from './modules/projects/service.ts';
 import { TicketSearchService } from './modules/search/service.ts';
@@ -108,13 +109,14 @@ export function createContainer(
 		invites: new InviteRepository(db)
 	};
 	const deps: ServiceDeps = { db, repos, events: new EventBus(db) };
+	const planning = planningLookup(repos);
 
 	const briefs = new BriefService(
 		config.anthropicApiKey
 			? new ClaudeTranslator(config.anthropicApiKey, config.anthropicModel)
 			: null
 	);
-	const attachments = new AttachmentService(deps, config.attachmentsDir);
+	const attachments = new AttachmentService(deps, planning, config.attachmentsDir);
 	// Rows cascade with their owner; the files are removed afterwards.
 	for (const type of ['task.deleted', 'spec.deleted', 'epic.deleted'] as const) {
 		deps.events.subscribe(
@@ -124,15 +126,15 @@ export function createContainer(
 			}
 		);
 	}
-	const activity = new ActivityService(deps);
-	const inbox = new InboxService(deps);
+	const activity = new ActivityService(deps, planning);
+	const inbox = new InboxService(deps, planning);
 	const tasks = new TaskService(deps);
 	const specs = new SpecService(deps, briefs);
 	const presence = new PresenceService(new PresenceRepository(db), { clock });
 	const comments = new CommentService(deps);
 	const epics = new EpicService(deps, tasks, specs);
 	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
-	const connections = new TicketingConnectionService(deps, registry, secrets, {
+	const connections = new TicketingConnectionService(deps, planning, registry, secrets, {
 		env,
 		fetch: fetchImpl
 	});
@@ -155,7 +157,7 @@ export function createContainer(
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
-		teams: new TeamService(deps, clock),
+		teams: new TeamService(deps, planning, clock),
 		oauth: new OAuthService(
 			db,
 			oauthRepo,
@@ -170,18 +172,24 @@ export function createContainer(
 		epics,
 		tasks,
 		comments,
-		search: new TicketSearchService(deps),
+		search: new TicketSearchService(planning),
 		specs,
 		questions: new QuestionService(deps),
 		briefs,
 		activity,
 		inbox,
-		sessions: new SessionService(deps, activity),
+		sessions: new SessionService(deps, activity, planning),
 		profile,
 		presence,
 		connections,
-		ticketPull: new TicketPullService(deps, connections, { tasks, epics, comments }, clock),
-		ticketing: new TicketSyncService(deps, registry, connections, tasks, {
+		ticketPull: new TicketPullService(
+			deps,
+			planning,
+			connections,
+			{ tasks, epics, comments },
+			clock
+		),
+		ticketing: new TicketSyncService(deps, planning, registry, connections, tasks, {
 			env,
 			fetch: fetchImpl,
 			publicUrl: env.PM_PUBLIC_URL ?? null

@@ -11,7 +11,13 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { transaction } from '../../db/connection.ts';
-import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
+import {
+	requireEpic,
+	requireProject,
+	requireTask,
+	planningLookup,
+	type PlanningLookup
+} from '../planning/lookup.ts';
 import type { BriefService } from '../briefs/service.ts';
 import { toSpecSummary } from './summary.ts';
 
@@ -22,25 +28,29 @@ const agentBrief = (brief: BriefInput, actor = 'agent'): HumanBrief => ({
 });
 
 export class SpecService {
+	readonly #lookup: PlanningLookup;
+
 	constructor(
 		private readonly deps: ServiceDeps,
 		private readonly briefs: BriefService
-	) {}
+	) {
+		this.#lookup = planningLookup(deps.repos);
+	}
 
 	async listForEpic(epicIdOrKey: string, includeTaskSpecs = false): Promise<SpecSummary[]> {
-		const epic = await requireEpic(this.deps.repos, epicIdOrKey);
+		const epic = await requireEpic(this.#lookup, epicIdOrKey);
 		return (
 			await this.deps.repos.specs.listByEpic(epic.id, includeTaskSpecs ? undefined : null)
 		).map(toSpecSummary);
 	}
 
 	async listForProject(projectIdOrKey: string): Promise<SpecSummary[]> {
-		const project = await requireProject(this.deps.repos, projectIdOrKey);
+		const project = await requireProject(this.#lookup, projectIdOrKey);
 		return (await this.deps.repos.specs.listByProject(project.id)).map(toSpecSummary);
 	}
 
 	async listForTask(taskIdOrKey: string): Promise<SpecSummary[]> {
-		const task = await requireTask(this.deps.repos, taskIdOrKey);
+		const task = await requireTask(this.#lookup, taskIdOrKey);
 		return (await this.deps.repos.specs.listByEpic(task.epicId, task.id)).map(toSpecSummary);
 	}
 
@@ -74,7 +84,7 @@ export class SpecService {
 		actor?: string
 	): Promise<Spec> {
 		return await transaction(this.deps.db, async () => {
-			await requireEpic(this.deps.repos, epicId, true);
+			await requireEpic(this.#lookup, epicId, true);
 			return await this.#insert(
 				{ epicId, projectId: null, taskId },
 				await this.deps.repos.specs.nextPosition({ epicId, taskId }),
@@ -110,7 +120,7 @@ export class SpecService {
 
 	async createForEpic(epicIdOrKey: string, input: CreateSpecInput, actor: string): Promise<Spec> {
 		return await transaction(this.deps.db, async () => {
-			const epic = await requireEpic(this.deps.repos, epicIdOrKey);
+			const epic = await requireEpic(this.#lookup, epicIdOrKey);
 			const spec = await this.insert(epic.id, null, input, actor);
 			return await this.#created(spec, actor);
 		});
@@ -122,7 +132,7 @@ export class SpecService {
 		actor: string
 	): Promise<Spec> {
 		return await transaction(this.deps.db, async () => {
-			const project = await requireProject(this.deps.repos, projectIdOrKey, true);
+			const project = await requireProject(this.#lookup, projectIdOrKey, true);
 			const spec = await this.#insert(
 				{ epicId: null, projectId: project.id, taskId: null },
 				await this.deps.repos.specs.nextPosition({ projectId: project.id }),
@@ -141,7 +151,7 @@ export class SpecService {
 
 	async createForTask(taskIdOrKey: string, input: CreateSpecInput, actor: string): Promise<Spec> {
 		return await transaction(this.deps.db, async () => {
-			const task = await requireTask(this.deps.repos, taskIdOrKey);
+			const task = await requireTask(this.#lookup, taskIdOrKey);
 			const spec = await this.insert(task.epicId, task.id, input, actor);
 			return await this.#created(spec, actor);
 		});
@@ -210,10 +220,10 @@ export class SpecService {
 	}
 
 	async #context(spec: Spec): Promise<string> {
-		const { repos } = this.deps;
-		if (!spec.epicId) return `Project "${(await requireProject(repos, spec.projectId!)).name}"`;
-		const epic = await requireEpic(repos, spec.epicId);
-		const task = spec.taskId ? await requireTask(repos, spec.taskId) : null;
+		if (!spec.epicId)
+			return `Project "${(await requireProject(this.#lookup, spec.projectId!)).name}"`;
+		const epic = await requireEpic(this.#lookup, spec.epicId);
+		const task = spec.taskId ? await requireTask(this.#lookup, spec.taskId) : null;
 		return task
 			? `Task ${task.key} "${task.title}" in epic "${epic.title}"`
 			: `Epic "${epic.title}"`;
@@ -225,8 +235,8 @@ export class SpecService {
 		actor: string
 	) {
 		const { repos } = this.deps;
-		const epic = spec.epicId ? await requireEpic(repos, spec.epicId) : null;
-		const project = epic ? null : await requireProject(repos, spec.projectId!);
+		const epic = spec.epicId ? await requireEpic(this.#lookup, spec.epicId) : null;
+		const project = epic ? null : await requireProject(this.#lookup, spec.projectId!);
 		await this.deps.events.emit({
 			type,
 			projectId: epic?.projectId ?? project!.id,

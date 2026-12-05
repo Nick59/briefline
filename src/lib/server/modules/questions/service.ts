@@ -12,7 +12,7 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic } from '../../core/lookup.ts';
+import { requireEpic, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 
 type QuestionEvent = Extract<DomainEvent, { type: `question.${string}` }>['type'];
@@ -25,7 +25,11 @@ const summarize = (markdown: string) => {
 };
 
 export class QuestionService {
-	constructor(private readonly deps: ServiceDeps) {}
+	readonly #lookup: PlanningLookup;
+
+	constructor(private readonly deps: ServiceDeps) {
+		this.#lookup = planningLookup(deps.repos);
+	}
 
 	async get(id: string, lock = false): Promise<EpicQuestion> {
 		const question = await this.deps.repos.questions.find(id, lock);
@@ -41,7 +45,7 @@ export class QuestionService {
 		const data = addEpicQuestionsSchema.parse(input);
 		const { db, repos } = this.deps;
 		return await transaction(db, async () => {
-			const epic = await requireEpic(repos, epicIdOrKey, true);
+			const epic = await requireEpic(this.#lookup, epicIdOrKey, true);
 			let position = await repos.questions.nextPosition(epic.id);
 			const created: EpicQuestion[] = [];
 			for (const item of data.questions) {
@@ -164,7 +168,7 @@ export class QuestionService {
 	}
 
 	async #epic(question: EpicQuestion): Promise<Epic> {
-		return await requireEpic(this.deps.repos, question.epicId);
+		return await requireEpic(this.#lookup, question.epicId);
 	}
 
 	async #emit(

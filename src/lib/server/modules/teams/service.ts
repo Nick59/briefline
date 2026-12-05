@@ -10,7 +10,7 @@ import {
 } from '../../core/errors.ts';
 import { newId } from '../../core/ids.ts';
 import { currentViewer } from '../../core/viewer.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 import type { Invite } from './invite-repository.ts';
 import type { Team, TeamMember } from './repository.ts';
@@ -38,6 +38,7 @@ export class TeamService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly planning: PlanningLookup,
 		clock: () => number = Date.now
 	) {
 		this.#clock = clock;
@@ -178,7 +179,7 @@ export class TeamService {
 	async moveProject(projectIdOrKey: string, targetTeamId: string): Promise<void> {
 		const { repos, events } = this.deps;
 		await transaction(this.deps.db, async () => {
-			const project = await requireProject(repos, projectIdOrKey, true);
+			const project = await requireProject(this.planning, projectIdOrKey, true);
 			const viewer = currentViewer();
 			const source = await this.#owned(project.teamId);
 			if ((await repos.teams.roleOf(targetTeamId, viewer.userId)) === undefined)
