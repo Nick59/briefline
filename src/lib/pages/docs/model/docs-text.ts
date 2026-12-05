@@ -3,17 +3,17 @@ export type AgentId = 'claude-code' | 'codex' | 'cursor' | 'gemini-cli' | 'other
 const fence = (lang: string, body: string) => '```' + lang + '\n' + body + '\n```';
 
 export const connectGuides = (url: string): Record<AgentId, string> => ({
-		'claude-code': `${fence(
-			'bash',
-			`claude mcp add --scope user --transport http briefline ${url} --header "X-Actor: myrepo:claude-code"`
-		)}
+	'claude-code': `${fence(
+		'bash',
+		`claude mcp add --scope user --transport http briefline ${url} --header "X-Actor: myrepo:claude-code"`
+	)}
 
 \`--scope user\` makes the server available in every repository. Restart Claude Code, then run \`/mcp\` and choose \`briefline\` to sign in: your browser opens a consent page and Claude Code stores the token.
 
 - Instructions: put the rules in \`~/.claude/CLAUDE.md\`. In each repository, \`CLAUDE.md\` contains \`@AGENTS.md\`.
 - Verify: run \`claude mcp list\`, or \`/mcp\` inside Claude Code. \`briefline\` should be connected.`,
 
-		codex: `Add this to \`~/.codex/config.toml\`:
+	codex: `Add this to \`~/.codex/config.toml\`:
 
 ${fence(
 	'toml',
@@ -27,7 +27,7 @@ Sign in once with \`codex mcp login briefline\`. \`codex mcp add\` is not used h
 - Instructions: put the rules in \`~/.codex/AGENTS.md\`. In each repository, \`AGENTS.md\` names the project.
 - Verify: run \`codex mcp list\`, or \`/mcp\` inside the Codex TUI.`,
 
-		cursor: `Add this to \`~/.cursor/mcp.json\` (or \`.cursor/mcp.json\` for one project):
+	cursor: `Add this to \`~/.cursor/mcp.json\` (or \`.cursor/mcp.json\` for one project):
 
 ${fence(
 	'json',
@@ -46,10 +46,10 @@ ${fence(
 - Instructions: paste the rules into Cursor's user rules (Customize, then Rules). Cursor reads \`AGENTS.md\` in each repository.
 - Verify: open Cursor's MCP settings. \`briefline\` should list its tools.`,
 
-		'gemini-cli': `${fence(
-			'bash',
-			`gemini mcp add -s user --transport http --header "X-Actor: myrepo:gemini-cli" briefline ${url}`
-		)}
+	'gemini-cli': `${fence(
+		'bash',
+		`gemini mcp add -s user --transport http --header "X-Actor: myrepo:gemini-cli" briefline ${url}`
+	)}
 
 Or add this to \`~/.gemini/settings.json\`:
 
@@ -70,7 +70,7 @@ ${fence(
 - Instructions: put the rules in \`~/.gemini/GEMINI.md\`. To read the repository's \`AGENTS.md\`, set \`"context": { "fileName": ["AGENTS.md", "GEMINI.md"] }\` in \`settings.json\`.
 - Verify: run \`gemini mcp list\`, or \`/mcp\` inside Gemini CLI.`,
 
-		other: `Point any client that supports streamable HTTP MCP at:
+	other: `Point any client that supports streamable HTTP MCP at:
 
 ${fence(
 	'text',
