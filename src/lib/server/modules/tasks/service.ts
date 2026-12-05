@@ -29,7 +29,7 @@ import { newId, now } from '../../core/ids.ts';
 import { transaction } from '../../db/connection.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
 import { systemSource } from '../../core/viewer.ts';
-import { toSpecSummary } from '../specs/repository.ts';
+import { toSpecSummary } from '../specs/summary.ts';
 
 export class TaskService {
 	constructor(private readonly deps: ServiceDeps) {}

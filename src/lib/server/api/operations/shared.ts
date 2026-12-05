@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { InvalidInputError } from '../../core/errors.ts';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../../modules/activity/repository.ts';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../../modules/activity/constants.ts';
 import type { Page } from '#lib/shared/domain/types.ts';
 
 export const ref = (what: string) => z.string().min(1).describe(`${what} id or key`);

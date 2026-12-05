@@ -14,7 +14,7 @@ import { EpicHasOpenTasksError, InvalidInputError } from '../../core/errors.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireProject } from '../../core/lookup.ts';
-import { toSpecSummary } from '../specs/repository.ts';
+import { toSpecSummary } from '../specs/summary.ts';
 import type { SpecService } from '../specs/service.ts';
 import type { TaskService } from '../tasks/service.ts';
 

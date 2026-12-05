@@ -13,7 +13,7 @@ import { newId, now } from '../../core/ids.ts';
 import { transaction } from '../../db/connection.ts';
 import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
 import type { BriefService } from '../briefs/service.ts';
-import { toSpecSummary } from './repository.ts';
+import { toSpecSummary } from './summary.ts';
 
 const agentBrief = (brief: BriefInput, actor = 'agent'): HumanBrief => ({
 	...brief,

@@ -6,7 +6,7 @@ import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { now } from '../../core/ids.ts';
 import { requireProject } from '../../core/lookup.ts';
 import { currentViewer } from '../../core/viewer.ts';
-import { MAX_ACTIVITY_LIST_SIZE } from '../activity/repository.ts';
+import { MAX_ACTIVITY_LIST_SIZE } from '../activity/constants.ts';
 import type { InboxTarget } from './repository.ts';
 
 const TASK_ACTIONS = new Set([

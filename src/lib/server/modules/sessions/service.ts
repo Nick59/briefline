@@ -8,7 +8,7 @@ import { newId, now } from '../../core/ids.ts';
 import { requireProject } from '../../core/lookup.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { currentSessionId } from '../../core/request-context.ts';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../activity/repository.ts';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../activity/constants.ts';
 import type { ActivityService, Paging } from '../activity/service.ts';
 import type { ClientInfo } from './repository.ts';
 
