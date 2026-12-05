@@ -8,15 +8,13 @@ import {
 } from '#lib/shared/domain/schemas.ts';
 import type {
 	Project,
-	ProviderSetting,
-	SecretSource,
 	TicketingConnection,
 	TicketingProject,
 	TicketingState
 } from '#lib/shared/domain/types.ts';
-import { SecretError, type SecretBox } from '../../crypto/secrets.ts';
+import type { SecretBox } from '../../crypto/secrets.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
-import { ConflictError, DomainError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
@@ -24,8 +22,16 @@ import { transaction } from '../../db/connection.ts';
 import type { ProjectService } from '../projects/service.ts';
 import type { TicketingRepositories } from './repositories.ts';
 import type { StoredConnection } from './connection-repository.ts';
-import { validateHeaders, type HeaderEntry } from './headers.ts';
-import { TicketProviderError, type ProviderContext, type TicketProvider } from './provider.ts';
+import {
+	encryptHeaders,
+	encryptSecret,
+	isUnreadable,
+	readHeaders,
+	readSecret,
+	storedHeaders
+} from './connection-secrets.ts';
+import { asProviderFailure, validateFields } from './connection-validation.ts';
+import type { ProviderContext, TicketProvider } from './provider.ts';
 import type { TicketProviderRegistry } from './registry.ts';
 
 export interface ConnectionOptions {
@@ -37,42 +43,6 @@ export interface ResolvedConnection {
 	connection: StoredConnection;
 	provider: TicketProvider;
 	context: ProviderContext;
-}
-
-/** Surfaces failures from an external system as a 502 with the provider's message. */
-function asProviderFailure(error: unknown): DomainError {
-	if (error instanceof DomainError) return error;
-	const message = error instanceof Error ? error.message : String(error);
-	const known = error instanceof TicketProviderError || error instanceof SecretError;
-	return new DomainError(
-		known ? message : `Request to the ticketing system failed: ${message}`,
-		502,
-		'provider_error'
-	);
-}
-
-function validateFields(
-	provider: TicketProvider,
-	scope: ProviderSetting['scope'],
-	values: Record<string, string>
-): Record<string, string> {
-	const fields = provider.settings.filter((s) => s.scope === scope);
-	const result: Record<string, string> = {};
-	for (const [name, raw] of Object.entries(values)) {
-		if (!fields.some((f) => f.name === name)) {
-			const allowed = fields.map((f) => f.name).join(', ') || 'none';
-			throw new InvalidInputError(
-				`Unknown ${scope}-level field '${name}' for ${provider.label}. Allowed: ${allowed}`
-			);
-		}
-		const value = raw.trim();
-		if (value) result[name] = value;
-	}
-	for (const field of fields) {
-		if (field.required && !result[field.name])
-			throw new InvalidInputError(`${field.label} is required`);
-	}
-	return result;
 }
 
 export class TicketingConnectionService {
@@ -112,8 +82,8 @@ export class TicketingConnectionService {
 			name: data.name,
 			provider: provider.id,
 			settings: validateFields(provider, 'connection', data.settings),
-			secretCiphertext: data.secret ? this.#encrypt(data.secret) : null,
-			headersCiphertext: this.#encryptHeaders(provider, data.headers ?? [], []),
+			secretCiphertext: data.secret ? encryptSecret(this.secrets, data.secret) : null,
+			headersCiphertext: encryptHeaders(this.secrets, provider, data.headers ?? [], []),
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
@@ -130,10 +100,10 @@ export class TicketingConnectionService {
 			const provider = this.#provider(current.provider);
 			let secretCiphertext = current.secretCiphertext;
 			if (data.clearSecret) secretCiphertext = null;
-			else if (data.secret) secretCiphertext = this.#encrypt(data.secret);
+			else if (data.secret) secretCiphertext = encryptSecret(this.secrets, data.secret);
 
 			const headersCiphertext = data.headers
-				? this.#encryptHeaders(provider, data.headers, this.#readHeaders(current))
+				? encryptHeaders(this.secrets, provider, data.headers, readHeaders(this.secrets, current))
 				: current.headersCiphertext;
 
 			await this.repos.connections.update({
@@ -278,29 +248,18 @@ export class TicketingConnectionService {
 
 	resolve(connection: StoredConnection, target: Record<string, string>): ResolvedConnection {
 		const provider = this.#provider(connection.provider);
-		const { value: secret } = this.#secret(connection);
+		const { value: secret } = readSecret(this.secrets, connection);
 		return {
 			connection,
 			provider,
 			context: {
 				settings: { ...connection.settings, ...target },
 				secret,
-				headers: this.#storedHeaders(connection),
+				headers: storedHeaders(this.secrets, connection),
 				env: this.options.env,
 				fetch: this.options.fetch
 			}
 		};
-	}
-
-	#secret(connection: StoredConnection): { value: string | null; source: SecretSource } {
-		if (connection.secretCiphertext && this.secrets.available) {
-			try {
-				return { value: this.secrets.decrypt(connection.secretCiphertext), source: 'stored' };
-			} catch (error) {
-				throw new TicketProviderError(error instanceof Error ? error.message : String(error));
-			}
-		}
-		return { value: null, source: 'none' };
 	}
 
 	#toView(
@@ -314,76 +273,17 @@ export class TicketingConnectionService {
 			provider: connection.provider,
 			settings: connection.settings,
 			hasSecret: Boolean(connection.secretCiphertext),
-			secretUnreadable: this.#unreadable(connection.secretCiphertext, (c) =>
-				this.secrets.decrypt(c)
-			),
-			headersUnreadable: this.#readHeaders(connection) === null,
+			secretUnreadable: isUnreadable(this.secrets, connection.secretCiphertext),
+			headersUnreadable: readHeaders(this.secrets, connection) === null,
 			secretSource: stored ? 'stored' : 'none',
-			headers: (this.#readHeaders(connection) ?? []).map(({ name }) => ({ name, hasValue: true })),
+			headers: (readHeaders(this.secrets, connection) ?? []).map(({ name }) => ({
+				name,
+				hasValue: true
+			})),
 			usedBy,
 			createdAt: connection.createdAt,
 			updatedAt: connection.updatedAt
 		};
-	}
-
-	#storedHeaders(connection: StoredConnection): HeaderEntry[] {
-		if (!connection.headersCiphertext) return [];
-		try {
-			return JSON.parse(this.secrets.decrypt(connection.headersCiphertext)) as HeaderEntry[];
-		} catch (error) {
-			throw new TicketProviderError(error instanceof Error ? error.message : String(error));
-		}
-	}
-
-	/** True when a stored ciphertext is present but cannot be decrypted, for lack of a key or with a different one. */
-	#unreadable(ciphertext: string | null, decrypt: (ciphertext: string) => string): boolean {
-		if (!ciphertext) return false;
-		if (!this.secrets.available) return true;
-		try {
-			decrypt(ciphertext);
-			return false;
-		} catch {
-			return true;
-		}
-	}
-
-	/** The stored headers, or null when they exist but cannot be read. */
-	#readHeaders(connection: StoredConnection): HeaderEntry[] | null {
-		if (!connection.headersCiphertext) return [];
-		try {
-			return this.#storedHeaders(connection);
-		} catch {
-			return null;
-		}
-	}
-
-	/** An entry without a value keeps the stored value of the header with the same name; null means the stored list is unreadable. */
-	#encryptHeaders(
-		provider: TicketProvider,
-		input: { name: string; value?: string }[],
-		stored: HeaderEntry[] | null
-	): string | null {
-		const entries = validateHeaders(
-			input.map(({ name, value }) => ({ name, value: value ?? '' })),
-			provider.reservedHeaders
-		).map((entry) => {
-			if (entry.value) return entry;
-			if (!stored)
-				throw new InvalidInputError(`${entry.name} needs a value, the saved one can't be read`);
-			const kept = stored.find((s) => s.name.toLowerCase() === entry.name.toLowerCase());
-			if (!kept) throw new InvalidInputError(`Header '${entry.name}' needs a value`);
-			return { name: entry.name, value: kept.value };
-		});
-		return entries.length ? this.#encrypt(JSON.stringify(entries)) : null;
-	}
-
-	#encrypt(secret: string): string {
-		try {
-			return this.secrets.encrypt(secret);
-		} catch (error) {
-			if (error instanceof SecretError) throw new InvalidInputError(error.message);
-			throw error;
-		}
 	}
 
 	async #require(id: string, lock: boolean | 'share' = false): Promise<StoredConnection> {
