@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operations } from '../../api/operations.ts';
+import { operations } from '../../api/operations/index.ts';
 import { createContainer } from '../../container.ts';
 import { connectProject, testApp, testConfig } from '../../testing/app.ts';
 

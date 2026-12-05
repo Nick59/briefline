@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { testApp } from '../testing/app.ts';
 import { handleMcp } from '../mcp/handler.ts';
 import { execute } from './execute.ts';
-import { operationsByName } from './operations.ts';
+import { operationsByName } from './operations/index.ts';
 import { matchRoute } from './router.ts';
 
 async function setup() {

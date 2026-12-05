@@ -361,7 +361,7 @@ lib/shared/    domain (types, zod schemas, progress math), config/tokens, ui (sh
 lib/server/    Backend (server-only): db, modules/<domain>/{repository,service}, api, mcp, http
 ```
 
-**One operations catalog** (`src/lib/server/api/operations.ts`) defines every operation once — name, HTTP route,
+**One operations catalog** (`src/lib/server/api/operations/`) defines every operation once — name, HTTP route,
 zod input, handler. The REST router (`/api/v1/[...path]`), the MCP tools, the OpenAPI document and the dashboard all
 run through it, so validation and business rules are identical for humans and agents. The dashboard calls operations
 through a single form action (`run`, see `shared/lib/run-operation.ts`).

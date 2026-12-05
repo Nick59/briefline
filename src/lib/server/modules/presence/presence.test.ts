@@ -8,7 +8,7 @@ import { all, one, type Db } from '../../db/connection.ts';
 import { testDb } from '../../testing/pglite.ts';
 import { handleMcp } from '../../mcp/handler.ts';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 
 async function setup(db?: Db, start = Date.parse('2026-01-01T00:00:00Z')) {
 	const reuse = db !== undefined;

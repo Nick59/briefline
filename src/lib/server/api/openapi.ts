@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { operations } from './operations.ts';
+import { operations } from './operations/index.ts';
 import { pathParams } from './operation.ts';
 
 type JsonSchema = Record<string, unknown> & {

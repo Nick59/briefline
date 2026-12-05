@@ -5,7 +5,7 @@ import { toast } from 'svelte-sonner';
 export type OperationResult<T = unknown> = { ok: true; result: T } | { ok: false; message: string };
 
 /**
- * Runs an API operation (see server/api/operations.ts) through the page's `run` form action,
+ * Runs an API operation (see server/api/operations/) through the page's `run` form action,
  * then refreshes the page data. Every page that uses it exports `actions` from operation-actions.ts.
  */
 export async function runOperation<T = unknown>(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { handleMcp } from '../../mcp/handler.ts';
 import { profileGuidance } from '#lib/shared/domain/profile-guidance.ts';
 import { systemPrompt, userPrompt } from '../briefs/claude-translator.ts';

@@ -1,6 +1,6 @@
 import { fail, type Actions } from '@sveltejs/kit';
 import { execute, toFailure } from '../api/execute.ts';
-import { operationsByName } from '../api/operations.ts';
+import { operationsByName } from '../api/operations/index.ts';
 import { currentViewer } from '../core/viewer.ts';
 import { app } from '../runtime.ts';
 
