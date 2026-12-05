@@ -415,6 +415,7 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 | `ADDRESS_HEADER`                                      | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients        |
 | `BRIEFLINE_SECRET_KEY`                                | —                                                         | Required in production; seals login cookies and encrypts ticketing API keys      |
 | `BRIEFLINE_DEBUG_TICKETING`                           | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)        |
+| `BRIEFLINE_ALLOW_PRIVATE_FETCH`                       | — (off)                                                   | Hostnames (comma-separated) or `true`: lets ticketing reach private addresses    |
 | `ANTHROPIC_API_KEY`                                   | —                                                         | Use Claude for human briefs                                                      |
 | `PM_BRIEF_MODEL`                                      | `claude-opus-5-5`                                         | Claude model for briefs                                                          |
 

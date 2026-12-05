@@ -118,12 +118,10 @@ export function resolveMapped(
 	};
 }
 
-export async function expectOk(response: Response, what: string, ctx: ProviderContext) {
+/** The reply body is not echoed: it comes from a user-chosen URL and would turn this into a way to read internal services. */
+export function expectOk(response: Response, what: string) {
 	if (response.ok) return;
-	const body = await response.text().catch(() => '');
-	throw new TicketProviderError(
-		`${what} failed: HTTP ${response.status} ${redact(body.slice(0, 300), ctx)}`
-	);
+	throw new TicketProviderError(`${what} failed: HTTP ${response.status}`);
 }
 
 export const TIMEOUT_MS = 10_000;

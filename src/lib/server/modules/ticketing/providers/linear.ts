@@ -35,7 +35,7 @@ async function graphql<T>(
 		body: JSON.stringify({ query, variables }),
 		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
-	await expectOk(response, 'Linear request', ctx);
+	expectOk(response, 'Linear request');
 	const result = (await response.json()) as {
 		data?: T;
 		errors?: { message: string; extensions?: { code?: string } }[];

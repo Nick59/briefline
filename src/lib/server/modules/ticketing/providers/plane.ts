@@ -66,7 +66,7 @@ function pageResults<T>(body: T[] | { results: T[] }): T[] {
 
 async function fetchProjects(ctx: ProviderContext): Promise<ProviderProject[]> {
 	const response = await request(ctx, '/projects/');
-	await expectOk(response, 'Plane list projects', ctx);
+	expectOk(response, 'Plane list projects');
 	const body = (await response.json()) as ProviderProject[] | { results: ProviderProject[] };
 	return pageResults(body).map(({ id, name, identifier }) => ({ id, name, identifier }));
 }
@@ -88,7 +88,7 @@ async function resolveProjectId(ctx: ProviderContext): Promise<string> {
 async function fetchStates(ctx: ProviderContext): Promise<ProviderState[]> {
 	const projectId = await resolveProjectId(ctx);
 	const response = await request(ctx, `/projects/${projectId}/states/`);
-	await expectOk(response, 'Plane list states', ctx);
+	expectOk(response, 'Plane list states');
 	const body = (await response.json()) as ProviderState[] | { results: ProviderState[] };
 	return pageResults(body).map(({ id, name, group }) => ({ id, name, group }));
 }
@@ -141,7 +141,7 @@ export const planeProvider: TicketProvider = {
 	},
 	async testConnection(ctx) {
 		const response = await request(ctx, '/projects/');
-		await expectOk(response, 'Plane check', ctx);
+		expectOk(response, 'Plane check');
 	},
 	listStates: fetchStates,
 	listProjects: fetchProjects,
@@ -151,7 +151,7 @@ export const planeProvider: TicketProvider = {
 			ctx,
 			`/work-items/${encodeURIComponent(ctx.ref.key)}/?expand=state`
 		);
-		await expectOk(response, 'Plane find work item', ctx);
+		expectOk(response, 'Plane find work item');
 		const item = (await response.json()) as {
 			id: string;
 			name: string;
@@ -170,7 +170,7 @@ export const planeProvider: TicketProvider = {
 			ctx,
 			`/projects/${projectId}/issues/${item.id}/comments/`
 		);
-		await expectOk(commentsResponse, 'Plane list comments', ctx);
+		expectOk(commentsResponse, 'Plane list comments');
 		const comments = pageResults(
 			(await commentsResponse.json()) as
 				| PlaneComment[]
@@ -195,7 +195,7 @@ export const planeProvider: TicketProvider = {
 	async syncComment(ctx, comment) {
 		const projectId = await resolveProjectId(ctx);
 		const lookup = await request(ctx, `/work-items/${encodeURIComponent(ctx.ref.key)}/`);
-		await expectOk(lookup, 'Plane find work item', ctx);
+		expectOk(lookup, 'Plane find work item');
 		const { id } = (await lookup.json()) as { id: string };
 		const path = `/projects/${projectId}/issues/${id}/comments/${comment.remoteId ? `${encodeURIComponent(comment.remoteId)}/` : ''}`;
 		const response = await request(ctx, path, {
@@ -210,7 +210,7 @@ export const planeProvider: TicketProvider = {
 		if (comment.body === null && response.status === 404) return null;
 		if (comment.body !== null && comment.remoteId && [404, 405, 501].includes(response.status))
 			return planeProvider.syncComment!(ctx, { ...comment, remoteId: null });
-		await expectOk(response, 'Plane comment sync', ctx);
+		expectOk(response, 'Plane comment sync');
 		if (comment.body === null) return null;
 		const data = (await response.json()) as { id: string };
 		return data.id;
@@ -218,18 +218,18 @@ export const planeProvider: TicketProvider = {
 	async pushDescription(ctx, markdown) {
 		const projectId = await resolveProjectId(ctx);
 		const lookup = await request(ctx, `/work-items/${encodeURIComponent(ctx.ref.key)}/`);
-		await expectOk(lookup, 'Plane find work item', ctx);
+		expectOk(lookup, 'Plane find work item');
 		const { id } = (await lookup.json()) as { id: string };
 		const response = await request(ctx, `/projects/${projectId}/issues/${id}/`, {
 			method: 'PATCH',
 			body: JSON.stringify({ description_html: markdownToHtml(markdown) || '<p></p>' })
 		});
-		await expectOk(response, 'Plane update description', ctx);
+		expectOk(response, 'Plane update description');
 	},
 	async push(ctx, update) {
 		const projectId = await resolveProjectId(ctx);
 		const lookup = await request(ctx, `/work-items/${encodeURIComponent(ctx.ref.key)}/`);
-		await expectOk(lookup, 'Plane find work item', ctx);
+		expectOk(lookup, 'Plane find work item');
 		const { id } = (await lookup.json()) as { id: string };
 
 		const states = await fetchStates(ctx);
@@ -244,14 +244,14 @@ export const planeProvider: TicketProvider = {
 				method: 'PATCH',
 				body: JSON.stringify({ state: state.id })
 			});
-			await expectOk(moved, 'Plane update work item', ctx);
+			expectOk(moved, 'Plane update work item');
 		}
 		if (update.comment) {
 			const commented = await request(ctx, `/projects/${projectId}/issues/${id}/comments/`, {
 				method: 'POST',
 				body: JSON.stringify({ comment_html: `<p>${escapeHtml(update.comment)}</p>` })
 			});
-			await expectOk(commented, 'Plane comment', ctx);
+			expectOk(commented, 'Plane comment');
 		}
 		return { note: mapped.note };
 	}

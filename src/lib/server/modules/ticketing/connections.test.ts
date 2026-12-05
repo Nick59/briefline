@@ -315,7 +315,7 @@ describe('custom headers', () => {
 		).rejects.toThrow(/BRIEFLINE_SECRET_KEY/);
 	});
 
-	it('masks header values in provider errors', async () => {
+	it('keeps the reply body and header values out of provider errors and logs', async () => {
 		const failing = await testApp(
 			{ BRIEFLINE_SECRET_KEY: KEY },
 			() => new Response('denied for cf-secret-value-xyz', { status: 403 })
@@ -331,7 +331,7 @@ describe('custom headers', () => {
 		const result = await failing.app.connections.test(id);
 		expect(result.ok).toBe(false);
 		expect(result.message).not.toContain('cf-secret-value-xyz');
-		expect(result.message).toContain('***');
+		expect(result.message).toBe('Plane check failed: HTTP 403');
 		expect(warn.mock.calls.flat().join(' ')).not.toContain('cf-secret-value-xyz');
 		warn.mockRestore();
 	});

@@ -89,5 +89,5 @@ async function send(ctx: TicketContext, event: string, data: object) {
 		{ method: 'POST', headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) },
 		{ json: false }
 	);
-	await expectOk(response, 'Webhook', ctx);
+	expectOk(response, 'Webhook');
 }
