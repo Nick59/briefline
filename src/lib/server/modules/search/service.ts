@@ -1,4 +1,4 @@
-import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningLookup } from '../planning/lookup.ts';
 
 export type TicketKind = 'task' | 'epic' | 'project';
 
@@ -19,10 +19,9 @@ export interface TicketHit {
 export const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 
 export class TicketSearchService {
-	constructor(private readonly deps: ServiceDeps) {}
+	constructor(private readonly planning: PlanningLookup) {}
 
 	async find(rawQuery: string, limit = 8): Promise<TicketHit[]> {
-		const { repos } = this.deps;
 		const query = rawQuery.trim();
 		if (!query) return [];
 
@@ -32,22 +31,22 @@ export class TicketSearchService {
 			if (!hits.has(id)) hits.set(id, hit);
 		};
 
-		const project = await repos.projects.find(query);
+		const project = await this.planning.findProject(query);
 		if (project && project.key === query.toUpperCase()) add(this.#projectHit(project, true));
 
-		const epic = await repos.epics.find(query);
+		const epic = await this.planning.findEpic(query);
 		if (epic && epic.key === query.toUpperCase()) add(await this.#epicHit(epic, true));
 
-		const task = await repos.tasks.find(query);
+		const task = await this.planning.findTask(query);
 		if (task && task.key === query.toUpperCase()) add(await this.#taskHit(task, true));
 
 		const externalKeys = externalCandidates(query);
-		for (const e of await repos.epics.findByExternalKey(externalKeys))
+		for (const e of await this.planning.findEpicsByExternalKey(externalKeys))
 			add(await this.#epicHit(e, true));
-		for (const t of await repos.tasks.findByExternalKey(externalKeys))
+		for (const t of await this.planning.findTasksByExternalKey(externalKeys))
 			add(await this.#taskHit(t, true));
 
-		for (const t of await repos.tasks.searchByText(escapeLike(query), limit))
+		for (const t of await this.planning.searchTasksByText(escapeLike(query), limit))
 			add(await this.#taskHit(t, false));
 		return [...hits.values()].slice(0, limit);
 	}
@@ -70,7 +69,7 @@ export class TicketSearchService {
 		epic: { projectId: string; key: string; title: string; externalRef: { key: string } | null },
 		exact: boolean
 	): Promise<TicketHit> {
-		const project = (await this.deps.repos.projects.find(epic.projectId))!;
+		const project = (await this.planning.findProject(epic.projectId))!;
 		return {
 			kind: 'epic',
 			key: epic.key,
@@ -88,8 +87,8 @@ export class TicketSearchService {
 		task: { epicId: string; key: string; title: string; externalRef: { key: string } | null },
 		exact: boolean
 	): Promise<TicketHit> {
-		const epic = (await this.deps.repos.epics.find(task.epicId))!;
-		const project = (await this.deps.repos.projects.find(epic.projectId))!;
+		const epic = (await this.planning.findEpic(task.epicId))!;
+		const project = (await this.planning.findProject(epic.projectId))!;
 		return {
 			kind: 'task',
 			key: task.key,

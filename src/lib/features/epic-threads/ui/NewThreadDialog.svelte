@@ -1,6 +1,6 @@
 <script lang="ts">
 	import MessageSquarePlusIcon from '@lucide/svelte/icons/message-square-plus';
-	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
+	import { FormatToolbar } from '#lib/shared/ui/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
 	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.js';

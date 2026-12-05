@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { connectProject, testApp, type TestApp } from '../testing/app.ts';
 import { execute } from './execute.ts';
-import { operationsByName } from './operations.ts';
+import { operationsByName } from './operations/index.ts';
 
 const run = (app: TestApp, input: object) =>
 	execute(app, operationsByName.get('pull_project_tickets')!, input, { actor: 'Nick' });

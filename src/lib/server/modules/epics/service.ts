@@ -12,9 +12,16 @@ import type { Epic, EpicDetail, EpicSummary, ExternalRef } from '#lib/shared/dom
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { EpicHasOpenTasksError, InvalidInputError } from '../../core/errors.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic, requireProject } from '../../core/lookup.ts';
-import { toSpecSummary } from '../specs/repository.ts';
+import {
+	requireEpic,
+	requireProject,
+	planningLookup,
+	type PlanningLookup
+} from '../planning/lookup.ts';
+import { placeBefore, renumber } from '../planning/ordering.ts';
+import { toSpecSummary } from '../specs/summary.ts';
 import type { SpecService } from '../specs/service.ts';
 import type { TaskService } from '../tasks/service.ts';
 
@@ -24,15 +31,20 @@ const normalizeRef = (
 	ref ? { provider: ref.provider, key: ref.key, url: ref.url ?? null } : null;
 
 export class EpicService {
+	readonly #lookup: PlanningLookup;
+
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories,
 		private readonly tasks: TaskService,
 		private readonly specs: SpecService
-	) {}
+	) {
+		this.#lookup = planningLookup(repos);
+	}
 
 	async list(projectIdOrKey: string, { archived = false } = {}): Promise<EpicSummary[]> {
-		const { repos } = this.deps;
-		const project = await requireProject(repos, projectIdOrKey);
+		const { repos } = this;
+		const project = await requireProject(this.#lookup, projectIdOrKey);
 		const questionCounts = await repos.questions.countByProject(project.id);
 		const summaries: EpicSummary[] = [];
 		for (const epic of (await repos.epics.listByProject(project.id)).filter(
@@ -67,7 +79,7 @@ export class EpicService {
 	}
 
 	async #allOpenTasksBlocked(epicId: string) {
-		const open = (await this.deps.repos.tasks.listByEpic(epicId)).filter(
+		const open = (await this.repos.tasks.listByEpic(epicId)).filter(
 			(task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done'
 		);
 		return open.length > 0 && open.every((task) => task.blockedAt);
@@ -75,14 +87,15 @@ export class EpicService {
 
 	/** Archives every finished epic of the project; an epic without active tasks is never done. */
 	async archiveDone(projectIdOrKey: string, actor: string): Promise<EpicSummary[]> {
-		const { db, repos, events } = this.deps;
+		const { db, events } = this.deps;
+		const { repos } = this;
 		const archivedAt = now();
 		return await transaction(db, async () => {
 			const done = (await this.list(projectIdOrKey)).filter(
 				(epic) => epic.progress.status === 'done'
 			);
 			for (const summary of done) {
-				const epic = await requireEpic(repos, summary.id, true);
+				const epic = await requireEpic(this.#lookup, summary.id, true);
 				await repos.epics.update({ ...epic, archivedAt, updatedAt: archivedAt });
 				await events.emit({
 					type: 'epic.updated',
@@ -98,13 +111,13 @@ export class EpicService {
 	}
 
 	async get(idOrKey: string): Promise<Epic> {
-		return await requireEpic(this.deps.repos, idOrKey);
+		return await requireEpic(this.#lookup, idOrKey);
 	}
 
 	async detail(idOrKey: string): Promise<EpicDetail> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const epic = await this.get(idOrKey);
-		const project = await requireProject(repos, epic.projectId);
+		const project = await requireProject(this.#lookup, epic.projectId);
 		const tasks = await repos.tasks.listByEpic(epic.id);
 		const questions = await repos.questions.listByEpic(epic.id);
 		return {
@@ -123,10 +136,11 @@ export class EpicService {
 	/** Creates the epic with its whole plan (tasks, specs) in one transaction. */
 	async create(projectIdOrKey: string, input: CreateEpicInput, actor: string): Promise<EpicDetail> {
 		const data = createEpicSchema.parse(input);
-		const { db, repos, events } = this.deps;
+		const { db, events } = this.deps;
+		const { repos } = this;
 
 		return await transaction(db, async () => {
-			const project = await requireProject(repos, projectIdOrKey);
+			const project = await requireProject(this.#lookup, projectIdOrKey);
 			await advisoryLock(db, `epics:${project.id}`);
 			const timestamp = now();
 			const epic: Epic = {
@@ -166,10 +180,10 @@ export class EpicService {
 	async update(idOrKey: string, input: UpdateEpicInput, actor: string | null): Promise<Epic> {
 		const data = updateEpicSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
-			const current = await requireEpic(this.deps.repos, idOrKey, true);
+			const current = await requireEpic(this.#lookup, idOrKey, true);
 			const openTasks =
 				data.archived && !current.archivedAt
-					? (await this.deps.repos.tasks.listByEpic(current.id)).filter(
+					? (await this.repos.tasks.listByEpic(current.id)).filter(
 							(task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done'
 						)
 					: [];
@@ -192,7 +206,7 @@ export class EpicService {
 			};
 			for (const task of openTasks)
 				await this.tasks.cancel(task.id, { reason: 'Epic archived' }, actor);
-			await this.deps.repos.epics.update(epic);
+			await this.repos.epics.update(epic);
 			await this.deps.events.emit({
 				type: 'epic.updated',
 				projectId: epic.projectId,
@@ -207,7 +221,7 @@ export class EpicService {
 
 	async approveSpecs(idOrKey: string, actor: string): Promise<Epic> {
 		return await transaction(this.deps.db, async () => {
-			const current = await requireEpic(this.deps.repos, idOrKey, true);
+			const current = await requireEpic(this.#lookup, idOrKey, true);
 			if (current.specsApprovedAt) return current;
 			const epic = {
 				...current,
@@ -215,7 +229,7 @@ export class EpicService {
 				specsApprovedBy: currentAuthor(actor),
 				updatedAt: now()
 			};
-			await this.deps.repos.epics.update(epic);
+			await this.repos.epics.update(epic);
 			await this.deps.events.emit({
 				type: 'epic.updated',
 				projectId: epic.projectId,
@@ -231,7 +245,8 @@ export class EpicService {
 	/** Places an epic before another epic of its project, or last. Reordering is cosmetic, so it is not logged. */
 	async move(idOrKey: string, input: MoveEpicInput): Promise<Epic> {
 		const { beforeEpic } = moveEpicSchema.parse(input);
-		const { db, repos } = this.deps;
+		const { db } = this.deps;
+		const { repos } = this;
 		return await transaction(db, async () => {
 			const epic = await this.get(idOrKey);
 			const before = beforeEpic ? await this.get(beforeEpic) : null;
@@ -239,14 +254,8 @@ export class EpicService {
 				throw new InvalidInputError('beforeEpic must belong to the same project');
 			if (before?.id === epic.id) return epic;
 			await advisoryLock(db, `epics:${epic.projectId}`);
-			const order = (await repos.epics.listByProject(epic.projectId)).filter(
-				(e) => e.id !== epic.id
-			);
-			const index = before ? order.findIndex((e) => e.id === before.id) : order.length;
-			order.splice(index, 0, epic);
-			for (const [position, e] of order.entries()) {
-				if (e.position !== position) await repos.epics.setPosition(e.id, position);
-			}
+			const order = placeBefore(await repos.epics.listByProject(epic.projectId), epic, before);
+			await renumber(order, (id, position) => repos.epics.setPosition(id, position));
 			return await this.get(epic.id);
 		});
 	}
@@ -254,7 +263,7 @@ export class EpicService {
 	async delete(idOrKey: string, actor: string) {
 		return await transaction(this.deps.db, async () => {
 			const epic = await this.get(idOrKey);
-			await this.deps.repos.epics.delete(epic.id);
+			await this.repos.epics.delete(epic.id);
 			await this.deps.events.emit({
 				type: 'epic.deleted',
 				projectId: epic.projectId,

@@ -1,5 +1,5 @@
 import type { SpecKind } from '#lib/shared/domain/constants.ts';
-import type { HumanBrief, Spec, SpecSummary } from '#lib/shared/domain/types.ts';
+import type { HumanBrief, Spec } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
 import { epicVisible, projectVisible } from '../../core/viewer.ts';
 
@@ -31,11 +31,6 @@ const toSpec = (row: SpecRow): Spec => ({
 	viewedAt: row.viewed_at,
 	createdAt: row.created_at,
 	updatedAt: row.updated_at
-});
-
-export const toSpecSummary = ({ content: _content, brief, ...rest }: Spec): SpecSummary => ({
-	...rest,
-	hasBrief: brief !== null
 });
 
 export class SpecRepository {

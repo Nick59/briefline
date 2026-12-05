@@ -9,8 +9,8 @@
 		imageCommand,
 		imageUploadExtension,
 		type ImageTarget
-	} from '#lib/features/attachment-upload/index.ts';
-	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
+	} from '#lib/shared/ui/attachment-upload/index.ts';
+	import { FormatToolbar } from '#lib/shared/ui/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
 	import { page } from '$app/state';

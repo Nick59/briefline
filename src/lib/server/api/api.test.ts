@@ -4,7 +4,7 @@ import { currentViewer, runAs } from '../core/viewer.ts';
 import { compactSchema, handleMcp } from '../mcp/handler.ts';
 import { matchRoute } from './router.ts';
 import { buildOpenApi } from './openapi.ts';
-import { operations, operationsByName } from './operations.ts';
+import { operations, operationsByName } from './operations/index.ts';
 import { execute } from './execute.ts';
 import { one } from '../db/connection.ts';
 

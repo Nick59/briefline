@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { handleMcp } from '../../mcp/handler.ts';
 import { serveAttachment, uploadFromForm } from '../../http/attachments.ts';
 import { SYNC_TRIGGERS } from '../ticketing/service.ts';

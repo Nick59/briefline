@@ -9,19 +9,28 @@ import {
 } from '#lib/shared/domain/schemas.ts';
 import type { Project, ProjectSummary } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { ConflictError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
-import { requireProject, requireTeam } from '../../core/lookup.ts';
+import { requireProject, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
+import { placeBefore, renumber } from '../planning/ordering.ts';
+import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
 
 export class ProjectService {
+	readonly #lookup: PlanningLookup;
+
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories,
+		private readonly personalTeam: PersonalTeamLookup,
 		private readonly afterDelete: () => void | Promise<void> = () => {}
-	) {}
+	) {
+		this.#lookup = planningLookup(repos);
+	}
 
 	async list(): Promise<ProjectSummary[]> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const summaries: ProjectSummary[] = [];
 		for (const project of await repos.projects.list()) {
 			summaries.push({
@@ -35,16 +44,17 @@ export class ProjectService {
 
 	/** Not scoped by the viewer: routes live events to the teams that may see them. */
 	async teamIdOf(projectId: string): Promise<string | undefined> {
-		return await this.deps.repos.projects.teamIdOf(projectId);
+		return await this.repos.projects.teamIdOf(projectId);
 	}
 
 	async get(idOrKey: string): Promise<Project> {
-		return await requireProject(this.deps.repos, idOrKey);
+		return await requireProject(this.#lookup, idOrKey);
 	}
 
 	async create(input: CreateProjectInput, actor: string): Promise<Project> {
 		const data = createProjectSchema.parse(input);
-		const { repos, events } = this.deps;
+		const { events } = this.deps;
+		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			await advisoryLock(this.deps.db, 'projects');
 			if (await repos.projects.keyExists(data.key))
@@ -52,7 +62,7 @@ export class ProjectService {
 			const timestamp = now();
 			const project: Project = {
 				id: newId(),
-				teamId: await requireTeam(repos, data.teamId),
+				teamId: await requireTeam(this.personalTeam, data.teamId),
 				key: data.key,
 				name: data.name,
 				description: data.description,
@@ -85,14 +95,14 @@ export class ProjectService {
 	async update(idOrKey: string, input: UpdateProjectInput, actor: string): Promise<Project> {
 		const data = updateProjectSchema.parse(input);
 		return await transaction(this.deps.db, async () => {
-			const current = await requireProject(this.deps.repos, idOrKey, true);
+			const current = await requireProject(this.#lookup, idOrKey, true);
 			const project: Project = {
 				...current,
 				name: data.name ?? current.name,
 				description: data.description ?? current.description,
 				updatedAt: now()
 			};
-			await this.deps.repos.projects.update(project);
+			await this.repos.projects.update(project);
 			await this.deps.events.emit({
 				type: 'project.updated',
 				projectId: project.id,
@@ -108,25 +118,34 @@ export class ProjectService {
 	/** Places a project before another one, or last. Reordering is cosmetic, so it is not logged. */
 	async move(idOrKey: string, input: MoveProjectInput): Promise<Project> {
 		const { beforeProject } = moveProjectSchema.parse(input);
-		const { db, repos } = this.deps;
+		const { db } = this.deps;
+		const { repos } = this;
 		return await transaction(db, async () => {
 			const project = await this.get(idOrKey);
 			const before = beforeProject ? await this.get(beforeProject) : null;
 			if (before?.id === project.id) return project;
 			await advisoryLock(db, 'projects');
-			const order = (await repos.projects.list()).filter((p) => p.id !== project.id);
-			const index = before ? order.findIndex((p) => p.id === before.id) : order.length;
-			order.splice(index, 0, project);
-			for (const [position, p] of order.entries()) {
-				if (p.position !== position) await repos.projects.setPosition(p.id, position);
-			}
+			const order = placeBefore(await repos.projects.list(), project, before);
+			await renumber(order, (id, position) => repos.projects.setPosition(id, position));
 			return await this.get(project.id);
 		});
 	}
 
+	/** Called by Identity inside its own transaction, so the move commits or rolls back with it. */
+	async setTeam(projectId: string, teamId: string): Promise<void> {
+		await this.repos.projects.setTeam(projectId, teamId);
+	}
+
+	/** Called by Ticketing inside its own transaction; the caller emits the event. */
+	async setTicketing(current: Project, ticketing: Project['ticketing']): Promise<Project> {
+		const project: Project = { ...current, ticketing, updatedAt: now() };
+		await this.repos.projects.update(project);
+		return project;
+	}
+
 	async delete(idOrKey: string) {
 		await transaction(this.deps.db, async () => {
-			await this.deps.repos.projects.delete((await this.get(idOrKey)).id);
+			await this.repos.projects.delete((await this.get(idOrKey)).id);
 			await this.deps.db.afterCommit(() => this.afterDelete());
 		});
 	}

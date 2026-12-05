@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
+	import { FormatToolbar } from '#lib/shared/ui/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
 	import { resolve } from '$app/paths';

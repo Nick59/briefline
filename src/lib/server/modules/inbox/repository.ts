@@ -1,6 +1,6 @@
 import { all, one, run, type Db, type Params } from '../../db/connection.ts';
 import { epicVisible, taskVisible } from '../../core/viewer.ts';
-import { NOT_SELF } from '../activity/repository.ts';
+import { NOT_SELF } from '../activity/constants.ts';
 
 export type InboxTarget = { taskId: string } | { epicId: string };
 

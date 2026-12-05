@@ -5,11 +5,12 @@ import { PRESENCE_OFFLINE_MS, PRESENCE_ONLINE_MS } from '#lib/shared/domain/cons
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { currentSessionId } from '../../core/request-context.ts';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../activity/repository.ts';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../activity/constants.ts';
 import type { ActivityService, Paging } from '../activity/service.ts';
+import type { AgentsRepositories } from '../agents/repositories.ts';
 import type { ClientInfo } from './repository.ts';
 
 export const MAX_SUMMARY_LENGTH = 20_000;
@@ -40,7 +41,9 @@ export interface LastSessionQuery extends Paging {
 export class SessionService {
 	constructor(
 		private readonly deps: ServiceDeps,
-		private readonly activity: ActivityService
+		private readonly repos: Pick<AgentsRepositories, 'activity' | 'sessions'>,
+		private readonly activity: ActivityService,
+		private readonly planning: PlanningLookup
 	) {}
 
 	/** Creates a session and returns its id. An existing id is left as it is. */
@@ -51,7 +54,7 @@ export class SessionService {
 
 	/** Records that the session made a request, creating it first when the id is unknown. False when the id is another user's. */
 	async touch(id: string, actor: string): Promise<boolean> {
-		const { sessions } = this.deps.repos;
+		const { sessions } = this.repos;
 		const at = now();
 		if (!(await sessions.exists(id))) await this.#insert(id, actor, at);
 		return await sessions.touch(id, at);
@@ -59,12 +62,12 @@ export class SessionService {
 
 	/** The actor a session acts as: its registered agent name, or the distinct one it was given. */
 	async actorOf(id: string): Promise<string | null> {
-		return await this.deps.repos.sessions.actorOf(id);
+		return await this.repos.sessions.actorOf(id);
 	}
 
 	/** Names the current MCP session as an agent (default `agent`); a name held by an online session gets the lowest free `-<n>` suffix; an away or offline holder is ended by the claim. */
 	async register(input: { repo: string; name?: string; role?: string }) {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const id = currentSessionId();
 		if (!id)
 			throw new InvalidInputError(
@@ -79,7 +82,7 @@ export class SessionService {
 
 	/** The stored name keeps its `-<n>` suffix: a suffix cannot be told from a name that ends in a number. */
 	async #insert(id: string, actor: string, at: string, client: ClientInfo = {}) {
-		const { sessions } = this.deps.repos;
+		const { sessions } = this.repos;
 		const [, repo, name] = actor.match(/^([\w.-]{1,100}):([\w.-]{1,40})$/) ?? [];
 		if (!repo || this.#isPerson(actor)) {
 			await sessions.insert(id, actor, at, client);
@@ -104,7 +107,7 @@ export class SessionService {
 	}
 
 	async #claim(id: string, repo: string, name: string, role: string | null) {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const base = `${repo.split('/').pop()}:${name}`;
 		let n = 1;
 		while (await this.#held(n === 1 ? base : `${base}-${n}`, id, PRESENCE_ONLINE_MS)) n++;
@@ -118,7 +121,7 @@ export class SessionService {
 
 	/** What other actors did since the session's last response; null when nothing, or on the first call. */
 	async meanwhile(id: string, actor: string): Promise<Meanwhile | null> {
-		const { activity, sessions } = this.deps.repos;
+		const { activity, sessions } = this.repos;
 		const cursor = await sessions.cursor(id);
 		await sessions.setCursor(id, await activity.head());
 		if (cursor === null) return null;
@@ -142,20 +145,20 @@ export class SessionService {
 	}
 
 	async registrations() {
-		return await this.deps.repos.sessions.registrations();
+		return await this.repos.sessions.registrations();
 	}
 
 	async #held(actor: string, exceptId: string | null, withinMs = PRESENCE_OFFLINE_MS) {
 		const cutoff = new Date(Date.now() - withinMs).toISOString();
-		return await this.deps.repos.sessions.actorHeld(actor, exceptId, cutoff);
+		return await this.repos.sessions.actorHeld(actor, exceptId, cutoff);
 	}
 
 	async end(id: string) {
-		await this.deps.repos.sessions.end(id, now());
+		await this.repos.sessions.end(id, now());
 	}
 
 	async list(query: SessionListQuery = {}): Promise<Page<SessionSummary>> {
-		return await this.deps.repos.sessions.list({
+		return await this.repos.sessions.list({
 			actor: query.actor,
 			includeEmpty: query.includeEmpty,
 			limit: Math.min(query.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
@@ -164,21 +167,23 @@ export class SessionService {
 	}
 
 	async actors(): Promise<string[]> {
-		return await this.deps.repos.sessions.actors();
+		return await this.repos.sessions.actors();
 	}
 
 	async get(id: string, paging?: Paging): Promise<SessionDetail> {
-		const session = await this.deps.repos.sessions.find(id);
+		const session = await this.repos.sessions.find(id);
 		if (!session) throw new NotFoundError('Session', id);
 		return { session, activity: await this.activity.forSession(id, paging) };
 	}
 
 	/** The previous session with activity; the caller's own session is skipped. */
 	async last(query: LastSessionQuery = {}): Promise<SessionDetail | null> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const id = await repos.sessions.latestId({
 			actor: query.actor,
-			projectId: query.project ? (await requireProject(repos, query.project)).id : undefined,
+			projectId: query.project
+				? (await requireProject(this.planning, query.project)).id
+				: undefined,
 			excludeId: currentSessionId()
 		});
 		return id ? await this.get(id, { limit: query.limit, offset: query.offset }) : null;
@@ -191,7 +196,7 @@ export class SessionService {
 			throw new InvalidInputError(
 				'This call is not part of an agent session. Pass `session`, or call it over MCP after initialize.'
 			);
-		const { sessions } = this.deps.repos;
+		const { sessions } = this.repos;
 		if (!(await sessions.exists(target))) throw new NotFoundError('Session', target);
 		await sessions.setSummary(target, summarySchema.parse(summary).trim() || null);
 		return (await sessions.find(target))!;
