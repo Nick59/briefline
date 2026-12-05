@@ -51,6 +51,8 @@ import { ConnectionRepository } from './modules/ticketing/connection-repository.
 import { TicketingConnectionService } from './modules/ticketing/connections.ts';
 import { createSecretBox, SECRET_KEY_ENV } from './crypto/secrets.ts';
 import { createSafeFetch, parseAllowPrivate } from './http/safe-fetch.ts';
+import { TicketCommentRepository } from './modules/ticketing/comment-link-repository.ts';
+import { DescriptionHashRepository } from './modules/ticketing/description-hash-repository.ts';
 import { SyncJobRepository } from './modules/ticketing/repository.ts';
 import { TicketPullService } from './modules/ticketing/pull.ts';
 import { TicketSyncService } from './modules/ticketing/service.ts';
@@ -99,6 +101,8 @@ export function createContainer(
 		profile: new ProfileRepository(db),
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db),
+		ticketComments: new TicketCommentRepository(db),
+		descriptionHashes: new DescriptionHashRepository(db),
 		users: new UserRepository(db),
 		teams: new TeamRepository(db),
 		invites: new InviteRepository(db)

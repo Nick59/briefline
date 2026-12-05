@@ -11,6 +11,8 @@ import type { SessionRepository } from '../modules/sessions/repository.ts';
 import type { SpecRepository } from '../modules/specs/repository.ts';
 import type { TaskRepository } from '../modules/tasks/repository.ts';
 import type { ConnectionRepository } from '../modules/ticketing/connection-repository.ts';
+import type { TicketCommentRepository } from '../modules/ticketing/comment-link-repository.ts';
+import type { DescriptionHashRepository } from '../modules/ticketing/description-hash-repository.ts';
 import type { SyncJobRepository } from '../modules/ticketing/repository.ts';
 import type { InviteRepository } from '../modules/teams/invite-repository.ts';
 import type { TeamRepository } from '../modules/teams/repository.ts';
@@ -31,6 +33,8 @@ export interface Repositories {
 	profile: ProfileRepository;
 	syncJobs: SyncJobRepository;
 	connections: ConnectionRepository;
+	ticketComments: TicketCommentRepository;
+	descriptionHashes: DescriptionHashRepository;
 	users: UserRepository;
 	teams: TeamRepository;
 	invites: InviteRepository;

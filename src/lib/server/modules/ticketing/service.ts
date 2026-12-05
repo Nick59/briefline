@@ -19,9 +19,8 @@ import { newId, now } from '../../core/ids.ts';
 import { requireEpic, requireProject } from '../../core/lookup.ts';
 import { asSystem } from '../../core/viewer.ts';
 import type { TaskService } from '../tasks/service.ts';
-import { one, run } from '../../db/connection.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
-import { DescriptionHashes, hashDescription } from './description-hash.ts';
+import { hashDescription } from './description-hash.ts';
 import type { TicketContext, TicketProviderInfo, TicketUpdate } from './provider.ts';
 import type { TicketProviderRegistry } from './registry.ts';
 import type { SyncJobFilter } from './repository.ts';
@@ -54,7 +53,6 @@ export class TicketSyncService {
 	#inflight = new Set<Promise<unknown>>();
 	/** Last push per ticket. Pushes to one ticket run in order so an older status never lands last. */
 	#queues = new Map<string, Promise<unknown>>();
-	readonly #hashes: DescriptionHashes;
 
 	constructor(
 		private readonly deps: ServiceDeps,
@@ -63,7 +61,6 @@ export class TicketSyncService {
 		private readonly tasks: TaskService,
 		private readonly options: TicketSyncOptions
 	) {
-		this.#hashes = new DescriptionHashes(deps.db);
 		// After commit: a push must find the committed rows, and never hold the emitter's transaction open.
 		deps.events.subscribe((event) => this.#onEvent(event), { afterCommit: true });
 	}
@@ -424,7 +421,12 @@ export class TicketSyncService {
 			}
 			return;
 		}
-		await this.#hashes.set(task.id, resolved.connection.id, ref.key, hashDescription(text));
+		await this.deps.repos.descriptionHashes.set(
+			task.id,
+			resolved.connection.id,
+			ref.key,
+			hashDescription(text)
+		);
 		if (text !== task.description) await this.tasks.update(task.id, { description: text }, null);
 		result.status = 'succeeded';
 		result.lastError = null;
@@ -442,7 +444,7 @@ export class TicketSyncService {
 		const connectionId = resolved.connection.id;
 		try {
 			const remote = await provider.fetchTicket(ticket);
-			await this.#hashes.set(
+			await this.deps.repos.descriptionHashes.set(
 				taskId,
 				connectionId,
 				ticket.ref.key,
@@ -450,7 +452,7 @@ export class TicketSyncService {
 			);
 		} catch {
 			// Without a recorded hash the next pull stores the remote text instead of importing it.
-			await this.#hashes.clear(taskId, connectionId, ticket.ref.key);
+			await this.deps.repos.descriptionHashes.clear(taskId, connectionId, ticket.ref.key);
 		}
 	}
 
@@ -466,20 +468,20 @@ export class TicketSyncService {
 		const { provider, context } = resolved;
 		if (!provider.syncComment)
 			throw new InvalidInputError('Provider does not support comment sync');
-		const mapping = await one<{ remote_id: string }>(
-			this.deps.db,
-			'SELECT remote_id FROM ticket_comments WHERE comment_id = :commentId AND connection_id = :connectionId AND ticket_key = :key',
-			{ commentId, connectionId, key: ref.key }
+		const mappedRemoteId = await this.deps.repos.ticketComments.findRemoteId(
+			commentId,
+			connectionId,
+			ref.key
 		);
 		// Read the current comment at execution time: queued edits and retries must never
 		// recreate deleted comments or replace a newer body with an old event snapshot.
 		const comment = await this.deps.repos.comments.find(commentId);
-		if (comment || mapping) {
+		if (comment || mappedRemoteId !== undefined) {
 			const remoteId = await provider.syncComment(
 				{ ...context, ref, mapped: null },
 				{
 					id: commentId,
-					remoteId: mapping?.remote_id ?? null,
+					remoteId: mappedRemoteId ?? null,
 					body: comment
 						? `${comment.body}\n\n_Comment by ${comment.agent ?? comment.author?.name ?? comment.authorNickname ?? 'Briefline'} from Briefline._`
 						: null
@@ -487,19 +489,9 @@ export class TicketSyncService {
 			);
 			if (comment && !remoteId) throw new InvalidInputError('Provider did not return a comment ID');
 			if (remoteId) {
-				await run(
-					this.deps.db,
-					`INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id)
-					 VALUES (:commentId, :connectionId, :key, :remoteId)
-					 ON CONFLICT (comment_id, connection_id, ticket_key) DO UPDATE SET remote_id = excluded.remote_id`,
-					{ commentId, connectionId, key: ref.key, remoteId }
-				);
+				await this.deps.repos.ticketComments.upsert(commentId, connectionId, ref.key, remoteId);
 			} else {
-				await run(
-					this.deps.db,
-					'DELETE FROM ticket_comments WHERE comment_id = :commentId AND connection_id = :connectionId AND ticket_key = :key',
-					{ commentId, connectionId, key: ref.key }
-				);
+				await this.deps.repos.ticketComments.delete(commentId, connectionId, ref.key);
 			}
 		}
 		result.status = 'succeeded';
