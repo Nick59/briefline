@@ -367,10 +367,7 @@ export const passwordSchema = z
 	.min(10, 'Use at least 10 characters')
 	.max(200, 'Use at most 200 characters');
 
-export const signupSchema = z.object({
-	name: userNameSchema,
-	password: passwordSchema
-});
+export const signupSchema = z.object({ password: passwordSchema });
 
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
 

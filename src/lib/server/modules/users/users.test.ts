@@ -5,7 +5,7 @@ import { formOf, oauthLogin, TEST_ORIGIN, testApp, viewerOfToken } from '../../t
 import { RESET_TTL_MS, SIGNUP_TTL_MS } from './service.ts';
 
 const base = { baseUrl: 'http://briefline.test', ip: '1.1.1.1' };
-const input = { name: 'Ada', email: 'ada@example.com', password: 'a long password' };
+const input = { email: 'ada@example.com', password: 'a long password' };
 const tokenOf = (link: string | undefined) => link!.split('/').pop()!;
 
 async function setup(seed = false) {
@@ -46,11 +46,41 @@ describe('identify', () => {
 		const token = await link();
 		expect(mailer.sent).toHaveLength(1);
 		expect(mailer.linkTo(input.email)).toBe(`http://briefline.test/signup/${token}`);
-		const rows = await all<{ token_hash: string; email: string }>(
+		const rows = await all<{ token_hash: string; kind: string }>(
 			app.db,
-			'SELECT token_hash, email FROM signup_tokens'
+			'SELECT token_hash, kind FROM email_tokens'
 		);
-		expect(rows).toEqual([{ token_hash: hashToken(token), email: input.email }]);
+		expect(rows).toEqual([{ token_hash: hashToken(token), kind: 'signup' }]);
+	});
+
+	it('creates a pending user without a team, and a second request reuses it', async () => {
+		const { app, link } = await setup();
+		const first = await link();
+		const pending = await all<{
+			id: string;
+			name: string;
+			password_hash: string | null;
+			activated_at: string | null;
+		}>(app.db, 'SELECT id, name, password_hash, activated_at FROM users');
+		expect(pending).toMatchObject([{ name: 'ada', password_hash: null, activated_at: null }]);
+		expect(await all(app.db, 'SELECT 1 FROM teams')).toEqual([]);
+		const second = await link();
+		expect(await all(app.db, 'SELECT id FROM users')).toEqual([{ id: pending[0].id }]);
+		expect(await app.users.peekSignup(first)).toBeNull();
+		expect(await app.users.peekSignup(second)).toMatchObject({ email: input.email });
+	});
+
+	it('keeps a pending user inert: no login, no reset mail, no session', async () => {
+		const { app, mailer, link } = await setup();
+		await link();
+		await expect(
+			app.users.login({ email: input.email, password: input.password }, base)
+		).rejects.toMatchObject({ status: 401 });
+		const id = (await one<{ id: string }>(app.db, 'SELECT id FROM users'))!.id;
+		expect(await app.users.viewerOf(id)).toBeNull();
+		await app.users.forgotPassword(input.email, base);
+		await app.users.idle();
+		expect(mailer.sent).toHaveLength(1);
 	});
 
 	it('invalidates the older link when a newer one is mailed', async () => {
@@ -97,13 +127,19 @@ describe('identify', () => {
 });
 
 describe('completeSignup', () => {
+	it('derives the provisional name from the address', async () => {
+		const { app, signup } = await setup();
+		const done = await signup({ email: 'Grace.Hopper@example.com' });
+		expect((await app.users.viewerFor(done.token))?.name).toBe('Grace.Hopper');
+	});
+
 	it('creates the user with a personal team and a session', async () => {
 		const { app, signup } = await setup();
 		const done = await signup();
-		expect((await app.users.viewerFor(done.token))?.name).toBe('Ada');
+		expect((await app.users.viewerFor(done.token))?.name).toBe('ada');
 		const user = (await one<Record<string, string | null>>(
 			app.db,
-			`SELECT * FROM users WHERE name = 'Ada'`
+			`SELECT * FROM users WHERE name = 'ada'`
 		))!;
 		expect(user.email).toBe(input.email);
 		expect(user.password_hash).toMatch(/^scrypt\$/);
@@ -114,6 +150,14 @@ describe('completeSignup', () => {
 			{ id: user.id }
 		);
 		expect(teams).toEqual([{ is_personal: 1, role: 'owner' }]);
+	});
+
+	it('takes the email from the link only, whatever the payload carries', async () => {
+		const { app, link } = await setup();
+		const token = await link();
+		const payload = { ...input, email: 'evil@example.com' };
+		await app.users.completeSignup(token, payload, base);
+		expect(await all(app.db, `SELECT email FROM users`)).toEqual([{ email: input.email }]);
 	});
 
 	it('works once', async () => {
@@ -144,26 +188,38 @@ describe('completeSignup', () => {
 		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
 	});
 
-	it('does not burn the link on a short password or a bad name', async () => {
+	it('does not burn the link on a short or weak password', async () => {
 		const { app, link } = await setup();
 		const token = await link();
 		await expect(
 			app.users.completeSignup(token, { ...input, password: 'short' }, base)
 		).rejects.toThrow();
 		await expect(
-			app.users.completeSignup(token, { ...input, name: 'a:b' }, base)
-		).rejects.toThrow();
+			app.users.completeSignup(token, { ...input, password: 'password1234' }, base)
+		).rejects.toMatchObject({ status: 400, message: expect.stringContaining('too easy to guess') });
+		await expect(
+			app.users.completeSignup(token, { ...input, password: 'ada@example.com1' }, base)
+		).rejects.toMatchObject({ status: 400 });
 		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
 	});
 
-	it('refuses an address that got an account while the link waited', async () => {
+	it('activates the user, creates the team and clears every signup link', async () => {
 		const { app, link } = await setup();
-		const token = await link();
-		await app.users.createUser({ email: input.email, name: 'Other', passwordHash: null });
-		await expect(app.users.completeSignup(token, input, base)).rejects.toMatchObject({
-			code: 'account_exists'
-		});
-		expect(await all(app.db, `SELECT 1 FROM users WHERE name = 'Ada'`)).toEqual([]);
+		const first = await link();
+		const second = await link();
+		const done = await app.users.completeSignup(second, input, base);
+		const user = (await one<{ id: string; activated_at: string | null }>(
+			app.db,
+			'SELECT id, activated_at FROM users'
+		))!;
+		expect(user.id).toBe(done.userId);
+		expect(user.activated_at).not.toBeNull();
+		expect(await all(app.db, 'SELECT 1 FROM teams')).toHaveLength(1);
+		expect(await all(app.db, 'SELECT 1 FROM email_tokens')).toEqual([]);
+		for (const token of [first, second])
+			await expect(app.users.completeSignup(token, input, base)).rejects.toMatchObject({
+				status: 400
+			});
 	});
 
 	it('round-trips next and falls back to / for a foreign one', async () => {
@@ -176,14 +232,14 @@ describe('completeSignup', () => {
 		expect((await app.users.completeSignup(foreign, input, base)).next).toBe('/');
 	});
 
-	it('creates the user and the team together or not at all', async () => {
+	it('activates the user and creates the team together or not at all', async () => {
 		const { app, link } = await setup();
 		const token = await link();
 		app.users.afterFirstUser = async () => {
 			throw new Error('seed failed');
 		};
 		await expect(app.users.completeSignup(token, input, base)).rejects.toThrow('seed failed');
-		expect(await all(app.db, 'SELECT 1 FROM users')).toEqual([]);
+		expect(await all(app.db, 'SELECT 1 FROM users WHERE activated_at IS NOT NULL')).toEqual([]);
 		expect(await all(app.db, 'SELECT 1 FROM teams')).toEqual([]);
 		app.users.afterFirstUser = undefined;
 		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
@@ -192,14 +248,14 @@ describe('completeSignup', () => {
 	it('seeds the demo once, into the personal team of the first account', async () => {
 		const { app, signup } = await setup(true);
 		await signup();
-		await signup({ name: 'Bob', email: 'bob@example.com' });
+		await signup({ email: 'bob@example.com' });
 		const rows = await all<{ key: string; team: string; owner: string }>(
 			app.db,
 			`SELECT p.key, t.id AS team, u.name AS owner FROM projects p JOIN teams t ON t.id = p.team_id
 			 JOIN team_members m ON m.team_id = t.id JOIN users u ON u.id = m.user_id`
 		);
 		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ key: 'SHOP', owner: 'Ada' });
+		expect(rows[0]).toMatchObject({ key: 'SHOP', owner: 'ada' });
 		const connections = await all<{ team_id: string }>(
 			app.db,
 			'SELECT team_id FROM ticketing_connections'
@@ -221,14 +277,34 @@ describe('completeSignup', () => {
 });
 
 describe('sweep', () => {
+	it('removes a pending user after a day when no signup link is live', async () => {
+		const { app, link, time } = await setup();
+		await link();
+		time.now += SIGNUP_TTL_MS + 1;
+		await app.users.sweep();
+		expect(await all(app.db, 'SELECT 1 FROM users')).toHaveLength(1);
+		time.now += 24 * 60 * 60 * 1000;
+		await app.users.sweep();
+		expect(await all(app.db, 'SELECT 1 FROM users')).toEqual([]);
+	});
+
+	it('keeps an active user and a pending one with a live link', async () => {
+		const { app, link, signup, time } = await setup();
+		await signup();
+		time.now += 48 * 60 * 60 * 1000;
+		await link('bob@example.com');
+		await app.users.sweep();
+		expect(await all(app.db, 'SELECT 1 FROM users')).toHaveLength(2);
+	});
+
 	it('removes expired signup tokens and forgets expired throttle keys', async () => {
 		const { app, link, time } = await setup();
 		await link();
 		await app.users.sweep();
-		expect(await all(app.db, 'SELECT 1 FROM signup_tokens')).toHaveLength(1);
+		expect(await all(app.db, 'SELECT 1 FROM email_tokens')).toHaveLength(1);
 		time.now += SIGNUP_TTL_MS + 1;
 		await app.users.sweep();
-		expect(await all(app.db, 'SELECT 1 FROM signup_tokens')).toEqual([]);
+		expect(await all(app.db, 'SELECT 1 FROM email_tokens')).toEqual([]);
 	});
 });
 
@@ -237,7 +313,7 @@ describe('login', () => {
 		const { app, signup } = await setup();
 		const data = await signup();
 		const login = await app.users.login(data, base);
-		expect((await app.users.viewerFor(login.token))?.name).toBe('Ada');
+		expect((await app.users.viewerFor(login.token))?.name).toBe('ada');
 	});
 
 	it('gives the same error for an unknown email and a wrong password', async () => {
@@ -344,6 +420,15 @@ describe('password reset', () => {
 		await expect(app.users.resetPassword(token, 'a brand new password')).resolves.toBeUndefined();
 	});
 
+	it('does not burn the link on a weak password', async () => {
+		const { app, token } = await reset();
+		await expect(app.users.resetPassword(token, 'password1234')).rejects.toMatchObject({
+			status: 400,
+			message: expect.stringContaining('too easy to guess')
+		});
+		await expect(app.users.resetPassword(token, 'a brand new password')).resolves.toBeUndefined();
+	});
+
 	it('mails nothing for an unknown address, and answers the same', async () => {
 		const { app, mailer } = await setup();
 		await app.users.forgotPassword('nobody@example.com', base);
@@ -372,7 +457,7 @@ describe('users and viewers', () => {
 			'SELECT team_id AS id FROM team_members WHERE user_id = :userId',
 			{ userId }
 		);
-		expect(viewer).toEqual({ userId, name: 'Ada', teamIds: [personal!.id] });
+		expect(viewer).toEqual({ userId, name: 'ada', teamIds: [personal!.id] });
 		expect(await app.users.viewerOf('missing')).toBeNull();
 	});
 

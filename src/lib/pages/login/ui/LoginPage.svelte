@@ -18,7 +18,6 @@
 	const NOTICES: Record<string, string> = {
 		reset: 'Your password has changed. Sign in with the new one.',
 		'invalid-link': 'That link is invalid or has expired.',
-		'account-exists': 'That address already has an account. Continue to sign in.',
 		'oidc-failed': 'Single sign-on did not work. Try again, or sign in with your password.'
 	};
 	const retry = $derived(

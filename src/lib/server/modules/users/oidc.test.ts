@@ -192,6 +192,27 @@ describe('UserService.loginWithOidc', () => {
 			'SELECT id, name, email FROM users ORDER BY name'
 		);
 
+	it('activates a pending user whose verified email matches, and clears their signup link', async () => {
+		const { app, mailer } = await setup();
+		await app.users.identify('ada@example.com', {
+			baseUrl: 'http://briefline.test',
+			ip: '1.1.1.1'
+		});
+		await app.users.idle();
+		const token = mailer.linkTo('ada@example.com')!.split('/').pop()!;
+		const login = await app.users.loginWithOidc(claims());
+		const rows = await all<{ id: string; activated_at: string | null }>(
+			app.db,
+			'SELECT id, activated_at FROM users'
+		);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe(login.userId);
+		expect(rows[0].activated_at).not.toBeNull();
+		expect(await all(app.db, 'SELECT 1 FROM teams')).toHaveLength(1);
+		expect(await all(app.db, 'SELECT 1 FROM email_tokens')).toEqual([]);
+		expect(await app.users.peekSignup(token)).toBeNull();
+	});
+
 	it('creates a user with a personal team for a new identity', async () => {
 		const { app } = await setup();
 		const login = await app.users.loginWithOidc(claims());

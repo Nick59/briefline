@@ -1,5 +1,5 @@
 {
-  "id": "10aede20-6394-4e5f-b730-b3af1b968e08",
+  "id": "4ff74641-8436-47e0-abff-5fad1fc07686",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -616,6 +616,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "next": {
+          "name": "next",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "used_at": {
           "name": "used_at",
           "type": "text",
@@ -673,7 +679,7 @@
       "checkConstraints": {
         "email_tokens_kind_check": {
           "name": "email_tokens_kind_check",
-          "value": "\"email_tokens\".\"kind\" IN ('reset')"
+          "value": "\"email_tokens\".\"kind\" IN ('reset', 'signup')"
         }
       },
       "isRLSEnabled": false
@@ -1817,71 +1823,6 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.signup_tokens": {
-      "name": "signup_tokens",
-      "schema": "",
-      "columns": {
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "next": {
-          "name": "next",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "signup_tokens_email": {
-          "name": "signup_tokens_email",
-          "columns": [
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -3277,6 +3218,12 @@
         },
         "password_hash": {
           "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "activated_at": {
+          "name": "activated_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false

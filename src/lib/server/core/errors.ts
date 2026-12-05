@@ -90,13 +90,6 @@ export class InvalidCredentialsError extends DomainError {
 	}
 }
 
-/** The address of a signup link got an account before the link was used. */
-export class AccountExistsError extends DomainError {
-	constructor() {
-		super('An account with this email address already exists', 409, 'account_exists');
-	}
-}
-
 /** An invite link that is unknown, expired, revoked or used up: one answer for all, so a link reveals nothing. */
 export class InviteInvalidError extends DomainError {
 	constructor() {

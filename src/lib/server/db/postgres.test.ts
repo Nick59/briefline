@@ -167,15 +167,35 @@ describe.skipIf(!url)('node-postgres pool', () => {
 			await mailing.users.idle();
 			const token = mailer.linkTo(email)!.split('/').pop()!;
 			const results = await Promise.allSettled(
-				['Ada', 'Eve'].map((name) =>
+				[0, 1].map(() =>
 					mailing.users.completeSignup(
 						token,
-						{ name: `${name}${i}`, password: 'a long enough password' },
+						{ password: 'a long enough password' },
 						{ ip: `10.1.${i}.1` }
 					)
 				)
 			);
 			expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+			expect(await run(db, `SELECT 1 FROM users WHERE email = '${email}'`)).toMatchObject({
+				changes: 1
+			});
+		}
+	});
+
+	it('creates one pending account when two first steps of the same address race', async () => {
+		const mailing = createContainer(db, {
+			config: testConfig(),
+			env: {},
+			mailer: new FakeMailer(),
+			passwordParams: TEST_PASSWORD_PARAMS
+		});
+		for (let i = 0; i < 5; i++) {
+			const email = `pending${i}@test.dev`;
+			await Promise.all(
+				[0, 1, 2].map((n) =>
+					mailing.users.identify(email, { baseUrl: 'https://briefline.test', ip: `10.2.${i}.${n}` })
+				)
+			);
 			expect(await run(db, `SELECT 1 FROM users WHERE email = '${email}'`)).toMatchObject({
 				changes: 1
 			});

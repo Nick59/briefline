@@ -63,9 +63,10 @@ CREATE TABLE "email_tokens" (
 	"user_id" text NOT NULL,
 	"kind" text NOT NULL,
 	"expires_at" text NOT NULL,
+	"next" text,
 	"used_at" text,
 	"created_at" text NOT NULL,
-	CONSTRAINT "email_tokens_kind_check" CHECK ("email_tokens"."kind" IN ('reset'))
+	CONSTRAINT "email_tokens_kind_check" CHECK ("email_tokens"."kind" IN ('reset', 'signup'))
 );
 --> statement-breakpoint
 CREATE TABLE "epic_questions" (
@@ -197,15 +198,6 @@ CREATE TABLE "question_messages" (
 CREATE TABLE "session_cursors" (
 	"session_id" text PRIMARY KEY NOT NULL,
 	"seq" integer NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "signup_tokens" (
-	"token_hash" text PRIMARY KEY NOT NULL,
-	"email" text NOT NULL,
-	"next" text NOT NULL,
-	"expires_at" text NOT NULL,
-	"used_at" text,
-	"created_at" text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "spec_versions" (
@@ -364,6 +356,7 @@ CREATE TABLE "users" (
 	"email" text,
 	"name" text NOT NULL,
 	"password_hash" text,
+	"activated_at" text,
 	"created_at" text NOT NULL,
 	CONSTRAINT "users_name_check" CHECK (char_length("users"."name") BETWEEN 1 AND 60 AND position(':' in "users"."name") = 0)
 );
@@ -429,7 +422,6 @@ CREATE INDEX "oauth_tokens_user" ON "oauth_tokens" USING btree ("user_id");--> s
 CREATE INDEX "projects_ticketing_connection" ON "projects" USING btree ("ticketing_connection_id");--> statement-breakpoint
 CREATE INDEX "projects_team" ON "projects" USING btree ("team_id");--> statement-breakpoint
 CREATE INDEX "question_messages_question" ON "question_messages" USING btree ("question_id","created_at");--> statement-breakpoint
-CREATE INDEX "signup_tokens_email" ON "signup_tokens" USING btree ("email");--> statement-breakpoint
 CREATE INDEX "spec_versions_spec" ON "spec_versions" USING btree ("spec_id","id");--> statement-breakpoint
 CREATE INDEX "specs_owner" ON "specs" USING btree ("epic_id","task_id","position");--> statement-breakpoint
 CREATE INDEX "specs_project" ON "specs" USING btree ("project_id","position");--> statement-breakpoint
@@ -440,8 +432,7 @@ CREATE INDEX "tasks_epic" ON "tasks" USING btree ("epic_id","position");--> stat
 CREATE INDEX "team_invites_team" ON "team_invites" USING btree ("team_id");--> statement-breakpoint
 CREATE INDEX "team_members_user" ON "team_members" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "user_identities_user" ON "user_identities" USING btree ("user_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "users_email" ON "users" USING btree (lower("email")) WHERE "users"."email" IS NOT NULL;
---> statement-breakpoint
+CREATE UNIQUE INDEX "users_email" ON "users" USING btree (lower("email")) WHERE "users"."email" IS NOT NULL;--> statement-breakpoint
 INSERT INTO "activity_counter" ("id", "value") VALUES (1, 0);
 --> statement-breakpoint
 CREATE FUNCTION "spec_versions_capture"() RETURNS trigger AS $$

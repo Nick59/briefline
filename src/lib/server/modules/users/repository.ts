@@ -5,6 +5,8 @@ export interface UserRecord {
 	email: string | null;
 	name: string;
 	passwordHash: string | null;
+	/** Null for a pending account that only has a signup link. */
+	activatedAt: string | null;
 	createdAt: string;
 }
 
@@ -13,6 +15,7 @@ interface UserRow {
 	email: string | null;
 	name: string;
 	password_hash: string | null;
+	activated_at: string | null;
 	created_at: string;
 }
 
@@ -21,14 +24,15 @@ const toUser = (row: UserRow): UserRecord => ({
 	email: row.email,
 	name: row.name,
 	passwordHash: row.password_hash,
+	activatedAt: row.activated_at,
 	createdAt: row.created_at
 });
 
-export type TokenKind = 'reset';
+export type TokenKind = 'reset' | 'signup';
 
-export interface SignupToken {
-	email: string;
-	next: string;
+export interface LiveToken {
+	userId: string;
+	next: string | null;
 }
 
 /** Account rows are looked up by id or email, never through a viewer: they are how a viewer is found. */
@@ -38,14 +42,25 @@ export class UserRepository {
 	async insert(user: UserRecord): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO users (id, email, name, password_hash, created_at)
-			 VALUES (:id, :email, :name, :passwordHash, :createdAt)`,
+			`INSERT INTO users (id, email, name, password_hash, activated_at, created_at)
+			 VALUES (:id, :email, :name, :passwordHash, :activatedAt, :createdAt)`,
 			{ ...user }
 		);
 	}
 
-	async count(): Promise<number> {
-		return (await one<{ n: number }>(this.db, 'SELECT COUNT(*) AS n FROM users'))!.n;
+	async countActive(): Promise<number> {
+		return (await one<{ n: number }>(
+			this.db,
+			'SELECT COUNT(*) AS n FROM users WHERE activated_at IS NOT NULL'
+		))!.n;
+	}
+
+	async activate(id: string, name: string, at: string): Promise<void> {
+		await run(this.db, 'UPDATE users SET activated_at = :at, name = :name WHERE id = :id', {
+			id,
+			name,
+			at
+		});
 	}
 
 	async find(id: string): Promise<UserRecord | undefined> {
@@ -99,26 +114,45 @@ export class UserRepository {
 		userId: string,
 		kind: TokenKind,
 		expiresAt: string,
-		createdAt: string
+		createdAt: string,
+		next: string | null = null
 	): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO email_tokens (token_hash, user_id, kind, expires_at, created_at)
-			 VALUES (:hash, :userId, :kind, :expiresAt, :createdAt)`,
-			{ hash, userId, kind, expiresAt, createdAt }
+			`INSERT INTO email_tokens (token_hash, user_id, kind, next, expires_at, created_at)
+			 VALUES (:hash, :userId, :kind, :next, :expiresAt, :createdAt)`,
+			{ hash, userId, kind, next, expiresAt, createdAt }
 		);
 	}
 
-	/** Marks the token used and returns its user; null when it is unknown, used or expired. */
-	async consumeToken(hash: string, kind: TokenKind, now: string): Promise<string | null> {
-		const row = await one<{ user_id: string }>(
+	/** Marks the token used and returns it; null when it is unknown, used or expired. */
+	async consumeToken(hash: string, kind: TokenKind, now: string): Promise<LiveToken | null> {
+		const row = await one<{ user_id: string; next: string | null }>(
 			this.db,
 			`UPDATE email_tokens SET used_at = :now
 			 WHERE token_hash = :hash AND kind = :kind AND used_at IS NULL AND expires_at > :now
-			 RETURNING user_id`,
+			 RETURNING user_id, next`,
 			{ hash, kind, now }
 		);
-		return row?.user_id ?? null;
+		return row ? { userId: row.user_id, next: row.next } : null;
+	}
+
+	/** Reads a live token without using it up. */
+	async peekToken(hash: string, kind: TokenKind, now: string): Promise<LiveToken | null> {
+		const row = await one<{ user_id: string; next: string | null }>(
+			this.db,
+			`SELECT user_id, next FROM email_tokens
+			 WHERE token_hash = :hash AND kind = :kind AND used_at IS NULL AND expires_at > :now`,
+			{ hash, kind, now }
+		);
+		return row ? { userId: row.user_id, next: row.next } : null;
+	}
+
+	async deleteTokens(userId: string, kind: TokenKind): Promise<void> {
+		await run(this.db, 'DELETE FROM email_tokens WHERE user_id = :userId AND kind = :kind', {
+			userId,
+			kind
+		});
 	}
 
 	async expireTokens(userId: string, kind: TokenKind, now: string): Promise<void> {
@@ -131,53 +165,17 @@ export class UserRepository {
 
 	async purgeTokens(now: string): Promise<void> {
 		await run(this.db, 'DELETE FROM email_tokens WHERE expires_at <= :now', { now });
-		await run(this.db, 'DELETE FROM signup_tokens WHERE expires_at <= :now', { now });
 	}
 
-	async insertSignupToken(
-		hash: string,
-		email: string,
-		next: string,
-		expiresAt: string,
-		createdAt: string
-	): Promise<void> {
+	/** Deletes pending accounts created before the cutoff whose signup link can no longer be used. */
+	async purgePending(createdBefore: string, now: string): Promise<void> {
 		await run(
 			this.db,
-			`INSERT INTO signup_tokens (token_hash, email, next, expires_at, created_at)
-			 VALUES (:hash, :email, :next, :expiresAt, :createdAt)`,
-			{ hash, email, next, expiresAt, createdAt }
-		);
-	}
-
-	/** Reads a live signup token without using it up. */
-	async peekSignupToken(hash: string, now: string): Promise<SignupToken | null> {
-		const row = await one<SignupToken>(
-			this.db,
-			`SELECT email, next FROM signup_tokens
-			 WHERE token_hash = :hash AND used_at IS NULL AND expires_at > :now`,
-			{ hash, now }
-		);
-		return row ?? null;
-	}
-
-	/** Marks the token used and returns it; null when it is unknown, used or expired. */
-	async consumeSignupToken(hash: string, now: string): Promise<SignupToken | null> {
-		const row = await one<SignupToken>(
-			this.db,
-			`UPDATE signup_tokens SET used_at = :now
-			 WHERE token_hash = :hash AND used_at IS NULL AND expires_at > :now
-			 RETURNING email, next`,
-			{ hash, now }
-		);
-		return row ?? null;
-	}
-
-	async expireSignupTokens(email: string, now: string): Promise<void> {
-		await run(
-			this.db,
-			`UPDATE signup_tokens SET used_at = :now
-			 WHERE lower(email) = lower(:email) AND used_at IS NULL`,
-			{ email, now }
+			`DELETE FROM users WHERE activated_at IS NULL AND created_at < :createdBefore
+			 AND NOT EXISTS (
+			   SELECT 1 FROM email_tokens t WHERE t.user_id = users.id AND t.kind = 'signup'
+			   AND t.used_at IS NULL AND t.expires_at > :now)`,
+			{ createdBefore, now }
 		);
 	}
 }

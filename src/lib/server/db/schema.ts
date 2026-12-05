@@ -12,6 +12,8 @@ export const users = pgTable(
 		email: text(),
 		name: text().notNull(),
 		passwordHash: text('password_hash'),
+		/** Null while the account only has a mailed signup link: nobody can sign in as it yet. */
+		activatedAt: text('activated_at'),
 		createdAt: text('created_at').notNull()
 	},
 	(t) => [
@@ -92,26 +94,15 @@ export const emailTokens = pgTable(
 			.references(() => users.id, { onDelete: 'cascade' }),
 		kind: text().notNull(),
 		expiresAt: text('expires_at').notNull(),
+		/** Where a signup link leads after the account is set up. */
+		next: text(),
 		usedAt: text('used_at'),
 		createdAt: text('created_at').notNull()
 	},
 	(t) => [
 		index('email_tokens_user').on(t.userId, t.kind),
-		check('email_tokens_kind_check', sql`${t.kind} IN ('reset')`)
+		check('email_tokens_kind_check', sql`${t.kind} IN ('reset', 'signup')`)
 	]
-);
-
-export const signupTokens = pgTable(
-	'signup_tokens',
-	{
-		tokenHash: text('token_hash').primaryKey(),
-		email: text().notNull(),
-		next: text().notNull(),
-		expiresAt: text('expires_at').notNull(),
-		usedAt: text('used_at'),
-		createdAt: text('created_at').notNull()
-	},
-	(t) => [index('signup_tokens_email').on(t.email)]
 );
 
 export const userIdentities = pgTable(
