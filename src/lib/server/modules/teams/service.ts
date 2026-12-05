@@ -13,7 +13,7 @@ import { currentViewer } from '../../core/viewer.ts';
 import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 import type { IdentityRepositories } from '../identity/repositories.ts';
-import type { PlanningRepositories } from '../planning/repositories.ts';
+import type { ProjectService } from '../projects/service.ts';
 import type { Invite } from './invite-repository.ts';
 import type { Team, TeamMember } from './repository.ts';
 
@@ -40,9 +40,9 @@ export class TeamService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
-		private readonly repos: Pick<IdentityRepositories, 'teams' | 'invites'> &
-			Pick<PlanningRepositories, 'projects'>,
+		private readonly repos: Pick<IdentityRepositories, 'teams' | 'invites'>,
 		private readonly planning: PlanningLookup,
+		private readonly projects: Pick<ProjectService, 'setTeam'>,
 		clock: () => number = Date.now
 	) {
 		this.#clock = clock;
@@ -192,7 +192,7 @@ export class TeamService {
 			if (source.id === targetTeamId) return;
 			if (project.ticketing.connectionId)
 				throw new ConflictError('Unlink the ticketing connection before moving the project');
-			await repos.projects.setTeam(project.id, targetTeamId);
+			await this.projects.setTeam(project.id, targetTeamId);
 			await events.emit({
 				type: 'project.updated',
 				projectId: project.id,

@@ -21,7 +21,7 @@ import { newId, now } from '../../core/ids.ts';
 import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
 import { transaction } from '../../db/connection.ts';
-import type { PlanningRepositories } from '../planning/repositories.ts';
+import type { ProjectService } from '../projects/service.ts';
 import type { TicketingRepositories } from './repositories.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import { validateHeaders, type HeaderEntry } from './headers.ts';
@@ -78,10 +78,10 @@ function validateFields(
 export class TicketingConnectionService {
 	constructor(
 		private readonly deps: ServiceDeps,
-		private readonly repos: Pick<TicketingRepositories, 'connections'> &
-			Pick<PlanningRepositories, 'projects'>,
+		private readonly repos: Pick<TicketingRepositories, 'connections'>,
 		private readonly personalTeam: PersonalTeamLookup,
 		private readonly planning: PlanningLookup,
+		private readonly projects: Pick<ProjectService, 'setTicketing'>,
 		private readonly registry: TicketProviderRegistry,
 		private readonly secrets: SecretBox,
 		private readonly options: ConnectionOptions
@@ -213,7 +213,6 @@ export class TicketingConnectionService {
 	): Promise<Project> {
 		const data = setProjectTicketingSchema.parse(input);
 		const { events } = this.deps;
-		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			const current = await requireProject(this.planning, projectIdOrKey, true);
 			const autoSync = data.autoSync ?? current.ticketing.autoSync;
@@ -257,8 +256,7 @@ export class TicketingConnectionService {
 				};
 			}
 
-			const project: Project = { ...current, ticketing: next, updatedAt: now() };
-			await repos.projects.update(project);
+			const project = await this.projects.setTicketing(current, next);
 			await events.emit({
 				type: 'project.updated',
 				projectId: project.id,

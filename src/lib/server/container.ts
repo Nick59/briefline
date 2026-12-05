@@ -160,11 +160,15 @@ export function createContainer(
 	const comments = new CommentService(deps, planningRepos);
 	const epics = new EpicService(deps, planningRepos, tasks, specs);
 	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
+	const projects = new ProjectService(deps, planningRepos, personalTeam, () =>
+		attachments.sweepOrphans()
+	);
 	const connections = new TicketingConnectionService(
 		deps,
-		{ ...ticketingRepos, projects: planningRepos.projects },
+		ticketingRepos,
 		personalTeam,
 		planning,
+		projects,
 		registry,
 		secrets,
 		{
@@ -179,12 +183,7 @@ export function createContainer(
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
-		teams: new TeamService(
-			deps,
-			{ ...identityRepos, projects: planningRepos.projects },
-			planning,
-			clock
-		),
+		teams: new TeamService(deps, identityRepos, planning, projects, clock),
 		oauth: new OAuthService(
 			db,
 			oauthRepo,
@@ -195,9 +194,7 @@ export function createContainer(
 		),
 		events: deps.events,
 		attachments,
-		projects: new ProjectService(deps, planningRepos, personalTeam, () =>
-			attachments.sweepOrphans()
-		),
+		projects,
 		epics,
 		tasks,
 		comments,
