@@ -7,6 +7,7 @@ import { now } from '../../core/ids.ts';
 import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { currentViewer } from '../../core/viewer.ts';
 import { MAX_ACTIVITY_LIST_SIZE } from '../activity/constants.ts';
+import type { AgentsRepositories } from '../agents/repositories.ts';
 import type { InboxTarget } from './repository.ts';
 
 const TASK_ACTIONS = new Set([
@@ -25,6 +26,7 @@ const TASK_ACTIONS = new Set([
 export class InboxService {
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: Pick<AgentsRepositories, 'activity' | 'inbox'>,
 		private readonly planning: PlanningLookup
 	) {
 		// Must be created after ActivityService: its before-commit step has to number the entries first.
@@ -38,8 +40,8 @@ export class InboxService {
 			if (!target) return;
 			const flaggedAt = now();
 			deps.db.beforeCommit(async () => {
-				const { first, last } = deps.repos.activity.pendingRange();
-				await deps.repos.inbox.flag(target, first, last, flaggedAt);
+				const { first, last } = repos.activity.pendingRange();
+				await repos.inbox.flag(target, first, last, flaggedAt);
 			});
 		});
 	}
@@ -54,7 +56,7 @@ export class InboxService {
 
 	/** Items with changes by others since the viewer's acknowledgement, oldest first. */
 	async list(viewer: string, project?: string): Promise<InboxItem[]> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const { ack, agent } = this.#viewer(viewer);
 		const rows = await repos.inbox.list(
 			ack,
@@ -94,7 +96,7 @@ export class InboxService {
 	}
 
 	async count(viewer: string, project?: string): Promise<number> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const { ack, agent } = this.#viewer(viewer);
 		return await repos.inbox.count(
 			ack,
@@ -125,7 +127,7 @@ export class InboxService {
 		agent: string,
 		items: (string | { item: string; seq: number })[]
 	): Promise<{ acknowledged: string[] }> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const targets: { key: string; target: InboxTarget; seq: number | undefined }[] = [];
 		for (const entry of items) {
 			const { item, seq } = typeof entry === 'string' ? { item: entry, seq: undefined } : entry;

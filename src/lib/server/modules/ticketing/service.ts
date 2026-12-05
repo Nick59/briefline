@@ -23,6 +23,7 @@ import type { ResolvedConnection, TicketingConnectionService } from './connectio
 import { hashDescription } from './description-hash.ts';
 import type { TicketContext, TicketProviderInfo, TicketUpdate } from './provider.ts';
 import type { TicketProviderRegistry } from './registry.ts';
+import type { TicketingRepositories } from './repositories.ts';
 import type { SyncJobFilter } from './repository.ts';
 
 export const SYNC_TRIGGERS = new Set<DomainEvent['type']>([
@@ -56,6 +57,7 @@ export class TicketSyncService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: TicketingRepositories,
 		private readonly planning: PlanningLookup,
 		private readonly registry: TicketProviderRegistry,
 		private readonly connections: TicketingConnectionService,
@@ -79,14 +81,12 @@ export class TicketSyncService {
 
 	async #settingsOf(project: Project): Promise<Record<string, string>> {
 		const connectionId = project.ticketing.connectionId;
-		const connection = connectionId
-			? await this.deps.repos.connections.find(connectionId)
-			: undefined;
+		const connection = connectionId ? await this.repos.connections.find(connectionId) : undefined;
 		return { ...connection?.settings, ...project.ticketing.target };
 	}
 
 	async jobs(filter: SyncJobFilter): Promise<SyncJob[]> {
-		return await this.deps.repos.syncJobs.list(filter);
+		return await this.repos.syncJobs.list(filter);
 	}
 
 	/** Pushes the current epic status now, even when automatic sync is off. */
@@ -103,7 +103,7 @@ export class TicketSyncService {
 	}
 
 	async retry(jobId: string): Promise<SyncJob> {
-		const job = await this.deps.repos.syncJobs.find(jobId);
+		const job = await this.repos.syncJobs.find(jobId);
 		if (!job) throw new NotFoundError('Sync job', jobId);
 		if (job.operation === 'pull_ticket')
 			throw new InvalidInputError('Pull failures retry on the next pull');
@@ -243,7 +243,7 @@ export class TicketSyncService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		await this.deps.repos.syncJobs.insert(job);
+		await this.repos.syncJobs.insert(job);
 		void this.#background(job);
 	}
 
@@ -324,7 +324,7 @@ export class TicketSyncService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		await this.deps.repos.syncJobs.insert(job);
+		await this.repos.syncJobs.insert(job);
 		return job;
 	}
 
@@ -422,7 +422,7 @@ export class TicketSyncService {
 			}
 			return;
 		}
-		await this.deps.repos.descriptionHashes.set(
+		await this.repos.descriptionHashes.set(
 			task.id,
 			resolved.connection.id,
 			ref.key,
@@ -445,7 +445,7 @@ export class TicketSyncService {
 		const connectionId = resolved.connection.id;
 		try {
 			const remote = await provider.fetchTicket(ticket);
-			await this.deps.repos.descriptionHashes.set(
+			await this.repos.descriptionHashes.set(
 				taskId,
 				connectionId,
 				ticket.ref.key,
@@ -453,7 +453,7 @@ export class TicketSyncService {
 			);
 		} catch {
 			// Without a recorded hash the next pull stores the remote text instead of importing it.
-			await this.deps.repos.descriptionHashes.clear(taskId, connectionId, ticket.ref.key);
+			await this.repos.descriptionHashes.clear(taskId, connectionId, ticket.ref.key);
 		}
 	}
 
@@ -469,7 +469,7 @@ export class TicketSyncService {
 		const { provider, context } = resolved;
 		if (!provider.syncComment)
 			throw new InvalidInputError('Provider does not support comment sync');
-		const mappedRemoteId = await this.deps.repos.ticketComments.findRemoteId(
+		const mappedRemoteId = await this.repos.ticketComments.findRemoteId(
 			commentId,
 			connectionId,
 			ref.key
@@ -490,9 +490,9 @@ export class TicketSyncService {
 			);
 			if (comment && !remoteId) throw new InvalidInputError('Provider did not return a comment ID');
 			if (remoteId) {
-				await this.deps.repos.ticketComments.upsert(commentId, connectionId, ref.key, remoteId);
+				await this.repos.ticketComments.upsert(commentId, connectionId, ref.key, remoteId);
 			} else {
-				await this.deps.repos.ticketComments.delete(commentId, connectionId, ref.key);
+				await this.repos.ticketComments.delete(commentId, connectionId, ref.key);
 			}
 		}
 		result.status = 'succeeded';
@@ -500,7 +500,8 @@ export class TicketSyncService {
 	}
 
 	async #process(job: SyncJob): Promise<SyncJob> {
-		const { repos, events } = this.deps;
+		const { events } = this.deps;
+		const { repos } = this;
 		job = (await repos.syncJobs.find(job.id)) ?? job;
 		if (job.status === 'succeeded') return job;
 		const { ref, update } = job.payload as { ref: ExternalRef; update: TicketUpdate };

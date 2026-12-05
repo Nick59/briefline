@@ -11,7 +11,7 @@ import {
 	requireTask,
 	type PlanningLookup
 } from '../planning/lookup.ts';
-import type { Attachment } from './repository.ts';
+import type { Attachment, AttachmentRepository } from './repository.ts';
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_FILENAME = 200;
@@ -55,6 +55,7 @@ export function sanitizeFilename(name: string): string {
 export class AttachmentService {
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repo: AttachmentRepository,
 		private readonly planning: PlanningLookup,
 		private readonly dir: string
 	) {}
@@ -93,7 +94,7 @@ export class AttachmentService {
 		writeFileSync(temp, data);
 		renameSync(temp, path);
 		try {
-			await this.deps.repos.attachments.insert(attachment);
+			await this.repo.insert(attachment);
 		} catch (error) {
 			rmSync(path, { force: true });
 			throw error;
@@ -109,15 +110,14 @@ export class AttachmentService {
 	}
 
 	async list(target: AttachmentTarget): Promise<Attachment[]> {
-		const { attachments } = this.deps.repos;
 		const owner = await this.#resolve(target);
-		if (target.type === 'task') return await attachments.listByTask(owner.taskId!);
-		if (target.type === 'spec') return await attachments.listBySpec(owner.specId!);
-		return await attachments.listByProject(owner.projectId);
+		if (target.type === 'task') return await this.repo.listByTask(owner.taskId!);
+		if (target.type === 'spec') return await this.repo.listBySpec(owner.specId!);
+		return await this.repo.listByProject(owner.projectId);
 	}
 
 	async find(id: string): Promise<Attachment | undefined> {
-		return await this.deps.repos.attachments.find(id);
+		return await this.repo.find(id);
 	}
 
 	async get(id: string): Promise<Attachment> {
@@ -133,7 +133,7 @@ export class AttachmentService {
 
 	async delete(id: string, actor: string) {
 		const attachment = await this.get(id);
-		await this.deps.repos.attachments.delete(id);
+		await this.repo.delete(id);
 		rmSync(this.path(id), { force: true });
 		await this.#emit('attachment.deleted', attachment, actor);
 	}
@@ -146,7 +146,7 @@ export class AttachmentService {
 		} catch {
 			return;
 		}
-		const known = await this.deps.repos.attachments.allIds();
+		const known = await this.repo.allIds();
 		const cutoff = Date.now() - minAgeMs;
 		for (const name of names) {
 			if (known.has(name)) continue;

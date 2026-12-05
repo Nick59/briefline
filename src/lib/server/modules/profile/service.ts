@@ -6,15 +6,17 @@ import { transaction } from '../../db/connection.ts';
 import { currentViewer } from '../../core/viewer.ts';
 import type { UserService } from '../users/service.ts';
 import { now } from '../../core/ids.ts';
+import type { ProfileRepository } from './repository.ts';
 
 export class ProfileService {
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repo: ProfileRepository,
 		private readonly users: UserService
 	) {}
 
 	async get(): Promise<UserProfile | null> {
-		return await this.deps.repos.profile.get();
+		return await this.repo.get();
 	}
 
 	async view(): Promise<UserProfileView> {
@@ -26,7 +28,7 @@ export class ProfileService {
 		const data = userProfileSchema.parse(input);
 		await transaction(this.deps.db, async () => {
 			if (data.name && data.name !== currentViewer().name) await this.users.rename(data.name);
-			await this.deps.repos.profile.save({
+			await this.repo.save({
 				role: data.role,
 				roleOther: data.role === 'other' ? data.roleOther || null : null,
 				codingLevel: data.codingLevel,

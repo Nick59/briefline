@@ -2,6 +2,7 @@ import { INTERNAL_LABEL, isHumanActor, TICKET_SYNC_SOURCE } from '#lib/shared/do
 import { taskCommentSchema } from '#lib/shared/domain/schemas.ts';
 import type { Task, TaskComment } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { ForbiddenError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import {
@@ -19,8 +20,11 @@ const MAX_STORED = 500;
 export class CommentService {
 	readonly #lookup: PlanningLookup;
 
-	constructor(private readonly deps: ServiceDeps) {
-		this.#lookup = planningLookup(deps.repos);
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories
+	) {
+		this.#lookup = planningLookup(repos);
 	}
 
 	/**
@@ -60,7 +64,7 @@ export class CommentService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		await this.deps.repos.comments.insert(comment);
+		await this.repos.comments.insert(comment);
 		await this.#emit('task.commented', task, comment, actor);
 		return comment;
 	}
@@ -69,14 +73,14 @@ export class CommentService {
 		const { body } = taskCommentSchema.parse(input);
 		const { task, comment } = await this.#own(id, actor, 'edit');
 		const updated: TaskComment = { ...comment, body, updatedAt: now() };
-		await this.deps.repos.comments.updateBody(id, body, updated.updatedAt);
+		await this.repos.comments.updateBody(id, body, updated.updatedAt);
 		await this.#emit('task.comment_updated', task, updated, actor);
 		return updated;
 	}
 
 	async delete(id: string, actor: string) {
 		const { task, comment } = await this.#own(id, actor, 'delete');
-		await this.deps.repos.comments.delete(id);
+		await this.repos.comments.delete(id);
 		await this.#emit('task.comment_deleted', task, comment, actor);
 	}
 
@@ -94,7 +98,7 @@ export class CommentService {
 		actor: string,
 		verb: string
 	): Promise<{ task: Task; comment: TaskComment }> {
-		const comment = await this.deps.repos.comments.find(id);
+		const comment = await this.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
 		const kind = this.#isHuman(actor) ? 'human' : 'agent';
 		if (!(comment.author?.userId === viewerUserId() && comment.authorKind === kind))

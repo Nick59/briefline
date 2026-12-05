@@ -19,8 +19,10 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, DomainError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
-import { requireTeam } from '../../core/lookup.ts';
+import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
 import { transaction } from '../../db/connection.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
+import type { TicketingRepositories } from './repositories.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import { validateHeaders, type HeaderEntry } from './headers.ts';
 import { TicketProviderError, type ProviderContext, type TicketProvider } from './provider.ts';
@@ -76,6 +78,9 @@ function validateFields(
 export class TicketingConnectionService {
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: Pick<TicketingRepositories, 'connections'> &
+			Pick<PlanningRepositories, 'projects'>,
+		private readonly personalTeam: PersonalTeamLookup,
 		private readonly planning: PlanningLookup,
 		private readonly registry: TicketProviderRegistry,
 		private readonly secrets: SecretBox,
@@ -88,15 +93,13 @@ export class TicketingConnectionService {
 	}
 
 	async list(): Promise<TicketingConnection[]> {
-		const usage = await this.deps.repos.connections.usage();
-		return (await this.deps.repos.connections.list()).map((c) =>
-			this.#toView(c, usage.get(c.id) ?? [])
-		);
+		const usage = await this.repos.connections.usage();
+		return (await this.repos.connections.list()).map((c) => this.#toView(c, usage.get(c.id) ?? []));
 	}
 
 	async get(id: string): Promise<TicketingConnection> {
 		const connection = await this.#require(id);
-		return this.#toView(connection, (await this.deps.repos.connections.usage()).get(id) ?? []);
+		return this.#toView(connection, (await this.repos.connections.usage()).get(id) ?? []);
 	}
 
 	async create(input: CreateTicketingConnectionInput): Promise<TicketingConnection> {
@@ -105,7 +108,7 @@ export class TicketingConnectionService {
 		const timestamp = now();
 		const connection: StoredConnection = {
 			id: newId(),
-			teamId: await requireTeam(this.deps.repos, data.teamId),
+			teamId: await requireTeam(this.personalTeam, data.teamId),
 			name: data.name,
 			provider: provider.id,
 			settings: validateFields(provider, 'connection', data.settings),
@@ -114,7 +117,7 @@ export class TicketingConnectionService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		await this.deps.repos.connections.insert(connection);
+		await this.repos.connections.insert(connection);
 		return await this.get(connection.id);
 	}
 
@@ -133,7 +136,7 @@ export class TicketingConnectionService {
 				? this.#encryptHeaders(provider, data.headers, this.#readHeaders(current))
 				: current.headersCiphertext;
 
-			await this.deps.repos.connections.update({
+			await this.repos.connections.update({
 				...current,
 				name: data.name ?? current.name,
 				settings: data.settings
@@ -151,13 +154,13 @@ export class TicketingConnectionService {
 		await transaction(this.deps.db, async () => {
 			// Linking a project takes the same lock, so the usage read below cannot go stale.
 			const connection = await this.#require(id, true);
-			const users = (await this.deps.repos.connections.usage()).get(id) ?? [];
+			const users = (await this.repos.connections.usage()).get(id) ?? [];
 			if (users.length) {
 				throw new ConflictError(
 					`Connection '${connection.name}' is used by ${users.map((p) => `${p.name} (${p.key})`).join(', ')}. Disconnect ${users.length === 1 ? 'that project' : 'those projects'} first.`
 				);
 			}
-			await this.deps.repos.connections.delete(id);
+			await this.repos.connections.delete(id);
 		});
 	}
 
@@ -209,7 +212,8 @@ export class TicketingConnectionService {
 		actor: string
 	): Promise<Project> {
 		const data = setProjectTicketingSchema.parse(input);
-		const { repos, events } = this.deps;
+		const { events } = this.deps;
+		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			const current = await requireProject(this.planning, projectIdOrKey, true);
 			const autoSync = data.autoSync ?? current.ticketing.autoSync;
@@ -270,7 +274,7 @@ export class TicketingConnectionService {
 	/** The provider and request context for a project, or null when it has no connection. */
 	async forProject(project: Project): Promise<ResolvedConnection | null> {
 		const id = project.ticketing.connectionId;
-		const connection = id && (await this.deps.repos.connections.find(id));
+		const connection = id && (await this.repos.connections.find(id));
 		return connection ? this.resolve(connection, project.ticketing.target) : null;
 	}
 
@@ -385,7 +389,7 @@ export class TicketingConnectionService {
 	}
 
 	async #require(id: string, lock: boolean | 'share' = false): Promise<StoredConnection> {
-		const connection = await this.deps.repos.connections.find(id, lock);
+		const connection = await this.repos.connections.find(id, lock);
 		if (!connection) throw new NotFoundError('Ticketing connection', id);
 		return connection;
 	}

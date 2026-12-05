@@ -17,6 +17,7 @@ import { asSystem } from '../../core/viewer.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
 import { hashDescription } from './description-hash.ts';
 import type { RemoteTicket } from './provider.ts';
+import type { TicketingRepositories } from './repositories.ts';
 
 const TICK_MS = 60_000;
 const OWN_FOOTERS = ['from Briefline._', 'from the AI project dashboard._'];
@@ -45,6 +46,10 @@ export class TicketPullService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: Pick<
+			TicketingRepositories,
+			'syncJobs' | 'ticketComments' | 'descriptionHashes'
+		>,
 		private readonly planning: PlanningLookup,
 		private readonly connections: TicketingConnectionService,
 		private readonly services: Services,
@@ -205,7 +210,7 @@ export class TicketPullService {
 				createdAt: timestamp,
 				updatedAt: timestamp
 			};
-			await this.deps.repos.syncJobs.insert(job);
+			await this.repos.syncJobs.insert(job);
 			if (this.#lastError.get(id) === message) return 0;
 			this.#lastError.set(id, message);
 			await this.deps.events.emit({
@@ -278,9 +283,9 @@ export class TicketPullService {
 	): Promise<string | undefined> {
 		const connectionId = resolved.connection.id;
 		const hash = hashDescription(remote.description);
-		const known = await this.deps.repos.descriptionHashes.get(task.id, connectionId, ref.key);
+		const known = await this.repos.descriptionHashes.get(task.id, connectionId, ref.key);
 		if (known === hash) return undefined;
-		await this.deps.repos.descriptionHashes.set(task.id, connectionId, ref.key, hash);
+		await this.repos.descriptionHashes.set(task.id, connectionId, ref.key, hash);
 		// A first sight of the ticket only fills an empty Briefline description.
 		if (known === undefined && task.description.trim()) return undefined;
 		return remote.description?.trim() || undefined;
@@ -296,18 +301,14 @@ export class TicketPullService {
 		const connectionId = resolved.connection.id;
 		const sorted = [...remote.comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 		for (const comment of sorted) {
-			const known = await this.deps.repos.ticketComments.hasRemote(
-				connectionId,
-				ref.key,
-				comment.id
-			);
+			const known = await this.repos.ticketComments.hasRemote(connectionId, ref.key, comment.id);
 			if (known) continue;
 			if (OWN_FOOTERS.some((footer) => comment.body.includes(footer))) continue;
 			if (comment.body.startsWith(DESCRIPTION_HEADER)) continue;
 			const added = await this.services.comments.add(task.id, { body: comment.body }, null, {
 				nickname: comment.author
 			});
-			await this.deps.repos.ticketComments.insert(added.id, connectionId, ref.key, comment.id);
+			await this.repos.ticketComments.insert(added.id, connectionId, ref.key, comment.id);
 			imported++;
 		}
 		return imported;

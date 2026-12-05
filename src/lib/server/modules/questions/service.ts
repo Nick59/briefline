@@ -9,6 +9,7 @@ import {
 } from '#lib/shared/domain/schemas.ts';
 import type { Epic, EpicQuestion, QuestionMessage } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
@@ -27,12 +28,15 @@ const summarize = (markdown: string) => {
 export class QuestionService {
 	readonly #lookup: PlanningLookup;
 
-	constructor(private readonly deps: ServiceDeps) {
-		this.#lookup = planningLookup(deps.repos);
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories
+	) {
+		this.#lookup = planningLookup(repos);
 	}
 
 	async get(id: string, lock = false): Promise<EpicQuestion> {
-		const question = await this.deps.repos.questions.find(id, lock);
+		const question = await this.repos.questions.find(id, lock);
 		if (!question) throw new NotFoundError('Question', id);
 		return question;
 	}
@@ -43,7 +47,8 @@ export class QuestionService {
 		actor: string
 	): Promise<EpicQuestion[]> {
 		const data = addEpicQuestionsSchema.parse(input);
-		const { db, repos } = this.deps;
+		const { db } = this.deps;
+		const { repos } = this;
 		return await transaction(db, async () => {
 			const epic = await requireEpic(this.#lookup, epicIdOrKey, true);
 			let position = await repos.questions.nextPosition(epic.id);
@@ -82,7 +87,7 @@ export class QuestionService {
 				context: data.context === undefined ? current.context : data.context || null,
 				options: data.options ?? current.options
 			};
-			await this.deps.repos.questions.update(question);
+			await this.repos.questions.update(question);
 			await this.#emit('question.updated', await this.#epic(question), question, actor);
 			return question;
 		});
@@ -100,7 +105,7 @@ export class QuestionService {
 				body,
 				createdAt: now()
 			};
-			await this.deps.repos.questions.insertMessage(message);
+			await this.repos.questions.insertMessage(message);
 			await this.#emit(
 				'question.replied',
 				await this.#epic(question),
@@ -132,7 +137,7 @@ export class QuestionService {
 				answeredBy: null,
 				answeredAt: null
 			};
-			await this.deps.repos.questions.update(question);
+			await this.repos.questions.update(question);
 			await this.#emit('question.reopened', await this.#epic(question), question, actor);
 			return question;
 		});
@@ -141,7 +146,7 @@ export class QuestionService {
 	async delete(id: string, actor: string) {
 		return await transaction(this.deps.db, async () => {
 			const question = await this.get(id, true);
-			await this.deps.repos.questions.delete(id);
+			await this.repos.questions.delete(id);
 			await this.#emit('question.deleted', await this.#epic(question), question, actor);
 		});
 	}
@@ -161,7 +166,7 @@ export class QuestionService {
 				answeredBy: currentAuthor(actor),
 				answeredAt: now()
 			};
-			await this.deps.repos.questions.update(question);
+			await this.repos.questions.update(question);
 			await this.#emit(event, await this.#epic(question), question, actor);
 			return question;
 		});

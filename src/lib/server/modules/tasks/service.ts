@@ -17,6 +17,7 @@ import {
 } from '#lib/shared/domain/schemas.ts';
 import type { Epic, StageStatuses, Task, TaskDetail } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import {
 	ConflictError,
 	ForbiddenError,
@@ -40,8 +41,11 @@ import { toSpecSummary } from '../specs/summary.ts';
 export class TaskService {
 	readonly #lookup: PlanningLookup;
 
-	constructor(private readonly deps: ServiceDeps) {
-		this.#lookup = planningLookup(deps.repos);
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories
+	) {
+		this.#lookup = planningLookup(repos);
 	}
 
 	async get(idOrKey: string): Promise<Task> {
@@ -49,7 +53,7 @@ export class TaskService {
 	}
 
 	async detail(idOrKey: string): Promise<TaskDetail> {
-		const { repos } = this.deps;
+		const { repos } = this;
 		const task = await this.get(idOrKey);
 		const epic = await requireEpic(this.#lookup, task.epicId);
 		const project = await requireProject(this.#lookup, epic.projectId);
@@ -73,7 +77,7 @@ export class TaskService {
 	/** Inserts without emitting an event; callers emit their own. */
 	async insert(epic: Epic, input: CreateTaskInput): Promise<Task> {
 		const data = createTaskSchema.parse(input);
-		const { repos } = this.deps;
+		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			await requireEpic(this.#lookup, epic.id, true);
 			const project = await requireProject(this.#lookup, epic.projectId);
@@ -150,7 +154,7 @@ export class TaskService {
 				position: data.position ?? current.position,
 				updatedAt: now()
 			};
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 
 			const changedStages = STAGES.filter((s) => current.stages[s] !== task.stages[s]);
 			for (const stage of changedStages) {
@@ -190,7 +194,7 @@ export class TaskService {
 				stages: this.#nextStages(current, { [stage]: status }),
 				updatedAt: now()
 			};
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 			for (const changed of STAGES.filter((s) => current.stages[s] !== task.stages[s])) {
 				await this.deps.events.emit({
 					type: 'task.stage_changed',
@@ -231,7 +235,7 @@ export class TaskService {
 		if ((stage === undefined) !== (status === undefined)) {
 			throw new InvalidInputError('Send stage and status together');
 		}
-		const { repos } = this.deps;
+		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			const peek = await requireTask(this.#lookup, idOrKey);
 			const source = await requireEpic(this.#lookup, peek.epicId);
@@ -291,7 +295,7 @@ export class TaskService {
 			const epic = await requireEpic(this.#lookup, current.epicId);
 			const timestamp = now();
 			const task: Task = { ...current, cancelledAt: timestamp, updatedAt: timestamp };
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 			await this.deps.events.emit({
 				type: 'task.cancelled',
 				projectId: epic.projectId,
@@ -311,7 +315,7 @@ export class TaskService {
 			if (!current.cancelledAt) return current;
 			const epic = await requireEpic(this.#lookup, current.epicId);
 			const task: Task = { ...current, cancelledAt: null, updatedAt: now() };
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 			await this.deps.events.emit({
 				type: 'task.restored',
 				projectId: epic.projectId,
@@ -341,7 +345,7 @@ export class TaskService {
 				blockReason: reason ?? null,
 				updatedAt: timestamp
 			};
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 			await this.deps.events.emit({
 				type: 'task.blocked',
 				projectId: epic.projectId,
@@ -369,7 +373,7 @@ export class TaskService {
 				blockReason: null,
 				updatedAt: now()
 			};
-			await this.deps.repos.tasks.update(task);
+			await this.repos.tasks.update(task);
 			await this.deps.events.emit({
 				type: 'task.unblocked',
 				projectId: epic.projectId,
@@ -386,7 +390,7 @@ export class TaskService {
 		return await transaction(this.deps.db, async () => {
 			const task = await requireTask(this.#lookup, idOrKey, true);
 			const epic = await requireEpic(this.#lookup, task.epicId);
-			await this.deps.repos.tasks.delete(task.id);
+			await this.repos.tasks.delete(task.id);
 			await this.#emit('task.deleted', epic, task, actor);
 		});
 	}
@@ -432,9 +436,9 @@ export class TaskService {
 	async #assertCanChange(epic: Epic, from: WorkStatus, to: WorkStatus) {
 		// A pulled ticket state wins over the guard: the work already started in the ticket.
 		if (systemSource() === TICKET_SYNC_SOURCE || from !== 'todo' || to === 'todo') return;
-		const open = await this.deps.repos.questions.countOpen(epic.id);
+		const open = await this.repos.questions.countOpen(epic.id);
 		if (open > 0) throw new OpenQuestionsError(epic.key, open);
-		if (!epic.specsApprovedAt && (await this.deps.repos.specs.countByEpic(epic.id)) > 0)
+		if (!epic.specsApprovedAt && (await this.repos.specs.countByEpic(epic.id)) > 0)
 			throw new SpecsNotApprovedError(epic.key);
 	}
 
