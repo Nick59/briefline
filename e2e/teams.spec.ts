@@ -15,12 +15,6 @@ test('an invited person joins a team through the link and loses it when removed'
 		password: 'bobs long password'
 	};
 
-	// The first-run profile dialog would cover the page.
-	await page.request.put('/api/v1/profile', {
-		headers: bearerHeaders(),
-		data: { role: 'developer', codingLevel: 'expert' }
-	});
-
 	// Ada creates a team with a project and an invite link.
 	await page.goto('/settings/teams');
 	await page.waitForLoadState('networkidle');

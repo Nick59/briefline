@@ -191,21 +191,6 @@ test.beforeAll(async ({ playwright }) => {
 	await request.dispose();
 });
 
-const ONBOARDING = 'first-run profile onboarding';
-
-// The dashboard opens a profile dialog until a profile exists, and it blocks every click.
-test.beforeEach(async ({ request }, testInfo) => {
-	if (testInfo.title === ONBOARDING) return;
-	const headers = bearerHeaders();
-	const profile = await request.get('/api/v1/profile', { headers });
-	if ((await profile.json())?.profile) return;
-	const saved = await request.put('/api/v1/profile', {
-		headers,
-		data: { role: 'developer', codingLevel: 'expert' }
-	});
-	expect(saved.ok()).toBeTruthy();
-});
-
 const epicUrl = () => `/projects/${keys.project}/epics/${keys.epicWithFixture}`;
 const taskUrl = () => `${epicUrl()}/tasks/${keys.task}`;
 
@@ -225,12 +210,6 @@ async function openNav(page: Page) {
 }
 
 test.describe('screens', () => {
-	test(ONBOARDING, async ({ page }, testInfo) => {
-		await visit(page, '/');
-		test.skip(!(await dialog(page).isVisible()), 'profile already created by an earlier project');
-		await expectFits(page, testInfo, 'onboarding');
-	});
-
 	const screens: [string, () => string][] = [
 		['home', () => '/'],
 		['inbox', () => '/inbox'],

@@ -27,11 +27,10 @@ export async function waitForMailLink(to: string): Promise<string> {
 	return lastMailLink(to);
 }
 
-/** Registers through the mailed link and ends up signed in. */
-export async function register(
-	page: Page,
-	user: { name: string; email: string; password: string }
-): Promise<void> {
+type NewUser = { name: string; email: string; password: string };
+
+/** Registers through the mailed link, the register screen included, and ends up signed in. */
+export async function register(page: Page, user: NewUser): Promise<void> {
 	await page.goto('/login');
 	await requestSignupLink(page, user.email);
 	await completeSignup(page, user);
@@ -43,15 +42,25 @@ export async function requestSignupLink(page: Page, email: string): Promise<void
 	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
 }
 
-export async function completeSignup(
-	page: Page,
-	user: { name: string; email: string; password: string }
-): Promise<void> {
+/** Opens the mailed link and sets the password; ends on the register screen. */
+export async function choosePassword(page: Page, user: NewUser): Promise<void> {
 	await page.goto(await waitForMailLink(user.email));
-	await page.getByLabel('Name').fill(user.name);
 	await page.getByLabel('Password').fill(user.password);
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await page.waitForURL((url) => !url.pathname.startsWith('/signup/'));
+	await page.waitForURL(/\/welcome/);
+}
+
+export async function fillRegisterScreen(page: Page, user: { name: string }): Promise<void> {
+	await page.getByLabel('Name').fill(user.name);
+	await page.getByRole('radio', { name: 'Developer' }).check();
+	await page.getByRole('radio', { name: /Expert/ }).check();
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.waitForURL((url) => url.pathname !== '/welcome');
+}
+
+export async function completeSignup(page: Page, user: NewUser): Promise<void> {
+	await choosePassword(page, user);
+	await fillRegisterScreen(page, user);
 }
 
 export async function signIn(page: Page, user: { email: string; password: string }) {

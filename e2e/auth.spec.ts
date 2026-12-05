@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { USER } from './env.ts';
-import { completeSignup, lastMailLink, register, requestSignupLink, signIn } from './mail.ts';
-import { bearerHeaders } from './oauth.ts';
+import { BASE_URL, USER } from './env.ts';
+import {
+	choosePassword,
+	completeSignup,
+	fillRegisterScreen,
+	lastMailLink,
+	register,
+	requestSignupLink,
+	signIn,
+	waitForMailLink
+} from './mail.ts';
 
 // Each flow starts signed out; the shared session of the other specs is never touched.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -28,6 +36,52 @@ test.describe('accounts', () => {
 		await page.waitForURL('/');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Grace');
 		await expect(page.getByText('Storefront')).toHaveCount(0);
+	});
+
+	test('keeps the create button off while the password is weak', async ({ page }, testInfo) => {
+		const email = unique('weak', testInfo.project.name);
+		await page.goto('/login');
+		await requestSignupLink(page, email);
+		await page.goto(await waitForMailLink(email));
+		await page.getByLabel('Password').fill('password1234');
+		await expect(page.getByText(/Strength: (Too weak|Weak)/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Create account' })).toBeDisabled();
+		await page.getByLabel('Password').fill('Pelican-Granite-Orbit-48');
+		await expect(page.getByText(/Strength: (Strong|Very strong)/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
+	});
+
+	test('requires the register screen before anything else, then lands on the page', async ({
+		page
+	}, testInfo) => {
+		const user = {
+			name: 'Hedy',
+			email: unique('hedy', testInfo.project.name),
+			password: 'Heron-Basalt-Ember-35'
+		};
+		await page.goto('/login');
+		await requestSignupLink(page, user.email);
+		await choosePassword(page, user);
+		await page.goto('/settings');
+		await page.waitForURL(/\/welcome\?next=%2Fsettings/);
+		await fillRegisterScreen(page, user);
+		await page.waitForURL('/settings');
+		await expect(page.getByTestId('user-name').first()).toHaveText('Hedy');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.goto('/welcome?next=%2Finbox');
+		await page.waitForURL('/inbox');
+	});
+
+	test('sends a forged password-step cookie back to the sign-in page', async ({
+		page,
+		context
+	}) => {
+		await context.addCookies([
+			{ name: 'login_email', value: USER.email, url: BASE_URL + '/login' }
+		]);
+		await page.goto('/login/password');
+		await page.waitForURL(/\/login(\?|$)/);
+		await expect(page.getByLabel('Email')).toHaveValue('');
 	});
 
 	test('shows the email read-only on the password step and Change account goes back', async ({
@@ -100,11 +154,6 @@ test.describe('accounts', () => {
 	});
 
 	test('signs out and is sent to the sign-in page', async ({ page }) => {
-		// The first-run profile dialog would cover the menu.
-		await page.request.put('/api/v1/profile', {
-			headers: bearerHeaders(),
-			data: { role: 'developer', codingLevel: 'expert' }
-		});
 		await signIn(page, USER);
 		await page.waitForURL('/');
 		await page.waitForLoadState('networkidle');
