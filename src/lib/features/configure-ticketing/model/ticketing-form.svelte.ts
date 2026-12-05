@@ -148,9 +148,9 @@ export class TicketingFormModel {
 	}
 
 	#cleanTarget() {
-		const known = new Set(this.fields.map((f) => f.name));
+		const known = this.fields.map((f) => f.name);
 		return Object.fromEntries(
-			Object.entries(this.target).filter(([k, v]) => known.has(k) && v?.trim())
+			Object.entries(this.target).filter(([k, v]) => known.includes(k) && v?.trim())
 		);
 	}
 
