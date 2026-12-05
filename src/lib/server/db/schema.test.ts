@@ -3,7 +3,7 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { insertTeam, newPglite, pgliteDb, testDb } from '../testing/pglite.ts';
 import { all, run } from './connection.ts';
-import * as schema from './schema.ts';
+import * as schema from './schema/index.ts';
 
 const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
 
