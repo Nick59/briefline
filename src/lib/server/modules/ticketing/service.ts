@@ -11,6 +11,7 @@ import {
 	mappingKeyForTask
 } from '#lib/shared/domain/status-mapping.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
+import { httpUrlOrNull } from '#lib/shared/lib/http-url.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
@@ -72,10 +73,10 @@ export class TicketSyncService {
 	}
 
 	async ticketUrl(project: Project, ref: ExternalRef): Promise<string | null> {
-		if (ref.url) return ref.url;
+		if (ref.url) return httpUrlOrNull(ref.url);
 		const resolved =
 			project.ticketing.provider === ref.provider ? await this.#settingsOf(project) : {};
-		return this.registry.get(ref.provider)?.ticketUrl(ref, resolved) ?? null;
+		return httpUrlOrNull(this.registry.get(ref.provider)?.ticketUrl(ref, resolved));
 	}
 
 	async #settingsOf(project: Project): Promise<Record<string, string>> {

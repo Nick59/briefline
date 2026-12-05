@@ -28,7 +28,10 @@ export const externalRefSchema = z
 		key: text(200)
 			.min(1)
 			.describe('Ticket identifier in the provider, e.g. PROJ-12 or owner/repo#42'),
-		url: z.url().nullable().optional()
+		url: z
+			.url({ protocol: /^https?$/ })
+			.nullable()
+			.optional()
 	})
 	.describe('Link to a ticket in an external system');
 
@@ -362,10 +365,11 @@ export const userProfileSchema = z.object({
 });
 
 export const emailSchema = z.email('Enter a valid email address').trim().max(254);
+export const PASSWORD_MAX = 200;
 export const passwordSchema = z
 	.string()
 	.min(10, 'Use at least 10 characters')
-	.max(200, 'Use at most 200 characters');
+	.max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`);
 
 export const signupSchema = z.object({ password: passwordSchema });
 
