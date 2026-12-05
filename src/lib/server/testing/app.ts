@@ -134,10 +134,10 @@ export async function oauthLogin(
 	viewer: Viewer,
 	{ redirectUri = 'https://agent.test/callback' } = {}
 ) {
-	const registered = await app.oauth.register(
-		{ client_name: 'Test agent', redirect_uris: [redirectUri] },
-		'test'
-	);
+	const registered = await app.oauth.register({
+		client_name: 'Test agent',
+		redirect_uris: [redirectUri]
+	});
 	const clientId = registered.client_id as string;
 	const verifier = randomBytes(32).toString('base64url');
 	const params = new Map([
@@ -150,7 +150,7 @@ export async function oauthLogin(
 	]);
 	const check = await app.oauth.checkAuthorize((name) => params.get(name), TEST_ORIGIN);
 	if (check.kind !== 'ok') throw new Error(`authorize failed: ${JSON.stringify(check)}`);
-	const location = await runAs(viewer, () => app.oauth.approve(check.request));
+	const location = await runAs(viewer, () => app.oauth.approve(check));
 	const code = new URL(location).searchParams.get('code')!;
 	const tokens = await app.oauth.token(
 		formOf({

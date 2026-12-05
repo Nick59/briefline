@@ -50,6 +50,7 @@ import {
 import { ConnectionRepository } from './modules/ticketing/connection-repository.ts';
 import { TicketingConnectionService } from './modules/ticketing/connections.ts';
 import { createSecretBox, SECRET_KEY_ENV } from './crypto/secrets.ts';
+import { createSafeFetch, parseAllowPrivate } from './http/safe-fetch.ts';
 import { SyncJobRepository } from './modules/ticketing/repository.ts';
 import { TicketPullService } from './modules/ticketing/pull.ts';
 import { TicketSyncService } from './modules/ticketing/service.ts';
@@ -58,6 +59,8 @@ export interface ContainerOptions {
 	config: ServerConfig;
 	env?: Record<string, string | undefined>;
 	fetch?: typeof fetch;
+	/** Fetches OAuth client metadata documents. */
+	clientMetadataFetch?: typeof fetch;
 	registry?: TicketProviderRegistry;
 	clock?: () => number;
 	mailer?: Mailer;
@@ -71,7 +74,10 @@ export function createContainer(
 	{
 		config,
 		env = process.env,
-		fetch: fetchImpl = fetch,
+		fetch: fetchImpl = createSafeFetch({
+			allowPrivate: parseAllowPrivate(env.BRIEFLINE_ALLOW_PRIVATE_FETCH)
+		}),
+		clientMetadataFetch = createSafeFetch({ httpsOnly: true, timeoutMs: 5000, maxBytes: 5 * 1024 }),
 		registry = createDefaultRegistry(),
 		clock = Date.now,
 		mailer = createMailer(config.smtp, config.mailFile),
@@ -146,7 +152,14 @@ export function createContainer(
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
 		teams: new TeamService(deps, clock),
-		oauth: new OAuthService(db, oauthRepo, (id) => users.viewerOf(id), clock),
+		oauth: new OAuthService(
+			db,
+			oauthRepo,
+			(id) => users.viewerOf(id),
+			secrets,
+			clientMetadataFetch,
+			clock
+		),
 		events: deps.events,
 		attachments,
 		projects: new ProjectService(deps, () => attachments.sweepOrphans()),

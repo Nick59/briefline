@@ -16,6 +16,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	return {
 		problem: null,
 		clientName: client.name,
+		verifiedHost: check.verifiedHost,
 		redirectHost: target.host,
 		localhostOnly: isLoopback(request.redirectUri),
 		userName: locals.viewer!.name,
@@ -32,9 +33,7 @@ const decide =
 		if (check.kind === 'redirect') redirect(302, check.url, { external: true });
 		if (check.kind === 'error') return { problem: check.message };
 		const target =
-			answer === 'approve'
-				? await app().oauth.approve(check.request)
-				: app().oauth.deny(check.request);
+			answer === 'approve' ? await app().oauth.approve(check) : app().oauth.deny(check.request);
 		redirect(302, target, { external: true });
 	};
 

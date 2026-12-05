@@ -8,6 +8,7 @@
 			| {
 					problem: null;
 					clientName: string;
+					verifiedHost: string | null;
 					redirectHost: string;
 					localhostOnly: boolean;
 					userName: string;
@@ -32,8 +33,25 @@
 {:else}
 	<AuthCard
 		title="Connect {data.clientName}?"
-		description="It will use Briefline as {data.userName}, with full access to all your teams' projects."
+		description="It will use Briefline as {data.userName}."
 	>
+		{#if data.verifiedHost}
+			<p class="font-mono text-base font-semibold break-all" data-testid="client-domain">
+				{data.verifiedHost}
+			</p>
+		{:else}
+			<p
+				class="rounded-md border border-warning/40 p-3 text-sm"
+				role="note"
+				data-testid="unverified"
+			>
+				<strong>Unverified application.</strong> Anyone can register an application under any name.
+			</p>
+		{/if}
+		<p class="text-sm" data-testid="grant-scope">
+			Approving gives it full read and write access to all your teams' projects, through MCP and the
+			API.
+		</p>
 		<dl class="grid gap-1 text-sm">
 			<dt class="text-muted-foreground">After you decide, you are sent to</dt>
 			<dd class="font-mono break-all" data-testid="redirect-host">{data.redirectHost}</dd>

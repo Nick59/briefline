@@ -106,3 +106,36 @@ test('an unknown person sent to authorize registers by mail and lands back on it
 	await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
 	await context.close();
 });
+
+test('a registration stores nothing until a user approves it, and a tampered client_id is refused', async ({
+	page,
+	playwright
+}) => {
+	const api = await playwright.request.newContext({ baseURL: BASE_URL });
+	const refresh = async (clientId: string) =>
+		await api.post('/oauth/token', {
+			form: { grant_type: 'refresh_token', refresh_token: 'x', client_id: clientId }
+		});
+
+	const clientId = await registerClient('E2E junk');
+	const unknown = await refresh(clientId);
+	expect(unknown.status()).toBe(401);
+	expect((await unknown.json()).error).toBe('invalid_client');
+
+	await page.goto(authorizeUrl(clientId, pkce().challenge));
+	await expect(page.getByTestId('unverified')).toBeVisible();
+	await expect(page.getByTestId('grant-scope')).toContainText('full read and write access');
+
+	const tampered = clientId.slice(0, -3) + (clientId.endsWith('AAA') ? 'BBB' : 'AAA');
+	await page.goto(authorizeUrl(tampered, pkce().challenge));
+	await expect(page.getByText('Cannot connect this application')).toBeVisible();
+
+	const { verifier, challenge } = pkce();
+	const redirect = await approve(page, authorizeUrl(clientId, challenge));
+	const tokens = await exchange(clientId, redirect.searchParams.get('code')!, verifier);
+	const stored = await api.post('/oauth/token', {
+		form: { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: clientId }
+	});
+	expect(stored.status()).toBe(200);
+	await api.dispose();
+});

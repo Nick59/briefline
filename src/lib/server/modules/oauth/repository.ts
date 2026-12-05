@@ -57,11 +57,13 @@ const toToken = (row: TokenRow): TokenRecord => ({
 export class OAuthRepository {
 	constructor(private readonly db: Db) {}
 
-	async insertClient(client: OAuthClient): Promise<void> {
+	/** Approval creates the client; approving again refreshes a metadata document's name and redirect URIs. */
+	async upsertClient(client: OAuthClient): Promise<void> {
 		await run(
 			this.db,
 			`INSERT INTO oauth_clients (id, client_name, redirect_uris, created_at)
-			 VALUES (:id, :name, :uris, :createdAt)`,
+			 VALUES (:id, :name, :uris, :createdAt)
+			 ON CONFLICT (id) DO UPDATE SET client_name = :name, redirect_uris = :uris`,
 			{
 				id: client.id,
 				name: client.name,
@@ -69,10 +71,6 @@ export class OAuthRepository {
 				createdAt: client.createdAt
 			}
 		);
-	}
-
-	async countClients(): Promise<number> {
-		return (await one<{ n: number }>(this.db, 'SELECT COUNT(*) AS n FROM oauth_clients'))!.n;
 	}
 
 	async findClient(id: string): Promise<OAuthClient | undefined> {
@@ -230,14 +228,8 @@ export class OAuthRepository {
 		await run(this.db, 'DELETE FROM oauth_tokens WHERE user_id = :userId', { userId });
 	}
 
-	async sweep(now: string, clientCutoff: string): Promise<void> {
+	async sweep(now: string): Promise<void> {
 		await run(this.db, 'DELETE FROM oauth_codes WHERE expires_at <= :now', { now });
 		await run(this.db, 'DELETE FROM oauth_tokens WHERE expires_at <= :now', { now });
-		await run(
-			this.db,
-			`DELETE FROM oauth_clients c WHERE c.created_at < :cutoff
-			 AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.client_id = c.id)`,
-			{ cutoff: clientCutoff }
-		);
 	}
 }

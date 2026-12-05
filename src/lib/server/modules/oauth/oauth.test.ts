@@ -12,7 +12,8 @@ import {
 } from '../../testing/app.ts';
 import { runAs } from '../../core/viewer.ts';
 import { authorizationServerMetadata, protectedResourceMetadata } from './metadata.ts';
-import { ACCESS_TTL_MS, CODE_TTL_MS, OAuthError, REFRESH_TTL_MS } from './service.ts';
+import { OAuthRepository } from './repository.ts';
+import { ACCESS_TTL_MS, CODE_TTL_MS, OAuthError, OAuthService, REFRESH_TTL_MS } from './service.ts';
 
 const time = { now: Date.parse('2026-03-01T10:00:00Z') };
 const setup = () => testApp({}, undefined, {}, () => time.now);
@@ -31,13 +32,16 @@ const refreshWith = (
 		'ip'
 	);
 
+const count = async (app: Awaited<ReturnType<typeof setup>>['app'], table: string) =>
+	Number((await app.db.executor.query(`SELECT COUNT(*) AS n FROM ${table}`, [])).rows[0].n);
+
 describe('registration', () => {
 	it('registers a public client', async () => {
 		const { app } = await setup();
-		const client = await app.oauth.register(
-			{ client_name: 'Claude Code', redirect_uris: ['https://x.test/cb', 'http://127.0.0.1/cb'] },
-			'ip'
-		);
+		const client = await app.oauth.register({
+			client_name: 'Claude Code',
+			redirect_uris: ['https://x.test/cb', 'http://127.0.0.1/cb']
+		});
 		expect(client).toMatchObject({
 			client_name: 'Claude Code',
 			token_endpoint_auth_method: 'none',
@@ -68,46 +72,274 @@ describe('registration', () => {
 		['a body that is not an object', null, 'invalid_client_metadata']
 	])('refuses %s', async (_label, body, code) => {
 		const { app } = await setup();
-		await rejects(app.oauth.register(body, 'ip'), code);
+		await rejects(app.oauth.register(body), code);
 	});
 
-	it('throttles registrations per address', async () => {
+	it('stores nothing, however often it is called', async () => {
 		const { app } = await setup();
-		const register = (ip: string) =>
-			app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, ip);
-		for (let i = 0; i < 20; i++) await register('busy');
-		await expect(register('busy')).rejects.toMatchObject({
-			code: 'temporarily_unavailable',
-			status: 429
-		});
-		await register('quiet');
+		for (let i = 0; i < 30; i++) await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
+		expect(await count(app, 'oauth_clients')).toBe(0);
 	});
 
-	it('throttles registrations across all addresses', async () => {
+	it('refuses to register without a secret key to seal the client_id', async () => {
+		const { app } = await testApp({ BRIEFLINE_SECRET_KEY: '' });
+		await rejects(
+			app.oauth.register({ redirect_uris: ['https://x.test/cb'] }),
+			'temporarily_unavailable'
+		);
+	});
+});
+
+describe('sealed client_id', () => {
+	const params = (clientId: string) =>
+		new Map([
+			['client_id', clientId],
+			['redirect_uri', 'https://x.test/cb'],
+			['response_type', 'code'],
+			['code_challenge', createHash('sha256').update('v'.repeat(43)).digest('base64url')],
+			['code_challenge_method', 'S256']
+		]);
+
+	it('is accepted for 24 hours, then refused', async () => {
+		time.now = Date.parse('2026-03-01T10:00:00Z');
 		const { app } = await setup();
-		const register = (ip: string) =>
-			app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, ip);
-		for (let i = 0; i < 200; i++) await register(`ip-${i}`);
-		await expect(register('fresh')).rejects.toMatchObject({
-			code: 'temporarily_unavailable',
-			status: 429
+		const { client_id } = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
+		const check = (id: string) => app.oauth.checkAuthorize((n) => params(id).get(n), TEST_ORIGIN);
+		time.now += 24 * 60 * 60_000 - 1000;
+		expect((await check(client_id as string)).kind).toBe('ok');
+		time.now += 2000;
+		expect((await check(client_id as string)).kind).toBe('error');
+	});
+
+	it('is refused once tampered with, forged, or taken from another sealed value', async () => {
+		time.now = Date.parse('2026-03-01T10:00:00Z');
+		const { app } = await setup();
+		const { client_id } = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
+		const id = client_id as string;
+		const flipped = id.slice(0, -3) + (id.endsWith('AAA') ? 'BBB' : 'AAA');
+		const foreign = 'bcl1.' + app.secrets.encrypt(JSON.stringify({ email: 'a@b.test', at: 1 }));
+		const wrongPurpose =
+			'bcl1.' +
+			app.secrets.encrypt(
+				JSON.stringify({
+					p: 'other',
+					iat: time.now,
+					name: 'x',
+					redirectUris: ['https://x.test/cb']
+				})
+			);
+		for (const bad of [flipped, foreign, wrongPurpose, id.slice(5), 'bcl1.nope']) {
+			const check = await app.oauth.checkAuthorize((n) => params(bad).get(n), TEST_ORIGIN);
+			expect(check.kind).toBe('error');
+		}
+	});
+
+	it('is stored by the first approval, and later calls find the client', async () => {
+		const { app, user } = await setup();
+		expect(await count(app, 'oauth_clients')).toBe(0);
+		const first = await oauthLogin(app, user);
+		expect(await count(app, 'oauth_clients')).toBe(1);
+		const refreshed = await refreshWith(app, first.refresh_token, first.clientId);
+		expect(await viewerOfToken(app, refreshed.access_token)).toEqual(user);
+		const again = await app.oauth.checkAuthorize(
+			(n) => new Map([...params(first.clientId), ['redirect_uri', first.redirectUri]]).get(n),
+			TEST_ORIGIN
+		);
+		expect(again.kind).toBe('ok');
+	});
+
+	it('is refused at the token endpoint until a user has approved it', async () => {
+		const { app } = await setup();
+		const { client_id } = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
+		await rejects(
+			app.oauth.token(
+				formOf({ grant_type: 'refresh_token', refresh_token: 'x', client_id: client_id as string }),
+				TEST_ORIGIN,
+				'ip'
+			),
+			'invalid_client'
+		);
+	});
+});
+
+describe('client id metadata document', () => {
+	const URL_ID = 'https://claude.example/oauth/client.json';
+	const document = (overrides: Record<string, unknown> = {}) => ({
+		client_id: URL_ID,
+		client_name: 'Claude Example',
+		redirect_uris: ['https://claude.example/cb'],
+		...overrides
+	});
+	const respondWith = (
+		body: unknown,
+		init: ResponseInit = { headers: { 'content-type': 'application/json' } }
+	) => {
+		const calls: string[] = [];
+		const fetcher = (async (url: string) => {
+			calls.push(url);
+			return new Response(JSON.stringify(body), init);
+		}) as unknown as typeof fetch;
+		return { calls, fetcher };
+	};
+	const serviceWith = async (fetcher: typeof fetch) => {
+		const { app, user } = await setup();
+		const service = new OAuthService(
+			app.db,
+			new OAuthRepository(app.db),
+			(id) => app.users.viewerOf(id),
+			app.secrets,
+			fetcher,
+			() => time.now
+		);
+		return { service, user };
+	};
+	const authorize = (service: OAuthService, redirectUri = 'https://claude.example/cb') => {
+		const values = new Map([
+			['client_id', URL_ID],
+			['redirect_uri', redirectUri],
+			['response_type', 'code'],
+			['code_challenge', createHash('sha256').update('v'.repeat(43)).digest('base64url')],
+			['code_challenge_method', 'S256']
+		]);
+		return service.checkAuthorize((n) => values.get(n), TEST_ORIGIN);
+	};
+
+	it('shows the document host, and stores the client under the URL on approval', async () => {
+		const { service, user } = await serviceWith(respondWith(document()).fetcher);
+		const check = await authorize(service);
+		expect(check).toMatchObject({
+			kind: 'ok',
+			verifiedHost: 'claude.example',
+			client: { id: URL_ID, name: 'Claude Example' }
 		});
+		if (check.kind !== 'ok') throw new Error('expected ok');
+		const code = new URL(await runAs(user, () => service.approve(check))).searchParams.get('code')!;
+		const tokens = await service.token(
+			formOf({
+				grant_type: 'authorization_code',
+				client_id: URL_ID,
+				code,
+				redirect_uri: 'https://claude.example/cb',
+				code_verifier: 'v'.repeat(43)
+			}),
+			TEST_ORIGIN,
+			'ip'
+		);
+		const refreshed = await service.token(
+			formOf({
+				grant_type: 'refresh_token',
+				refresh_token: tokens.refresh_token,
+				client_id: URL_ID
+			}),
+			TEST_ORIGIN,
+			'ip'
+		);
+		expect(refreshed.access_token).toBeTruthy();
+	});
+
+	it('does not redirect errors for a document client nobody approved yet', async () => {
+		const { service } = await serviceWith(respondWith(document()).fetcher);
+		const values = new Map([
+			['client_id', URL_ID],
+			['redirect_uri', 'https://claude.example/cb'],
+			['response_type', 'token']
+		]);
+		expect((await service.checkAuthorize((n) => values.get(n), TEST_ORIGIN)).kind).toBe('error');
+	});
+
+	it('caches the document, and fetches it again once the entry expired', async () => {
+		time.now = Date.parse('2026-03-01T10:00:00Z');
+		const served = respondWith(document());
+		const { service } = await serviceWith(served.fetcher);
+		await authorize(service);
+		await authorize(service);
+		expect(served.calls).toHaveLength(1);
+		time.now += 5 * 60_000 + 1;
+		await authorize(service);
+		expect(served.calls).toHaveLength(2);
+	});
+
+	it('respects a shorter max-age and never caches no-store', async () => {
+		time.now = Date.parse('2026-03-01T10:00:00Z');
+		const short = respondWith(document(), {
+			headers: { 'content-type': 'application/json', 'cache-control': 'max-age=10' }
+		});
+		const { service } = await serviceWith(short.fetcher);
+		await authorize(service);
+		time.now += 11_000;
+		await authorize(service);
+		expect(short.calls).toHaveLength(2);
+		const none = respondWith(document(), {
+			headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+		});
+		const other = await serviceWith(none.fetcher);
+		await authorize(other.service);
+		await authorize(other.service);
+		expect(none.calls).toHaveLength(2);
+	});
+
+	it.each([
+		['a client_id that is another URL', document({ client_id: 'https://evil.example/x' })],
+		['no redirect_uris', document({ redirect_uris: undefined })],
+		['an http redirect URI', document({ redirect_uris: ['http://claude.example/cb'] })],
+		[
+			'a redirect_uris value that is not an array',
+			document({ redirect_uris: 'https://claude.example/cb' })
+		]
+	])('refuses a document with %s', async (_label, body) => {
+		const { service } = await serviceWith(respondWith(body).fetcher);
+		expect((await authorize(service)).kind).toBe('error');
+	});
+
+	it('refuses a document that is not JSON, an error status, or a failing fetch', async () => {
+		const html = respondWith(document(), { headers: { 'content-type': 'text/html' } });
+		expect((await authorize((await serviceWith(html.fetcher)).service)).kind).toBe('error');
+		const missing = respondWith(
+			{},
+			{ status: 404, headers: { 'content-type': 'application/json' } }
+		);
+		expect((await authorize((await serviceWith(missing.fetcher)).service)).kind).toBe('error');
+		const failing = (async () => {
+			throw new Error('too large');
+		}) as unknown as typeof fetch;
+		expect((await authorize((await serviceWith(failing)).service)).kind).toBe('error');
+	});
+
+	it('refuses a redirect URI the document does not list', async () => {
+		const { service } = await serviceWith(respondWith(document()).fetcher);
+		expect((await authorize(service, 'https://evil.example/cb')).kind).toBe('error');
+	});
+
+	it('is not fetched for a client_id that is not an https URL with a path', async () => {
+		const served = respondWith(document());
+		const { service } = await serviceWith(served.fetcher);
+		for (const id of ['http://claude.example/c.json', 'https://claude.example/', 'nope']) {
+			const values = new Map([['client_id', id]]);
+			expect((await service.checkAuthorize((n) => values.get(n), TEST_ORIGIN)).kind).toBe('error');
+		}
+		expect(served.calls).toHaveLength(0);
 	});
 });
 
 describe('authorize request', () => {
-	const request = async (overrides: Record<string, string | undefined> = {}) => {
+	// A client is only stored, and so only trusted with redirects, after a user approved it.
+	const request = async (overrides: Record<string, string | undefined> = {}, approved = false) => {
 		const { app, user } = await setup();
-		const client = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, 'ip');
-		const params: Record<string, string | undefined> = {
+		const client = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
+		const base: Record<string, string | undefined> = {
 			client_id: client.client_id as string,
 			redirect_uri: 'https://x.test/cb',
 			response_type: 'code',
 			state: 's1',
 			code_challenge: createHash('sha256').update('v'.repeat(43)).digest('base64url'),
-			code_challenge_method: 'S256',
-			...overrides
+			code_challenge_method: 'S256'
 		};
+		if (approved) {
+			const valid = await app.oauth.checkAuthorize((n) => base[n], TEST_ORIGIN);
+			if (valid.kind !== 'ok') throw new Error('expected ok');
+			await runAs(user, () => app.oauth.approve(valid));
+		}
+		const params = { ...base, ...overrides };
 		return { app, user, check: await app.oauth.checkAuthorize((n) => params[n], TEST_ORIGIN) };
 	};
 
@@ -132,13 +364,18 @@ describe('authorize request', () => {
 		['a malformed challenge', { code_challenge: 'short' }, 'invalid_request'],
 		['response_type token', { response_type: 'token' }, 'unsupported_response_type'],
 		['another resource', { resource: 'https://other.test/mcp' }, 'invalid_target']
-	])('redirects the error back to the client for %s', async (_label, overrides, error) => {
-		const { check } = await request(overrides);
+	])('redirects the error back to an approved client for %s', async (_label, overrides, error) => {
+		const { check } = await request(overrides, true);
 		expect(check.kind).toBe('redirect');
 		const url = new URL((check as { url: string }).url);
 		expect(url.origin + url.pathname).toBe('https://x.test/cb');
 		expect(url.searchParams.get('error')).toBe(error);
 		expect(url.searchParams.get('state')).toBe('s1');
+	});
+
+	it('shows an error page instead of redirecting for a client nobody approved yet', async () => {
+		const { check } = await request({ response_type: 'token' });
+		expect(check.kind).toBe('error');
 	});
 
 	it('answers access_denied with the state', async () => {
@@ -199,7 +436,7 @@ describe('authorization code', () => {
 	// A fresh code for each case: it is spent by any failed attempt.
 	const attempt = async (change: (values: Record<string, string>) => void, wait = 0) => {
 		const { app, user } = await setup();
-		const registered = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, 'ip');
+		const registered = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] });
 		const verifier = randomBytes(32).toString('base64url');
 		const params = new Map([
 			['client_id', registered.client_id as string],
@@ -210,9 +447,9 @@ describe('authorization code', () => {
 		]);
 		const check = await app.oauth.checkAuthorize((n) => params.get(n), TEST_ORIGIN);
 		if (check.kind !== 'ok') throw new Error('expected ok');
-		const code = new URL(
-			await runAs(user, () => app.oauth.approve(check.request))
-		).searchParams.get('code')!;
+		const code = new URL(await runAs(user, () => app.oauth.approve(check))).searchParams.get(
+			'code'
+		)!;
 		time.now += wait;
 		const values: Record<string, string> = {
 			grant_type: 'authorization_code',
@@ -266,13 +503,13 @@ describe('authorization code', () => {
 	it('is refused for a client other than the one it was issued to', async () => {
 		const { app, user } = await setup();
 		const first = await oauthLogin(app, user);
-		const other = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, 'ip');
+		const other = await oauthLogin(app, user, { redirectUri: 'https://other.test/cb' });
 		const { code } = await oauthLogin(app, user, { redirectUri: first.redirectUri });
 		await rejects(
 			app.oauth.token(
 				formOf({
 					grant_type: 'authorization_code',
-					client_id: other.client_id as string,
+					client_id: other.clientId,
 					code,
 					redirect_uri: first.redirectUri,
 					code_verifier: first.verifier
@@ -318,11 +555,8 @@ describe('refresh tokens', () => {
 		time.now = Date.parse('2026-03-01T10:00:00Z');
 		const { app, user } = await setup();
 		const first = await oauthLogin(app, user);
-		const other = await app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, 'ip');
-		await rejects(
-			refreshWith(app, first.refresh_token, other.client_id as string),
-			'invalid_grant'
-		);
+		const other = await oauthLogin(app, user, { redirectUri: 'https://other.test/cb' });
+		await rejects(refreshWith(app, first.refresh_token, other.clientId), 'invalid_grant');
 		time.now += REFRESH_TTL_MS + 1000;
 		await rejects(refreshWith(app, first.refresh_token, first.clientId), 'invalid_grant');
 	});
@@ -411,20 +645,19 @@ describe('revocation', () => {
 });
 
 describe('sweep', () => {
-	it('drops expired tokens and codes, and clients that never got a token', async () => {
+	it('drops expired tokens and codes, and keeps the approved client', async () => {
 		time.now = Date.parse('2026-03-01T10:00:00Z');
 		const { app, user } = await setup();
 		await oauthLogin(app, user);
-		await app.oauth.register({ redirect_uris: ['https://x.test/cb'] }, 'ip');
 		const count = async (table: string) =>
 			Number((await app.db.executor.query(`SELECT COUNT(*) AS n FROM ${table}`, [])).rows[0].n);
-		expect([await count('oauth_clients'), await count('oauth_tokens')]).toEqual([2, 2]);
+		expect([await count('oauth_clients'), await count('oauth_tokens')]).toEqual([1, 2]);
 		time.now += 25 * 60 * 60_000;
 		await app.oauth.sweep();
 		expect([await count('oauth_clients'), await count('oauth_tokens')]).toEqual([1, 1]);
 		time.now += REFRESH_TTL_MS;
 		await app.oauth.sweep();
-		expect([await count('oauth_clients'), await count('oauth_tokens')]).toEqual([0, 0]);
+		expect([await count('oauth_clients'), await count('oauth_tokens')]).toEqual([1, 0]);
 	});
 });
 
@@ -435,7 +668,8 @@ describe('discovery', () => {
 			code_challenge_methods_supported: ['S256'],
 			registration_endpoint: `${TEST_ORIGIN}/oauth/register`,
 			revocation_endpoint: `${TEST_ORIGIN}/oauth/revoke`,
-			token_endpoint_auth_methods_supported: ['none']
+			token_endpoint_auth_methods_supported: ['none'],
+			client_id_metadata_document_supported: true
 		});
 		expect(protectedResourceMetadata(TEST_ORIGIN)).toMatchObject({
 			resource: `${TEST_ORIGIN}/mcp`,

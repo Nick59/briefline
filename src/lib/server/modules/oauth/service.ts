@@ -3,7 +3,10 @@ import { hashToken, newToken } from '../../auth/sessions.ts';
 import { LoginThrottle } from '../../auth/throttle.ts';
 import { currentViewer, type Viewer } from '../../core/viewer.ts';
 import { newId } from '../../core/ids.ts';
+import type { SecretBox } from '../../crypto/secrets.ts';
 import { transaction, type Db } from '../../db/connection.ts';
+import { isMetadataDocumentId, sealClient, storedClientId, unsealClient } from './client-id.ts';
+import { ClientMetadataCache } from './client-metadata.ts';
 import { isChallenge, verifyS256 } from './pkce.ts';
 import { redirectUriMatches, redirectUriProblem } from './redirect-uri.ts';
 import type { Grant, OAuthClient, OAuthRepository, TokenRecord } from './repository.ts';
@@ -12,8 +15,6 @@ export const SCOPE = 'mcp';
 export const CODE_TTL_MS = 60_000;
 export const ACCESS_TTL_MS = 60 * 60_000;
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;
-export const MAX_CLIENTS = 5000;
-const UNUSED_CLIENT_MAX_AGE_MS = 24 * 60 * 60_000;
 
 /** The one resource tokens are issued for: the MCP endpoint, which `/api/v1` accepts too. */
 export const resourceOf = (origin: string) => `${origin}/mcp`;
@@ -36,10 +37,17 @@ export interface AuthorizeRequest {
 	resource: string;
 }
 
+export type AuthorizeOk = {
+	kind: 'ok';
+	request: AuthorizeRequest;
+	/** `id` is the key the approved client is stored under. */
+	client: OAuthClient;
+	/** The host of a Client ID Metadata Document; null for a dynamically registered client, whose name is only a claim. */
+	verifiedHost: string | null;
+};
+
 export type AuthorizeCheck =
-	| { kind: 'error'; message: string }
-	| { kind: 'redirect'; url: string }
-	| { kind: 'ok'; request: AuthorizeRequest; client: OAuthClient };
+	{ kind: 'error'; message: string } | { kind: 'redirect'; url: string } | AuthorizeOk;
 
 export interface TokenResponse {
 	access_token: string;
@@ -63,27 +71,28 @@ const text = (get: Param, name: string): string | undefined => {
 };
 
 export class OAuthService {
-	readonly #registrations: LoginThrottle;
-	readonly #allRegistrations: LoginThrottle;
 	readonly #tokenCalls: LoginThrottle;
+	readonly #documents: ClientMetadataCache;
 
 	constructor(
 		private readonly db: Db,
 		private readonly repo: OAuthRepository,
 		private readonly viewerOf: (userId: string) => Promise<Viewer | null>,
+		private readonly box: SecretBox,
+		metadataFetch: typeof fetch,
 		private readonly clock: () => number = Date.now
 	) {
-		this.#registrations = new LoginThrottle(clock, 20, 60 * 60_000);
-		this.#allRegistrations = new LoginThrottle(clock, 200, 60 * 60_000);
 		this.#tokenCalls = new LoginThrottle(clock, 120);
+		this.#documents = new ClientMetadataCache(metadataFetch, clock);
 	}
 
 	#iso = (offsetMs = 0) => new Date(this.clock() + offsetMs).toISOString();
 
-	/** RFC 7591 dynamic client registration for public clients. */
-	async register(body: unknown, ip: string): Promise<Record<string, unknown>> {
-		this.#throttle(this.#registrations, ip);
-		this.#throttle(this.#allRegistrations, 'all');
+	/**
+	 * RFC 7591 dynamic client registration for public clients. Nothing is stored: the client_id
+	 * seals the metadata, and only a user's approval creates the client row.
+	 */
+	async register(body: unknown): Promise<Record<string, unknown>> {
 		const parsed = registrationSchema.safeParse(body);
 		if (!parsed.success) {
 			const redirects = parsed.error.issues.some((issue) => issue.path[0] === 'redirect_uris');
@@ -96,17 +105,14 @@ export class OAuthService {
 			const problem = redirectUriProblem(uri);
 			if (problem) throw new OAuthError('invalid_redirect_uri', `${uri} ${problem}`);
 		}
-		if ((await this.repo.countClients()) >= MAX_CLIENTS)
-			throw new OAuthError('temporarily_unavailable', 'Too many registered clients', 503);
-		const client: OAuthClient = {
-			id: newId(),
+		if (!this.box.available)
+			throw new OAuthError('temporarily_unavailable', 'BRIEFLINE_SECRET_KEY is not set', 503);
+		const client = {
 			name: parsed.data.client_name ?? 'Unnamed application',
-			redirectUris: parsed.data.redirect_uris,
-			createdAt: this.#iso()
+			redirectUris: parsed.data.redirect_uris
 		};
-		await this.repo.insertClient(client);
 		return {
-			client_id: client.id,
+			client_id: sealClient(this.box, client, this.clock()),
 			client_id_issued_at: Math.floor(this.clock() / 1000),
 			client_name: client.name,
 			redirect_uris: client.redirectUris,
@@ -119,14 +125,17 @@ export class OAuthService {
 	/** Validates an authorization request. A bad client or redirect URI never redirects: it would send the user to an attacker. */
 	async checkAuthorize(get: Param, origin: string): Promise<AuthorizeCheck> {
 		const clientId = text(get, 'client_id');
-		const client = clientId ? await this.repo.findClient(clientId) : undefined;
-		if (!client) return { kind: 'error', message: 'This application is not registered.' };
+		const resolved = clientId ? await this.#resolveClient(clientId) : undefined;
+		if (!resolved) return { kind: 'error', message: 'This application is not registered.' };
+		const { client, approved, verifiedHost } = resolved;
 		const redirectUri = text(get, 'redirect_uri');
 		if (!redirectUri || !redirectUriMatches(client.redirectUris, redirectUri))
 			return { kind: 'error', message: 'The redirect address does not match the application.' };
 
 		const state = text(get, 'state') ?? null;
 		const fail = (error: string, description: string): AuthorizeCheck => {
+			// Redirecting an application nobody approved yet would let it bounce users with no consent screen.
+			if (!approved) return { kind: 'error', message: description };
 			const url = new URL(redirectUri);
 			url.searchParams.set('error', error);
 			url.searchParams.set('error_description', description);
@@ -148,20 +157,40 @@ export class OAuthService {
 		return {
 			kind: 'ok',
 			client,
-			request: { clientId: client.id, redirectUri, state, codeChallenge, resource }
+			verifiedHost,
+			request: { clientId: clientId!, redirectUri, state, codeChallenge, resource }
 		};
 	}
 
-	/** Records the user's approval and returns where to send the browser. */
-	async approve(request: AuthorizeRequest): Promise<string> {
+	/** The client of a client_id: an approved one, a metadata document, or a sealed registration still within its 24 hours. */
+	async #resolveClient(clientId: string) {
+		const stored = await this.repo.findClient(storedClientId(clientId));
+		if (isMetadataDocumentId(clientId)) {
+			const document = await this.#documents.get(clientId).catch(() => undefined);
+			if (!document) return undefined;
+			const client = { ...document, id: clientId, createdAt: stored?.createdAt ?? this.#iso() };
+			return { client, approved: Boolean(stored), verifiedHost: new URL(clientId).host };
+		}
+		if (stored) return { client: stored, approved: true, verifiedHost: null };
+		const sealed = unsealClient(this.box, clientId, this.clock());
+		if (!sealed) return undefined;
+		const client = { ...sealed, id: storedClientId(clientId), createdAt: this.#iso() };
+		return { client, approved: false, verifiedHost: null };
+	}
+
+	/** Records the user's approval, which is what stores the client, and returns where to send the browser. */
+	async approve({ request, client }: AuthorizeOk): Promise<string> {
 		const code = newToken();
-		await this.repo.insertCode(hashToken(code), {
-			clientId: request.clientId,
-			userId: currentViewer().userId,
-			redirectUri: request.redirectUri,
-			codeChallenge: request.codeChallenge,
-			resource: request.resource,
-			expiresAt: this.#iso(CODE_TTL_MS)
+		await transaction(this.db, async () => {
+			await this.repo.upsertClient(client);
+			await this.repo.insertCode(hashToken(code), {
+				clientId: client.id,
+				userId: currentViewer().userId,
+				redirectUri: request.redirectUri,
+				codeChallenge: request.codeChallenge,
+				resource: request.resource,
+				expiresAt: this.#iso(CODE_TTL_MS)
+			});
 		});
 		const url = new URL(request.redirectUri);
 		url.searchParams.set('code', code);
@@ -178,7 +207,8 @@ export class OAuthService {
 
 	async token(get: Param, origin: string, ip: string): Promise<TokenResponse> {
 		this.#throttle(this.#tokenCalls, ip);
-		const clientId = text(get, 'client_id');
+		const presented = text(get, 'client_id');
+		const clientId = presented && storedClientId(presented);
 		if (!clientId || !(await this.repo.findClient(clientId)))
 			throw new OAuthError('invalid_client', 'Unknown client_id', 401);
 		const grantType = text(get, 'grant_type');
@@ -291,9 +321,9 @@ export class OAuthService {
 	}
 
 	async sweep(): Promise<void> {
-		for (const throttle of [this.#registrations, this.#allRegistrations, this.#tokenCalls])
-			throttle.purge();
-		await this.repo.sweep(this.#iso(), this.#iso(-UNUSED_CLIENT_MAX_AGE_MS));
+		this.#tokenCalls.purge();
+		this.#documents.purge();
+		await this.repo.sweep(this.#iso());
 	}
 
 	#throttle(throttle: LoginThrottle, ip: string) {
