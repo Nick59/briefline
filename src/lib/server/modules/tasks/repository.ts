@@ -1,6 +1,8 @@
+import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { Priority, WorkStatus } from '#lib/shared/domain/constants.ts';
 import type { ExternalRef, Task } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
+import { epicVisible } from '../../core/viewer.ts';
 
 interface TaskRow {
 	id: string;
@@ -19,7 +21,9 @@ interface TaskRow {
 	comment_count: number;
 	cancelled_at: string | null;
 	blocked_at: string | null;
-	blocked_by: string | null;
+	blocked_by_user_id: string | null;
+	blocked_by_agent: string | null;
+	blocked_by_name: string | null;
 	block_reason: string | null;
 	created_at: string;
 	updated_at: string;
@@ -44,63 +48,80 @@ const toTask = (row: TaskRow): Task => ({
 	commentCount: row.comment_count,
 	cancelledAt: row.cancelled_at,
 	blockedAt: row.blocked_at,
-	blockedBy: row.blocked_by,
+	blockedBy: toAuthor(row, 'blocked_by'),
 	blockReason: row.block_reason,
 	createdAt: row.created_at,
 	updatedAt: row.updated_at
 });
 
-const SELECT_TASK = `SELECT t.*, (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count FROM tasks t`;
+const SELECT_TASK = `SELECT t.*, (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count,
+	${authorName('blocked_by')} FROM tasks t`;
 
 export class TaskRepository {
 	constructor(private readonly db: Db) {}
 
-	listByEpic(epicId: string): Task[] {
-		return all<TaskRow>(this.db, `${SELECT_TASK} WHERE t.epic_id = :epicId ORDER BY t.position`, {
-			epicId
-		}).map(toTask);
-	}
-
-	listByProject(projectId: string): Task[] {
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK} JOIN epics e ON e.id = t.epic_id WHERE e.project_id = :projectId`,
-			{ projectId }
+	async listByEpic(epicId: string): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} WHERE t.epic_id = :epicId ORDER BY t.position, t.created_at, t.id`,
+				{
+					epicId
+				}
+			)
 		).map(toTask);
 	}
 
-	find(idOrKey: string): Task | undefined {
-		const row = one<TaskRow>(this.db, `${SELECT_TASK} WHERE t.id = :v OR t.key = upper(:v)`, {
-			v: idOrKey
-		});
+	async listByProject(projectId: string): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} JOIN epics e ON e.id = t.epic_id WHERE e.project_id = :projectId ORDER BY t.created_at, t.id`,
+				{ projectId }
+			)
+		).map(toTask);
+	}
+
+	async find(idOrKey: string, lock = false): Promise<Task | undefined> {
+		const row = await one<TaskRow>(
+			this.db,
+			`${SELECT_TASK} WHERE (t.id = :v OR t.key = upper(:v)) AND ${epicVisible('t.epic_id')}${lock ? ' FOR UPDATE OF t' : ''}`,
+			{
+				v: idOrKey
+			}
+		);
 		return row && toTask(row);
 	}
 
-	findByExternalKey(keys: string[]): Task[] {
+	async findByExternalKey(keys: string[]): Promise<Task[]> {
 		if (keys.length === 0) return [];
-		const marks = keys.map((_, i) => `:k${i}`).join(', ');
+		const marks = keys.map((_, i) => `lower(:k${i})`).join(', ');
 		const params = Object.fromEntries(keys.map((key, i) => [`k${i}`, key]));
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK} WHERE json_extract(t.external_ref, '$.key') COLLATE NOCASE IN (${marks}) ORDER BY t.key`,
-			params
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} WHERE lower((t.external_ref::jsonb)->>'key') IN (${marks}) AND ${epicVisible('t.epic_id')} ORDER BY t.key`,
+				params
+			)
 		).map(toTask);
 	}
 
 	/** Key prefix matches rank before title matches. `text` must already have LIKE wildcards escaped. */
-	searchByText(text: string, limit: number): Task[] {
-		return all<TaskRow>(
-			this.db,
-			`${SELECT_TASK}
-			 WHERE t.key LIKE :prefix ESCAPE '\\' OR t.title LIKE :contains ESCAPE '\\'
-			 ORDER BY CASE WHEN t.key LIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, t.updated_at DESC, t.key
+	async searchByText(text: string, limit: number): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK}
+			 WHERE (t.key ILIKE :prefix ESCAPE '\\' OR t.title ILIKE :contains ESCAPE '\\') AND ${epicVisible('t.epic_id')}
+			 ORDER BY CASE WHEN t.key ILIKE :prefix ESCAPE '\\' THEN 0 ELSE 1 END, t.updated_at DESC, t.key
 			 LIMIT :limit`,
-			{ prefix: `${text}%`, contains: `%${text}%`, limit }
+				{ prefix: `${text}%`, contains: `%${text}%`, limit }
+			)
 		).map(toTask);
 	}
 
-	nextPosition(epicId: string): number {
-		const row = one<{ next: number }>(
+	async nextPosition(epicId: string): Promise<number> {
+		const row = await one<{ next: number }>(
 			this.db,
 			'SELECT COALESCE(MAX(position) + 1, 0) AS next FROM tasks WHERE epic_id = :epicId',
 			{
@@ -110,34 +131,34 @@ export class TaskRepository {
 		return row?.next ?? 0;
 	}
 
-	insert(task: Task) {
-		run(
+	async insert(task: Task): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO tasks (id, epic_id, key, title, description, summary, priority, assignee, dev_status,
-			 test_status, deploy_status, external_ref, position, cancelled_at, blocked_at, blocked_by, block_reason, created_at, updated_at)
+			 test_status, deploy_status, external_ref, position, cancelled_at, blocked_at, blocked_by_user_id, blocked_by_agent, block_reason, created_at, updated_at)
 			 VALUES (:id, :epicId, :key, :title, :description, :summary, :priority, :assignee, :dev, :test,
-			 :deploy, :externalRef, :position, :cancelledAt, :blockedAt, :blockedBy, :blockReason, :createdAt, :updatedAt)`,
+			 :deploy, :externalRef, :position, :cancelledAt, :blockedAt, :blockedByUserId, :blockedByAgent, :blockReason, :createdAt, :updatedAt)`,
 			{ ...this.#params(task), epicId: task.epicId, key: task.key, createdAt: task.createdAt }
 		);
 	}
 
-	update(task: Task) {
-		run(
+	async update(task: Task): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE tasks SET epic_id = :epicId, title = :title, description = :description, summary = :summary,
 			 priority = :priority, assignee = :assignee, dev_status = :dev, test_status = :test, deploy_status = :deploy,
 			 external_ref = :externalRef, position = :position, cancelled_at = :cancelledAt, blocked_at = :blockedAt,
-			 blocked_by = :blockedBy, block_reason = :blockReason, updated_at = :updatedAt WHERE id = :id`,
+			 blocked_by_user_id = :blockedByUserId, blocked_by_agent = :blockedByAgent, block_reason = :blockReason, updated_at = :updatedAt WHERE id = :id`,
 			this.#params(task)
 		);
 	}
 
-	setPosition(id: string, position: number) {
-		run(this.db, 'UPDATE tasks SET position = :position WHERE id = :id', { id, position });
+	async setPosition(id: string, position: number): Promise<void> {
+		await run(this.db, 'UPDATE tasks SET position = :position WHERE id = :id', { id, position });
 	}
 
-	delete(id: string) {
-		run(this.db, 'DELETE FROM tasks WHERE id = :id', { id });
+	async delete(id: string): Promise<void> {
+		await run(this.db, 'DELETE FROM tasks WHERE id = :id', { id });
 	}
 
 	#params(task: Task) {
@@ -156,7 +177,7 @@ export class TaskRepository {
 			position: task.position,
 			cancelledAt: task.cancelledAt,
 			blockedAt: task.blockedAt,
-			blockedBy: task.blockedBy,
+			...authorParams('blocked_by', task.blockedBy),
 			blockReason: task.blockReason,
 			updatedAt: task.updatedAt
 		};

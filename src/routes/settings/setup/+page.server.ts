@@ -1,11 +1,10 @@
 import type { PageServerLoad } from './$types';
 import { operations } from '#lib/server/api/operations.ts';
+import { baseUrl } from '#lib/server/runtime.ts';
 import { operationActions } from '#lib/server/http/operation-actions.ts';
-import { apiToken } from '#lib/server/runtime.ts';
 
 export const load: PageServerLoad = ({ url }) => ({
-	origin: url.origin,
-	tokenRequired: apiToken() !== null,
+	origin: baseUrl(url),
 	operations: operations.map(({ name, method, path, summary, tag }) => ({
 		name,
 		method,

@@ -18,9 +18,8 @@ export interface TicketUpdate {
 /** Connection settings merged with the project's target fields. */
 export interface ProviderContext {
 	settings: Record<string, string>;
-	/** Decrypted API key, or the provider's environment variable when none is stored. */
+	/** Decrypted API key stored with the connection. */
 	secret: string | null;
-	secretEnvVar: string | null;
 	/** Custom headers sent with every request. Provider-set headers win on conflict. */
 	headers: HeaderEntry[];
 	env: Record<string, string | undefined>;
@@ -96,11 +95,7 @@ export class TicketProviderError extends Error {}
 
 export function requireSecret(ctx: ProviderContext): string {
 	if (ctx.secret) return ctx.secret;
-	throw new TicketProviderError(
-		ctx.secretEnvVar
-			? `No API key saved for this connection and environment variable ${ctx.secretEnvVar} is not set`
-			: 'No API key saved for this connection'
-	);
+	throw new TicketProviderError('No API key saved for this connection');
 }
 
 export function requireSetting(ctx: ProviderContext, name: string): string {

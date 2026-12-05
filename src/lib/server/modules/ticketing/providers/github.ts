@@ -75,9 +75,7 @@ export const githubProvider: TicketProvider = {
 			placeholder: 'owner/repo'
 		}
 	],
-	envVars: ['GITHUB_TOKEN'],
 	secretLabel: 'Personal access token',
-	secretEnvVar: 'GITHUB_TOKEN',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		try {

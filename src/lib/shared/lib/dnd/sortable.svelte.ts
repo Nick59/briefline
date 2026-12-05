@@ -12,7 +12,7 @@ export interface DropEvent extends DropTarget {
 }
 
 interface SortableOptions {
-	ondrop: (event: DropEvent) => void;
+	ondrop: (event: DropEvent) => void | Promise<void>;
 	/** Touch drags start after a long press, so a quick swipe still scrolls the page. */
 	touchDelay?: number;
 }
@@ -172,7 +172,7 @@ export class Sortable {
 			const target = drop ? this.over : null;
 			this.active = null;
 			this.over = null;
-			if (target) this.#options.ondrop({ id, fromZone: zone, ...target });
+			if (target) void this.#options.ondrop({ id, fromZone: zone, ...target });
 		};
 
 		const onUp = (event: PointerEvent) => event.pointerId === down.pointerId && finish(true);

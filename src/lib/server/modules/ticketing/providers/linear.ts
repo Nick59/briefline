@@ -90,9 +90,7 @@ export const linearProvider: TicketProvider = {
 			help: 'Needed to load the workflow states for status mapping.'
 		}
 	],
-	envVars: ['LINEAR_API_KEY'],
 	secretLabel: 'API key',
-	secretEnvVar: 'LINEAR_API_KEY',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		return settings.workspace ? `https://linear.app/${settings.workspace}/issue/${ref.key}` : null;

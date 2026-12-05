@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectProject, testApp, type FetchCall } from '../../testing/app.ts';
+import { all, run } from '../../db/connection.ts';
 
 interface Remote {
 	title: string;
@@ -19,7 +20,7 @@ const remote = (patch: Partial<Remote> = {}): Remote => ({
 
 afterEach(() => vi.useRealTimers());
 
-function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?: () => number) {
+async function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?: () => number) {
 	const respond = (call: FetchCall) => {
 		const match = call.url.match(/\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/comments)?/);
 		if (!match || (call.init.method ?? 'GET') !== 'GET') return Response.json({ id: 42 });
@@ -27,15 +28,15 @@ function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?: () =
 		if (!item || item.fail || match[1] === 'acme/bad') return new Response('boom', { status: 500 });
 		return match[3] ? Response.json(item.comments) : Response.json(item);
 	};
-	const { app, calls } = testApp({ GITHUB_TOKEN: 'secret' }, respond, {}, clock);
-	app.projects.create({ key: 'SHOP', name: 'Shop' }, 'test');
-	const connection = connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
-	app.connections.setProjectTicketing(
+	const { app, calls } = await testApp({ GITHUB_TOKEN: 'secret' }, respond, {}, clock);
+	await app.projects.create({ key: 'SHOP', name: 'Shop' }, 'test');
+	const connection = await connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
+	await app.connections.setProjectTicketing(
 		'SHOP',
 		{ connectionId: connection.id, autoPull: true, pullMinutes: 5 },
 		'test'
 	);
-	const epic = app.epics.create(
+	const epic = await app.epics.create(
 		'SHOP',
 		{ title: 'Epic', tasks: [{ title: 'Task', externalRef: { provider: 'github', key: '#7' } }] },
 		'test'
@@ -46,118 +47,122 @@ function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?: () =
 const pushes = (calls: FetchCall[]) => calls.filter((c) => (c.init.method ?? 'GET') !== 'GET');
 
 describe('ticket pull', () => {
-	it('writes changed title, description and closed state with actor ticket-sync and pushes nothing back', async () => {
-		const { app, calls } = setup({
+	it('writes changed title, description and closed state as an internal change and pushes nothing back', async () => {
+		const { app, calls } = await setup({
 			'7': remote({ title: 'Renamed', body: 'New body', state: 'closed' })
 		});
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketing.idle();
-		expect(app.tasks.get('SHOP-1')).toMatchObject({
+		expect(await app.tasks.get('SHOP-1')).toMatchObject({
 			title: 'Renamed',
 			description: 'New body',
 			stages: { dev: 'done', test: 'done', deploy: 'done' }
 		});
-		const items = app.activity.forTask('SHOP-1').items;
-		expect(items.some((a) => a.actor === 'ticket-sync')).toBe(true);
+		const items = (await app.activity.forTask('SHOP-1')).items;
+		expect(items.some((a) => a.actor === null && a.source === 'ticket-sync')).toBe(true);
+		expect(items.some((a) => a.actor === 'ticket-sync')).toBe(false);
 		expect(pushes(calls)).toEqual([]);
 	});
 
 	it('does not apply a remote state change to a blocked task', async () => {
-		const { app } = setup({ '7': remote({ state: 'closed', title: 'Renamed' }) });
-		app.tasks.block('SHOP-1', { reason: 'Waiting on design' }, 'claude');
+		const { app } = await setup({ '7': remote({ state: 'closed', title: 'Renamed' }) });
+		await app.tasks.block('SHOP-1', { reason: 'Waiting on design' }, 'claude');
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1')).toMatchObject({
+		expect(await app.tasks.get('SHOP-1')).toMatchObject({
 			title: 'Renamed',
 			stages: { dev: 'todo', test: 'todo', deploy: 'todo' }
 		});
 	});
 
 	it('writes nothing when the ticket matches', async () => {
-		const { app } = setup();
-		const before = app.tasks.get('SHOP-1').updatedAt;
-		const count = app.activity.forTask('SHOP-1').items.length;
+		const { app } = await setup();
+		const before = (await app.tasks.get('SHOP-1')).updatedAt;
+		const count = (await app.activity.forTask('SHOP-1')).items.length;
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').updatedAt).toBe(before);
-		expect(app.activity.forTask('SHOP-1').items).toHaveLength(count);
+		expect((await app.tasks.get('SHOP-1')).updatedAt).toBe(before);
+		expect((await app.activity.forTask('SHOP-1')).items).toHaveLength(count);
 	});
 
 	it('does not overwrite a Briefline description while the ticket is unchanged since the last sync', async () => {
-		const { app, remotes } = setup({ '7': remote({ body: 'stale plain text' }) });
-		app.tasks.update('SHOP-1', { description: '# Markdown\n\n```sh\nls\n```' }, 'claude');
+		const { app, remotes } = await setup({ '7': remote({ body: 'stale plain text' }) });
+		await app.tasks.update('SHOP-1', { description: '# Markdown\n\n```sh\nls\n```' }, 'claude');
 		await app.ticketing.idle();
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').description).toBe('# Markdown\n\n```sh\nls\n```');
+		expect((await app.tasks.get('SHOP-1')).description).toBe('# Markdown\n\n```sh\nls\n```');
 		expect(remotes['7'].body).toBe('stale plain text');
 	});
 
 	it('records the hash on the first pull without overwriting an existing description', async () => {
-		const { app } = setup({ '7': remote({ body: 'old ticket text' }) });
-		app.tasks.update('SHOP-1', { description: 'Mine' }, 'test');
-		app.db.prepare('DELETE FROM ticket_description_hashes').run();
+		const { app } = await setup({ '7': remote({ body: 'old ticket text' }) });
+		await app.tasks.update('SHOP-1', { description: 'Mine' }, 'test');
+		await run(app.db, 'DELETE FROM ticket_description_hashes');
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').description).toBe('Mine');
-		expect(app.db.prepare('SELECT hash FROM ticket_description_hashes').all()).toHaveLength(1);
+		expect((await app.tasks.get('SHOP-1')).description).toBe('Mine');
+		expect(await all(app.db, 'SELECT hash FROM ticket_description_hashes')).toHaveLength(1);
 	});
 
 	it('applies a real edit made in the ticket after the last sync', async () => {
-		const { app, remotes } = setup({ '7': remote({ body: 'stale plain text' }) });
-		app.tasks.update('SHOP-1', { description: 'Mine' }, 'claude');
+		const { app, remotes } = await setup({ '7': remote({ body: 'stale plain text' }) });
+		await app.tasks.update('SHOP-1', { description: 'Mine' }, 'claude');
 		await app.ticketing.idle();
 		await app.ticketPull.pullProject('SHOP');
 		remotes['7'].body = 'Edited in the tracker';
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').description).toBe('Edited in the tracker');
+		expect((await app.tasks.get('SHOP-1')).description).toBe('Edited in the tracker');
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketing.idle();
-		expect(app.tasks.get('SHOP-1').description).toBe('Edited in the tracker');
+		expect((await app.tasks.get('SHOP-1')).description).toBe('Edited in the tracker');
 	});
 
 	it('does not queue a push for a description written by a pull', async () => {
-		const { app, calls } = setup({ '7': remote({ body: 'Edited remotely' }) });
+		const { app, calls } = await setup({ '7': remote({ body: 'Edited remotely' }) });
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketing.idle();
-		expect(app.tasks.get('SHOP-1').description).toBe('Edited remotely');
-		expect(app.ticketing.jobs({})).toEqual([]);
+		expect((await app.tasks.get('SHOP-1')).description).toBe('Edited remotely');
+		expect(await app.ticketing.jobs({})).toEqual([]);
 		expect(pushes(calls)).toEqual([]);
 	});
 
 	it('imports a new comment once', async () => {
-		const { app, remotes } = setup();
+		const { app, remotes } = await setup();
 		remotes['7'].comments = [
 			{ id: 1, body: 'Looks good', user: { login: 'bob' }, created_at: '2026-01-01T00:00:00Z' }
 		];
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketPull.pullProject('SHOP');
-		const comments = app.tasks.detail('SHOP-1').comments;
+		const comments = (await app.tasks.detail('SHOP-1')).comments;
 		expect(comments).toHaveLength(1);
 		expect(comments[0]).toMatchObject({
-			author: 'ticket-sync',
-			body: 'Looks good\n\n_Comment by bob in GitHub Issues._'
+			author: null,
+			authorNickname: 'bob',
+			source: 'ticket-sync',
+			authorKind: 'external',
+			body: 'Looks good'
 		});
 	});
 
 	it('imports comments oldest first', async () => {
-		const { app, remotes } = setup();
+		const { app, remotes } = await setup();
 		remotes['7'].comments = [
 			{ id: 2, body: 'second', user: { login: 'a' }, created_at: '2026-01-02T00:00:00Z' },
 			{ id: 1, body: 'first', user: { login: 'a' }, created_at: '2026-01-01T00:00:00Z' }
 		];
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.detail('SHOP-1').comments.map((c) => c.body.split('\n')[0])).toEqual([
+		expect((await app.tasks.detail('SHOP-1')).comments.map((c) => c.body.split('\n')[0])).toEqual([
 			'first',
 			'second'
 		]);
 	});
 
 	it('skips comments already mapped, pushed from Briefline, or the description header', async () => {
-		const { app, remotes } = setup();
-		const connection = app.connections.list()[0];
-		app.db
-			.prepare(
-				'INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (?, ?, ?, ?)'
-			)
-			.run('local', connection.id, '#7', '1');
+		const { app, remotes } = await setup();
+		const connection = (await app.connections.list())[0];
+		await run(
+			app.db,
+			'INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (?, ?, ?, ?)',
+			['local', connection.id, '#7', '1']
+		);
 		const at = '2026-01-01T00:00:00Z';
 		remotes['7'].comments = [
 			{ id: 1, body: 'known', user: { login: 'a' }, created_at: at },
@@ -181,48 +186,52 @@ describe('ticket pull', () => {
 			}
 		];
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.detail('SHOP-1').comments).toEqual([]);
+		expect((await app.tasks.detail('SHOP-1')).comments).toEqual([]);
 	});
 
 	it('keeps the description when the remote one is empty', async () => {
-		const { app } = setup();
-		app.tasks.update('SHOP-1', { description: 'Mine' }, 'test');
+		const { app } = await setup();
+		await app.tasks.update('SHOP-1', { description: 'Mine' }, 'test');
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').description).toBe('Mine');
+		expect((await app.tasks.get('SHOP-1')).description).toBe('Mine');
 	});
 
 	it('gives a cancelled task no stage change', async () => {
-		const { app, remotes } = setup();
-		app.tasks.cancel('SHOP-1', { reason: 'no' }, 'test');
+		const { app, remotes } = await setup();
+		await app.tasks.cancel('SHOP-1', { reason: 'no' }, 'test');
 		remotes['7'].state = 'closed';
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').stages).toEqual({ dev: 'todo', test: 'todo', deploy: 'todo' });
+		expect((await app.tasks.get('SHOP-1')).stages).toEqual({
+			dev: 'todo',
+			test: 'todo',
+			deploy: 'todo'
+		});
 	});
 
 	it('bypasses open questions and unapproved specs when the ticket moved', async () => {
-		const { app, epic, remotes } = setup();
-		app.questions.add(epic.id, { questions: [{ question: 'Which?' }] }, 'claude');
-		app.specs.createForEpic(epic.id, { title: 'Plan' }, 'claude');
-		expect(() =>
+		const { app, epic, remotes } = await setup();
+		await app.questions.add(epic.id, { questions: [{ question: 'Which?' }] }, 'claude');
+		await app.specs.createForEpic(epic.id, { title: 'Plan' }, 'claude');
+		await expect(
 			app.tasks.setStage('SHOP-1', { stage: 'dev', status: 'in_progress' }, 'claude')
-		).toThrow();
+		).rejects.toThrow();
 		remotes['7'].state = 'closed';
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.tasks.get('SHOP-1').stages.dev).toBe('done');
-		expect(app.ticketing.jobs({ status: 'failed' })).toEqual([]);
+		expect((await app.tasks.get('SHOP-1')).stages.dev).toBe('done');
+		expect(await app.ticketing.jobs({ status: 'failed' })).toEqual([]);
 	});
 
 	it('leaves items without their own ticket untouched and never fetches them', async () => {
-		const { app, calls, epic } = setup({
+		const { app, calls, epic } = await setup({
 			'7': remote(),
 			'9': remote({ state: 'closed' })
 		});
-		app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
-		app.tasks.update('SHOP-1', { externalRef: null }, 'test');
-		app.tasks.create(epic.id, { title: 'Empty key' }, 'test');
-		app.db
-			.prepare("UPDATE tasks SET external_ref = ? WHERE key = 'SHOP-2'")
-			.run('{"provider":"github","key":"","url":null}');
+		await app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
+		await app.tasks.update('SHOP-1', { externalRef: null }, 'test');
+		await app.tasks.create(epic.id, { title: 'Empty key' }, 'test');
+		await run(app.db, "UPDATE tasks SET external_ref = ? WHERE key = 'SHOP-2'", [
+			'{"provider":"github","key":"","url":null}'
+		]);
 		await app.ticketing.idle();
 		calls.length = 0;
 		await app.ticketPull.pullProject('SHOP');
@@ -230,35 +239,48 @@ describe('ticket pull', () => {
 			'https://api.github.com/repos/acme/shop/issues/9',
 			'https://api.github.com/repos/acme/shop/issues/9/comments?per_page=100'
 		]);
-		expect(app.tasks.get('SHOP-1').stages).toEqual({ dev: 'todo', test: 'todo', deploy: 'todo' });
-		expect(app.tasks.get('SHOP-2').stages).toEqual({ dev: 'todo', test: 'todo', deploy: 'todo' });
+		expect((await app.tasks.get('SHOP-1')).stages).toEqual({
+			dev: 'todo',
+			test: 'todo',
+			deploy: 'todo'
+		});
+		expect((await app.tasks.get('SHOP-2')).stages).toEqual({
+			dev: 'todo',
+			test: 'todo',
+			deploy: 'todo'
+		});
 	});
 
 	it('pulls the epic title and description into the summary', async () => {
-		const { app, epic } = setup({ '7': remote(), '9': remote({ title: 'Big', body: 'Plan' }) });
-		app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
+		const { app, epic } = await setup({
+			'7': remote(),
+			'9': remote({ title: 'Big', body: 'Plan' })
+		});
+		await app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
 		await app.ticketPull.pullProject('SHOP');
-		expect(app.epics.get(epic.id)).toMatchObject({ title: 'Big', summary: 'Plan' });
+		expect(await app.epics.get(epic.id)).toMatchObject({ title: 'Big', summary: 'Plan' });
 	});
 
 	it('does not fetch when autoPull is off', async () => {
-		const { app, calls } = setup();
-		const connectionId = app.projects.get('SHOP').ticketing.connectionId!;
-		app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
+		const { app, calls } = await setup();
+		const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
+		await app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
 		await app.ticketPull.pullProject('SHOP');
 		expect(calls).toEqual([]);
 	});
 
 	it('does not fetch for a provider without fetchTicket', async () => {
-		const { app, calls } = testApp();
-		app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
-		const connection = connectProject(app, 'HOOK', 'webhook', { url: 'https://example.com/hook' });
-		app.connections.setProjectTicketing(
+		const { app, calls } = await testApp();
+		await app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
+		const connection = await connectProject(app, 'HOOK', 'webhook', {
+			url: 'https://example.com/hook'
+		});
+		await app.connections.setProjectTicketing(
 			'HOOK',
 			{ connectionId: connection.id, autoPull: true },
 			'test'
 		);
-		app.epics.create(
+		await app.epics.create(
 			'HOOK',
 			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'webhook', key: 'X-1' } }] },
 			'test'
@@ -270,50 +292,50 @@ describe('ticket pull', () => {
 	});
 
 	it('records a failed pull job and raises one event across repeated identical failures', async () => {
-		const { app, remotes } = setup();
+		const { app, remotes } = await setup();
 		remotes['7'].fail = true;
 		await app.ticketPull.pullProject('SHOP');
 		await app.ticketPull.pullProject('SHOP');
-		const jobs = app.ticketing.jobs({ status: 'failed' });
+		const jobs = await app.ticketing.jobs({ status: 'failed' });
 		expect(jobs).toHaveLength(2);
 		expect(jobs[0]).toMatchObject({ operation: 'pull_ticket', provider: 'github' });
-		const events = app.activity
-			.forTask('SHOP-1')
-			.items.filter((a) => a.action === 'ticket.sync_failed');
+		const events = (await app.activity.forTask('SHOP-1')).items.filter(
+			(a) => a.action === 'ticket.sync_failed'
+		);
 		expect(events).toHaveLength(1);
 	});
 
 	it('lets another project update when one fails', async () => {
-		const { app } = setup({ '7': remote({ title: 'Updated' }) });
-		app.projects.create({ key: 'BAD', name: 'Bad' }, 'test');
-		const connection = connectProject(app, 'BAD', 'github', { repo: 'acme/bad' });
-		app.connections.setProjectTicketing(
+		const { app } = await setup({ '7': remote({ title: 'Updated' }) });
+		await app.projects.create({ key: 'BAD', name: 'Bad' }, 'test');
+		const connection = await connectProject(app, 'BAD', 'github', { repo: 'acme/bad' });
+		await app.connections.setProjectTicketing(
 			'BAD',
 			{ connectionId: connection.id, autoPull: true },
 			'test'
 		);
-		app.epics.create(
+		await app.epics.create(
 			'BAD',
 			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'github', key: '#7' } }] },
 			'test'
 		);
 		await app.ticketing.idle();
 		await app.ticketPull.tick();
-		expect(app.tasks.get('SHOP-1').title).toBe('Updated');
+		expect((await app.tasks.get('SHOP-1')).title).toBe('Updated');
 		expect(
-			app.ticketing.jobs({ projectId: app.projects.get('BAD').id, status: 'failed' })
+			await app.ticketing.jobs({ projectId: (await app.projects.get('BAD')).id, status: 'failed' })
 		).toHaveLength(1);
 	});
 
 	it('ignores a concurrent pull of the same project', async () => {
-		const { app, calls } = setup();
+		const { app, calls } = await setup();
 		await Promise.all([app.ticketPull.pullProject('SHOP'), app.ticketPull.pullProject('SHOP')]);
 		expect(calls).toHaveLength(2);
 	});
 
 	it('runs a project only when its interval has passed', async () => {
 		let time = 0;
-		const { app, calls } = setup(undefined, () => time);
+		const { app, calls } = await setup(undefined, () => time);
 		await app.ticketPull.tick();
 		expect(calls).toHaveLength(2);
 		time = 4 * 60_000;
@@ -323,8 +345,8 @@ describe('ticket pull', () => {
 		await app.ticketPull.tick();
 		expect(calls).toHaveLength(4);
 
-		const connectionId = app.projects.get('SHOP').ticketing.connectionId!;
-		app.connections.setProjectTicketing('SHOP', { connectionId, pullMinutes: 10 }, 'test');
+		const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
+		await app.connections.setProjectTicketing('SHOP', { connectionId, pullMinutes: 10 }, 'test');
 		time = 14 * 60_000;
 		await app.ticketPull.tick();
 		expect(calls).toHaveLength(4);
@@ -336,7 +358,7 @@ describe('ticket pull', () => {
 	it('ticks every minute after start and stops after stop', async () => {
 		vi.useFakeTimers();
 		let time = 0;
-		const { app, calls } = setup(undefined, () => time);
+		const { app, calls } = await setup(undefined, () => time);
 		app.ticketPull.start();
 		time = 60_000;
 		await vi.advanceTimersByTimeAsync(60_000);
@@ -348,19 +370,19 @@ describe('ticket pull', () => {
 	});
 
 	it('refuses to retry a pull job', async () => {
-		const { app, remotes } = setup();
+		const { app, remotes } = await setup();
 		remotes['7'].fail = true;
 		await app.ticketPull.pullProject('SHOP');
-		const [job] = app.ticketing.jobs({ status: 'failed' });
+		const [job] = await app.ticketing.jobs({ status: 'failed' });
 		await expect(app.ticketing.retry(job.id)).rejects.toThrow(
 			'Pull failures retry on the next pull'
 		);
 	});
 
 	describe('status', () => {
-		it('is empty before any pull', () => {
-			const { app } = setup();
-			expect(app.ticketPull.status('SHOP')).toEqual({
+		it('is empty before any pull', async () => {
+			const { app } = await setup();
+			expect(await app.ticketPull.status('SHOP')).toEqual({
 				running: false,
 				lastPulledAt: null,
 				updated: 0,
@@ -369,14 +391,13 @@ describe('ticket pull', () => {
 		});
 
 		it('is running during a pull and settled after, and publishes both to subscribers', async () => {
-			const { app } = setup(undefined, () => Date.parse('2026-11-04T10:00:00Z'));
+			const { app } = await setup(undefined, () => Date.parse('2026-11-04T10:00:00Z'));
 			const seen: boolean[] = [];
 			app.ticketPull.subscribe((_id, status) => seen.push(status.running));
-			const pulling = app.ticketPull.pullProject('SHOP');
-			expect(app.ticketPull.status('SHOP').running).toBe(true);
-			await pulling;
+			expect((await app.ticketPull.pullNow('SHOP')).running).toBe(true);
+			await app.ticketPull.idle();
 			expect(seen).toEqual([true, false]);
-			expect(app.ticketPull.status('SHOP')).toEqual({
+			expect(await app.ticketPull.status('SHOP')).toEqual({
 				running: false,
 				lastPulledAt: '2026-11-04T10:00:00.000Z',
 				updated: 0,
@@ -385,7 +406,7 @@ describe('ticket pull', () => {
 		});
 
 		it('counts changed tasks, changed epics and imported comments', async () => {
-			const { app, epic, remotes } = setup({
+			const { app, epic, remotes } = await setup({
 				'7': remote({ title: 'Renamed' }),
 				'9': remote({ title: 'Big' })
 			});
@@ -393,56 +414,58 @@ describe('ticket pull', () => {
 				{ id: 1, body: 'a', user: { login: 'x' }, created_at: '2026-01-01T00:00:00Z' },
 				{ id: 2, body: 'b', user: { login: 'x' }, created_at: '2026-01-02T00:00:00Z' }
 			];
-			app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
+			await app.epics.update(epic.id, { externalRef: { provider: 'github', key: '#9' } }, 'test');
 			await app.ticketPull.pullProject('SHOP');
-			expect(app.ticketPull.status('SHOP')).toMatchObject({ updated: 4, error: null });
+			expect(await app.ticketPull.status('SHOP')).toMatchObject({ updated: 4, error: null });
 			await app.ticketPull.pullProject('SHOP');
-			expect(app.ticketPull.status('SHOP')).toMatchObject({ updated: 0, error: null });
+			expect(await app.ticketPull.status('SHOP')).toMatchObject({ updated: 0, error: null });
 		});
 
 		it('reports failed tickets with the first message', async () => {
-			const { app, remotes } = setup();
+			const { app, remotes } = await setup();
 			remotes['7'].fail = true;
 			await app.ticketPull.pullProject('SHOP');
-			const { error, lastPulledAt, running } = app.ticketPull.status('SHOP');
+			const { error, lastPulledAt, running } = await app.ticketPull.status('SHOP');
 			expect(error).toMatch(/^1 ticket failed: /);
 			expect(lastPulledAt).not.toBeNull();
 			expect(running).toBe(false);
 		});
 
 		it('reports a project-level failure', async () => {
-			const { app } = setup();
+			const { app } = await setup();
 			vi.spyOn(app.connections, 'forProject').mockImplementation(() => {
 				throw new Error('no secret');
 			});
 			await app.ticketPull.pullProject('SHOP');
-			expect(app.ticketPull.status('SHOP').error).toBe('no secret');
+			expect((await app.ticketPull.status('SHOP')).error).toBe('no secret');
 		});
 	});
 
 	describe('pull now', () => {
 		it('works with autoPull off and starts no second pull while one runs', async () => {
-			const { app, calls } = setup();
-			const connectionId = app.projects.get('SHOP').ticketing.connectionId!;
-			app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
-			expect(app.ticketPull.pullNow('SHOP').running).toBe(true);
-			expect(app.ticketPull.pullNow('SHOP').running).toBe(true);
+			const { app, calls } = await setup();
+			const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
+			await app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
+			expect((await app.ticketPull.pullNow('SHOP')).running).toBe(true);
+			expect((await app.ticketPull.pullNow('SHOP')).running).toBe(true);
 			await app.ticketPull.idle();
 			expect(calls).toHaveLength(2);
-			expect(app.ticketPull.status('SHOP')).toMatchObject({ running: false, error: null });
-			expect(app.ticketPull.status('SHOP').lastPulledAt).not.toBeNull();
+			expect(await app.ticketPull.status('SHOP')).toMatchObject({ running: false, error: null });
+			expect((await app.ticketPull.status('SHOP')).lastPulledAt).not.toBeNull();
 		});
 
-		it('is rejected for a project without a pull-capable connection', () => {
-			const { app } = testApp();
-			app.projects.create({ key: 'NONE', name: 'None' }, 'test');
-			app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
-			const connection = connectProject(app, 'HOOK', 'webhook', { url: 'https://example.com/h' });
-			app.connections.setProjectTicketing('HOOK', { connectionId: connection.id }, 'test');
-			expect(app.ticketPull.canPull('NONE')).toBe(false);
-			expect(app.ticketPull.canPull('HOOK')).toBe(false);
-			expect(() => app.ticketPull.pullNow('NONE')).toThrow(/supports pulling/);
-			expect(() => app.ticketPull.pullNow('HOOK')).toThrow(/supports pulling/);
+		it('is rejected for a project without a pull-capable connection', async () => {
+			const { app } = await testApp();
+			await app.projects.create({ key: 'NONE', name: 'None' }, 'test');
+			await app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
+			const connection = await connectProject(app, 'HOOK', 'webhook', {
+				url: 'https://example.com/h'
+			});
+			await app.connections.setProjectTicketing('HOOK', { connectionId: connection.id }, 'test');
+			expect(await app.ticketPull.canPull('NONE')).toBe(false);
+			expect(await app.ticketPull.canPull('HOOK')).toBe(false);
+			await expect(app.ticketPull.pullNow('NONE')).rejects.toThrow(/supports pulling/);
+			await expect(app.ticketPull.pullNow('HOOK')).rejects.toThrow(/supports pulling/);
 		});
 	});
 });

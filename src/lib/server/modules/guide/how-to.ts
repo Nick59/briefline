@@ -44,7 +44,8 @@ Briefline tracks software work for humans and agents. Hierarchy: Project > Epic 
 - Stages: every task has three, dev, test and deploy. Each is todo, in_progress or done. Progress of epics and projects is computed from them.
 - Cancelled tasks: update_task { cancelled: true, cancelReason } keeps the task on the board but takes it out of the progress; cancelled: false restores it. Stage changes on a cancelled task are refused.
 - Blocked tasks: update_task { blocked: true, blockReason } pauses a task and refuses its stage changes (409 task_blocked); an agent may block to report a blocker but cannot unblock, only a person can. A blocked task is not startable: skip it, and an epic whose unfinished tasks are all blocked is left out of ready: true.
-- People and agents: people use the dashboard (actors dashboard, seed and the name on the user profile). Everything else is an agent. Agents register with register_agent (default name agent).
+- Authors: askedBy, answeredBy, blockedBy, specsApprovedBy, uploadedBy and message authors are { user: { userId, name } | null, agent, source }. user is who acted (their current name), agent is the repo:name label when an agent acted for them, source names internal work such as seed or ticket-sync (user and agent are then null). Comments add author, agent, authorNickname (an external tracker author's name, a label only) and source. Inputs never take an author.
+- People and agents: people use the dashboard (the name on the user profile). Everything else is an agent. Agents register with register_agent (default name agent).
 - User profile: the user's name, role, coding level and language plus a guidance string are at the end of the MCP instructions. Specs carry a plain-language brief for non-engineers, so write it for that reader and adapt your tone to the profile.
 - Sessions: every MCP connection is a session. Activity you cause is stored with it. Call get_last_session at the start to see what the previous session did, and set_session_summary before you end, with a short recap for the user's profile. It overwrites the previous summary.
 
@@ -70,7 +71,7 @@ const AGENTS = `# Agents
 - Uniqueness: when a name is held by an online session, you get the lowest free suffix (agent-2, agent-3...) instead of an error. A name whose session is away or offline is claimed, which ends that session, so the same name carries over next session. Names of people cannot be agents.
 - Unregistered sessions whose client name is already used by a live session get a distinct name such as claude-2, claude-3.
 - Soft claim: set_task_stage_status with status in_progress makes you the assignee of an unassigned task. When another agent holds it, the call still succeeds and the response carries claimedBy; check it and pick other work. A claim is never overridden.
-- Meanwhile: tool responses may end with a second text item { meanwhile: { items, andMore } } holding up to 20 changes by other actors since your previous call (actor, message, target, createdAt), oldest first. andMore counts the rest.
+- Meanwhile: tool responses may end with a second text item { meanwhile: { items, andMore } } holding up to 20 changes by other actors since your previous call (actor, source, message, target, createdAt; actor is null and source names the job, such as ticket-sync, for internal changes), oldest first. andMore counts the rest.
 - list_agents shows every agent seen with status online (seen in the last 5 minutes), away (5 to 20 minutes) or offline, plus repo, name and role for registered ones.
 - get_project { project, ready: true } lists only the epics you can start: no open questions, approved specs (or none), not done, with at least one unblocked unfinished task, in the user's board order.
 

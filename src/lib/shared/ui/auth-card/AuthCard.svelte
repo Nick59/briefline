@@ -1,0 +1,25 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import Brand from '#lib/shared/ui/brand/Brand.svelte';
+
+	interface Props {
+		title: string;
+		description?: string;
+		children: Snippet;
+		footer?: Snippet;
+	}
+
+	let { title, description, children, footer }: Props = $props();
+</script>
+
+<div class="grid min-h-dvh place-items-center px-4">
+	<div class="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6">
+		<div class="space-y-1">
+			<div class="mb-5"><Brand /></div>
+			<h1 class="text-lg font-semibold">{title}</h1>
+			{#if description}<p class="text-sm text-muted-foreground">{description}</p>{/if}
+		</div>
+		{@render children()}
+		{#if footer}<div class="text-sm text-muted-foreground">{@render footer()}</div>{/if}
+	</div>
+</div>

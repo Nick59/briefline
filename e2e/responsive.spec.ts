@@ -1,4 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { BASE_URL } from './env.ts';
+import { bearerHeaders } from './oauth.ts';
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 
 const LONG_WORD = 'x'.repeat(200);
@@ -181,22 +183,12 @@ async function expectFits(page: Page, testInfo: TestInfo, label: string) {
 let keys: Keys;
 test.beforeAll(() => mkdir('test-results/shots', { recursive: true }));
 test.beforeAll(async ({ playwright }) => {
-	const request = await playwright.request.newContext({ baseURL: 'http://localhost:5198' });
+	const request = await playwright.request.newContext({
+		baseURL: BASE_URL,
+		extraHTTPHeaders: bearerHeaders()
+	});
 	keys = await seed(request);
 	await request.dispose();
-});
-
-const ONBOARDING = 'first-run profile onboarding';
-
-// The dashboard opens a profile dialog until a profile exists, and it blocks every click.
-test.beforeEach(async ({ request }, testInfo) => {
-	if (testInfo.title === ONBOARDING) return;
-	const profile = await request.get('/api/v1/profile');
-	if ((await profile.json())?.profile) return;
-	const saved = await request.put('/api/v1/profile', {
-		data: { name: 'Tester', role: 'developer', codingLevel: 'expert' }
-	});
-	expect(saved.ok()).toBeTruthy();
 });
 
 const epicUrl = () => `/projects/${keys.project}/epics/${keys.epicWithFixture}`;
@@ -218,12 +210,6 @@ async function openNav(page: Page) {
 }
 
 test.describe('screens', () => {
-	test(ONBOARDING, async ({ page }, testInfo) => {
-		await visit(page, '/');
-		test.skip(!(await dialog(page).isVisible()), 'profile already created by an earlier project');
-		await expectFits(page, testInfo, 'onboarding');
-	});
-
 	const screens: [string, () => string][] = [
 		['home', () => '/'],
 		['inbox', () => '/inbox'],
@@ -255,9 +241,9 @@ test.describe('screens', () => {
 		await expectFits(page, testInfo, 'session-detail');
 	});
 
-	test('login redirects without a token', async ({ page }) => {
+	test('login sends a signed-in person back to the app', async ({ page }) => {
 		await visit(page, '/login');
-		test.skip(!page.url().endsWith('/login'), 'login redirects when PM_API_TOKEN is unset');
+		expect(new URL(page.url()).pathname).toBe('/');
 	});
 });
 

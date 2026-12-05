@@ -8,6 +8,7 @@
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import { ProjectDetailsForm, TicketingForm } from '#lib/features/configure-ticketing/index.ts';
+	import { MoveProjectForm } from '#lib/features/manage-team/index.ts';
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
 	import { Crumbs } from '#lib/widgets/app-shell/index.ts';
 
@@ -39,6 +40,12 @@
 	<Section title="Ticketing">
 		<div class="rounded-xl border bg-card p-5">
 			<TicketingForm {project} {providers} {connections} />
+		</div>
+	</Section>
+
+	<Section title="Team">
+		<div class="rounded-xl border bg-card p-5">
+			<MoveProjectForm teamId={project.teamId} linked={project.ticketing.connectionId !== null} />
 		</div>
 	</Section>
 

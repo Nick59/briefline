@@ -7,20 +7,67 @@ services:
       - path: .env
         required: false
     environment:
-      PM_DATABASE_PATH: /app/data/briefline.db
+      DATABASE_URL: postgres://briefline:${BRIEFLINE_DB_PASSWORD:-briefline}@postgres:5432/briefline
+      BRIEFLINE_ATTACHMENTS_DIR: /app/data/attachments
       PM_PUBLIC_URL: ${BRIEFLINE_SCHEME:-http}://${BRIEFLINE_DOMAIN:-briefline.localhost}
       # Traefik terminates the connection; trust its forwarded headers so form posts are not rejected as cross-site.
+      # Sign-in throttling counts attempts per client address, not per proxy.
+      ADDRESS_HEADER: x-forwarded-for
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
     networks:
+      - default
       - traefik
     labels:
       traefik.enable: 'true'
       traefik.http.routers.briefline.rule: Host(`${BRIEFLINE_DOMAIN:-briefline.localhost}`)
       traefik.http.routers.briefline.entrypoints: ${BRIEFLINE_ENTRYPOINT:-web}
       traefik.http.services.briefline.loadbalancer.server.port: '3000'
+
+  # Local mail catcher, started when COMPOSE_PROFILES includes mail; the web inbox is at mail.<BRIEFLINE_DOMAIN>.
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: [mail]
+    restart: unless-stopped
+    environment:
+      # The app requires STARTTLS; the app trusts this certificate through NODE_EXTRA_CA_CERTS.
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/key.pem
+    volumes:
+      - ./data/mailpit:/certs:ro
+    networks:
+      - default
+      - traefik
+    labels:
+      traefik.enable: 'true'
+      traefik.http.routers.briefline-mail.rule: Host(`mail.${BRIEFLINE_DOMAIN:-briefline.localhost}`)
+      traefik.http.routers.briefline-mail.entrypoints: ${BRIEFLINE_ENTRYPOINT:-web}
+      traefik.http.services.briefline-mail.loadbalancer.server.port: '8025'
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: briefline
+      POSTGRES_PASSWORD: ${BRIEFLINE_DB_PASSWORD:-briefline}
+      POSTGRES_DB: briefline
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:${BRIEFLINE_DB_PORT:-5432}:5432
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U briefline -d briefline']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
 
 networks:
   traefik:

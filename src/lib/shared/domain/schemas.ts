@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ANONYMOUS_ACTORS, INTERNAL_SOURCES } from './actors.ts';
 import {
 	CODING_LEVELS,
 	EFFORTS,
@@ -77,6 +78,9 @@ const connectionFields = {
 };
 
 export const createTicketingConnectionSchema = z.object({
+	teamId: text(100)
+		.optional()
+		.describe("Team that owns the connection; defaults to the caller's personal team"),
 	name: connectionFields.name,
 	provider: text(40).min(1).describe('Provider id from list_ticket_providers'),
 	settings: connectionFields.settings.default({}),
@@ -115,6 +119,9 @@ const projectFields = {
 };
 
 export const createProjectSchema = z.object({
+	teamId: text(100)
+		.optional()
+		.describe("Team that owns the project; defaults to the caller's personal team"),
 	key: projectKey,
 	...projectFields,
 	description: projectFields.description.default('')
@@ -340,12 +347,31 @@ export type CreateTicketingConnectionInput = z.input<typeof createTicketingConne
 export type UpdateTicketingConnectionInput = z.input<typeof updateTicketingConnectionSchema>;
 export type SetProjectTicketingInput = z.input<typeof setProjectTicketingSchema>;
 
+const RESERVED_NAMES = new Set([...ANONYMOUS_ACTORS, ...INTERNAL_SOURCES, 'dashboard']);
+
+export const userNameSchema = text(60)
+	.min(1, 'Enter your name')
+	.refine((name) => !name.includes(':'), 'The name cannot contain ":"')
+	.refine((name) => !RESERVED_NAMES.has(name.toLowerCase()), 'That name is reserved');
 export const userProfileSchema = z.object({
-	name: text(80).min(1).describe('How agents should address the user'),
+	name: userNameSchema.optional().describe('Display name; renames the user when it changes'),
 	role: z.enum(PROFILE_ROLES),
 	roleOther: text(80).optional().describe('Describes the role when role is "other"'),
 	codingLevel: z.enum(CODING_LEVELS).describe('How comfortable the user is reading code'),
 	language: text(60).optional().describe('Preferred language for briefs, e.g. English or French')
 });
 
+export const emailSchema = z.email('Enter a valid email address').trim().max(254);
+export const passwordSchema = z
+	.string()
+	.min(10, 'Use at least 10 characters')
+	.max(200, 'Use at most 200 characters');
+
+export const signupSchema = z.object({ password: passwordSchema });
+
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
+
+export type SignupInput = z.input<typeof signupSchema>;
+
+export const teamNameSchema = text(60).min(1, 'Enter a team name');
+export const inviteMaxUsesSchema = z.number().int().min(1).max(1000).nullable();

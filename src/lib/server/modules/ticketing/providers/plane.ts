@@ -131,9 +131,7 @@ export const planeProvider: TicketProvider = {
 			picker: 'projects'
 		}
 	],
-	envVars: ['PLANE_API_KEY'],
 	secretLabel: 'API key',
-	secretEnvVar: 'PLANE_API_KEY',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		const slug = settings.workspaceSlug?.trim();

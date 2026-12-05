@@ -71,3 +71,28 @@ export class TaskBlockedError extends DomainError {
 		);
 	}
 }
+
+export class UnauthenticatedError extends DomainError {
+	constructor(message = 'Sign in to continue') {
+		super(message, 401, 'unauthenticated');
+	}
+}
+
+export class TooManyAttemptsError extends DomainError {
+	constructor() {
+		super('Too many attempts. Try again in a few minutes.', 429, 'too_many_attempts');
+	}
+}
+
+export class InvalidCredentialsError extends DomainError {
+	constructor() {
+		super('Wrong email or password', 401, 'invalid_credentials');
+	}
+}
+
+/** An invite link that is unknown, expired, revoked or used up: one answer for all, so a link reveals nothing. */
+export class InviteInvalidError extends DomainError {
+	constructor() {
+		super('This invite link is no longer valid', 410, 'invite_invalid');
+	}
+}

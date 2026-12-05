@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import { computeProgress, taskOverallStatus } from '#lib/shared/domain/progress.ts';
 import {
 	createEpicSchema,
@@ -8,7 +9,7 @@ import {
 	type UpdateEpicInput
 } from '#lib/shared/domain/schemas.ts';
 import type { Epic, EpicDetail, EpicSummary, ExternalRef } from '#lib/shared/domain/types.ts';
-import { transaction } from '../../db/connection.ts';
+import { advisoryLock, transaction } from '../../db/connection.ts';
 import { EpicHasOpenTasksError, InvalidInputError } from '../../core/errors.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { newId, now } from '../../core/ids.ts';
@@ -29,94 +30,104 @@ export class EpicService {
 		private readonly specs: SpecService
 	) {}
 
-	list(projectIdOrKey: string, { archived = false } = {}): EpicSummary[] {
+	async list(projectIdOrKey: string, { archived = false } = {}): Promise<EpicSummary[]> {
 		const { repos } = this.deps;
-		const project = requireProject(repos, projectIdOrKey);
-		const questionCounts = repos.questions.countByProject(project.id);
-		return repos.epics
-			.listByProject(project.id)
-			.filter((epic) => !!epic.archivedAt === archived)
-			.map((epic) => {
-				const tasks = repos.tasks.listByEpic(epic.id);
-				return {
-					...epic,
-					progress: computeProgress(tasks),
-					taskCount: tasks.filter((task) => !task.cancelledAt).length,
-					openQuestions: questionCounts.get(epic.id)?.open ?? 0,
-					questionCount: questionCounts.get(epic.id)?.total ?? 0,
-					specsRequired: repos.specs.countByEpic(epic.id) > 0
-				};
+		const project = await requireProject(repos, projectIdOrKey);
+		const questionCounts = await repos.questions.countByProject(project.id);
+		const summaries: EpicSummary[] = [];
+		for (const epic of (await repos.epics.listByProject(project.id)).filter(
+			(epic) => !!epic.archivedAt === archived
+		)) {
+			const tasks = await repos.tasks.listByEpic(epic.id);
+			summaries.push({
+				...epic,
+				progress: computeProgress(tasks),
+				taskCount: tasks.filter((task) => !task.cancelledAt).length,
+				openQuestions: questionCounts.get(epic.id)?.open ?? 0,
+				questionCount: questionCounts.get(epic.id)?.total ?? 0,
+				specsRequired: (await repos.specs.countByEpic(epic.id)) > 0
 			});
+		}
+		return summaries;
 	}
 
 	/** Epics an agent can work on now, in the user's order. An epic whose unfinished tasks are all blocked has nothing to start. */
-	workToDo(projectIdOrKey: string): EpicSummary[] {
-		return this.list(projectIdOrKey).filter(
-			(epic) =>
+	async workToDo(projectIdOrKey: string): Promise<EpicSummary[]> {
+		const work: EpicSummary[] = [];
+		for (const epic of await this.list(projectIdOrKey)) {
+			if (
 				epic.openQuestions === 0 &&
 				(!epic.specsRequired || epic.specsApprovedAt) &&
 				epic.progress.status !== 'done' &&
-				!this.#allOpenTasksBlocked(epic.id)
-		);
+				!(await this.#allOpenTasksBlocked(epic.id))
+			)
+				work.push(epic);
+		}
+		return work;
 	}
 
-	#allOpenTasksBlocked(epicId: string) {
-		const open = this.deps.repos.tasks
-			.listByEpic(epicId)
-			.filter((task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done');
+	async #allOpenTasksBlocked(epicId: string) {
+		const open = (await this.deps.repos.tasks.listByEpic(epicId)).filter(
+			(task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done'
+		);
 		return open.length > 0 && open.every((task) => task.blockedAt);
 	}
 
 	/** Archives every finished epic of the project; an epic without active tasks is never done. */
-	archiveDone(projectIdOrKey: string, actor: string): EpicSummary[] {
+	async archiveDone(projectIdOrKey: string, actor: string): Promise<EpicSummary[]> {
 		const { db, repos, events } = this.deps;
-		const done = this.list(projectIdOrKey).filter((epic) => epic.progress.status === 'done');
 		const archivedAt = now();
-		transaction(db, () => {
-			for (const epic of done) repos.epics.update({ ...epic, archivedAt, updatedAt: archivedAt });
+		return await transaction(db, async () => {
+			const done = (await this.list(projectIdOrKey)).filter(
+				(epic) => epic.progress.status === 'done'
+			);
+			for (const summary of done) {
+				const epic = await requireEpic(repos, summary.id, true);
+				await repos.epics.update({ ...epic, archivedAt, updatedAt: archivedAt });
+				await events.emit({
+					type: 'epic.updated',
+					projectId: epic.projectId,
+					epicId: epic.id,
+					taskId: null,
+					actor,
+					data: { key: epic.key, title: epic.title, fields: ['archivedAt'] }
+				});
+			}
+			return done.map((epic) => ({ ...epic, archivedAt }));
 		});
-		for (const epic of done)
-			events.emit({
-				type: 'epic.updated',
-				projectId: epic.projectId,
-				epicId: epic.id,
-				taskId: null,
-				actor,
-				data: { key: epic.key, title: epic.title, fields: ['archivedAt'] }
-			});
-		return done.map((epic) => ({ ...epic, archivedAt }));
 	}
 
-	get(idOrKey: string): Epic {
-		return requireEpic(this.deps.repos, idOrKey);
+	async get(idOrKey: string): Promise<Epic> {
+		return await requireEpic(this.deps.repos, idOrKey);
 	}
 
-	detail(idOrKey: string): EpicDetail {
+	async detail(idOrKey: string): Promise<EpicDetail> {
 		const { repos } = this.deps;
-		const epic = this.get(idOrKey);
-		const project = requireProject(repos, epic.projectId);
-		const tasks = repos.tasks.listByEpic(epic.id);
-		const questions = repos.questions.listByEpic(epic.id);
+		const epic = await this.get(idOrKey);
+		const project = await requireProject(repos, epic.projectId);
+		const tasks = await repos.tasks.listByEpic(epic.id);
+		const questions = await repos.questions.listByEpic(epic.id);
 		return {
 			...epic,
 			project: { id: project.id, key: project.key, name: project.name },
 			progress: computeProgress(tasks),
 			tasks,
-			specs: repos.specs.listByEpic(epic.id).map(toSpecSummary),
+			specs: (await repos.specs.listByEpic(epic.id)).map(toSpecSummary),
 			questions,
-			openQuestions: repos.questions.countOpen(epic.id),
+			openQuestions: await repos.questions.countOpen(epic.id),
 			questionCount: questions.length,
-			specsRequired: repos.specs.countByEpic(epic.id) > 0
+			specsRequired: (await repos.specs.countByEpic(epic.id)) > 0
 		};
 	}
 
 	/** Creates the epic with its whole plan (tasks, specs) in one transaction. */
-	create(projectIdOrKey: string, input: CreateEpicInput, actor: string): EpicDetail {
+	async create(projectIdOrKey: string, input: CreateEpicInput, actor: string): Promise<EpicDetail> {
 		const data = createEpicSchema.parse(input);
 		const { db, repos, events } = this.deps;
-		const project = requireProject(repos, projectIdOrKey);
 
-		const epic = transaction(db, () => {
+		return await transaction(db, async () => {
+			const project = await requireProject(repos, projectIdOrKey);
+			await advisoryLock(db, `epics:${project.id}`);
 			const timestamp = now();
 			const epic: Epic = {
 				id: newId(),
@@ -124,123 +135,134 @@ export class EpicService {
 				specsApprovedBy: null,
 				archivedAt: null,
 				projectId: project.id,
-				key: `${project.key}-E${repos.projects.nextSequence(project.id, 'epic')}`,
+				key: `${project.key}-E${await repos.projects.nextSequence(project.id, 'epic')}`,
 				title: data.title,
 				summary: data.summary,
 				externalRef: normalizeRef(data.externalRef),
 				targetDate: data.targetDate ?? null,
-				position: repos.epics.nextPosition(project.id),
+				position: await repos.epics.nextPosition(project.id),
 				createdAt: timestamp,
 				updatedAt: timestamp
 			};
-			repos.epics.insert(epic);
+			await repos.epics.insert(epic);
 
 			for (const { specs = [], ...taskInput } of data.tasks ?? []) {
-				const task = this.tasks.insert(epic, taskInput);
-				for (const spec of specs) this.specs.insert(epic.id, task.id, spec, actor);
+				const task = await this.tasks.insert(epic, taskInput);
+				for (const spec of specs) await this.specs.insert(epic.id, task.id, spec, actor);
 			}
-			for (const spec of data.specs ?? []) this.specs.insert(epic.id, null, spec, actor);
+			for (const spec of data.specs ?? []) await this.specs.insert(epic.id, null, spec, actor);
+			await events.emit({
+				type: 'epic.created',
+				projectId: project.id,
+				epicId: epic.id,
+				taskId: null,
+				actor,
+				data: { key: epic.key, title: epic.title }
+			});
+			return await this.detail(epic.id);
+		});
+	}
+
+	async update(idOrKey: string, input: UpdateEpicInput, actor: string | null): Promise<Epic> {
+		const data = updateEpicSchema.parse(input);
+		return await transaction(this.deps.db, async () => {
+			const current = await requireEpic(this.deps.repos, idOrKey, true);
+			const openTasks =
+				data.archived && !current.archivedAt
+					? (await this.deps.repos.tasks.listByEpic(current.id)).filter(
+							(task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done'
+						)
+					: [];
+			if (openTasks.length > 0 && !data.force)
+				throw new EpicHasOpenTasksError(current.key, openTasks.length);
+			const epic: Epic = {
+				...current,
+				title: data.title ?? current.title,
+				summary: data.summary ?? current.summary,
+				targetDate: data.targetDate === undefined ? current.targetDate : data.targetDate,
+				externalRef:
+					data.externalRef === undefined ? current.externalRef : normalizeRef(data.externalRef),
+				archivedAt:
+					data.archived === undefined
+						? current.archivedAt
+						: data.archived
+							? (current.archivedAt ?? now())
+							: null,
+				updatedAt: now()
+			};
+			for (const task of openTasks)
+				await this.tasks.cancel(task.id, { reason: 'Epic archived' }, actor);
+			await this.deps.repos.epics.update(epic);
+			await this.deps.events.emit({
+				type: 'epic.updated',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: null,
+				actor,
+				data: { key: epic.key, title: epic.title, fields: Object.keys(data) }
+			});
 			return epic;
 		});
-
-		events.emit({
-			type: 'epic.created',
-			projectId: project.id,
-			epicId: epic.id,
-			taskId: null,
-			actor,
-			data: { key: epic.key, title: epic.title }
-		});
-		return this.detail(epic.id);
 	}
 
-	update(idOrKey: string, input: UpdateEpicInput, actor: string): Epic {
-		const data = updateEpicSchema.parse(input);
-		const current = this.get(idOrKey);
-		const openTasks =
-			data.archived && !current.archivedAt
-				? this.deps.repos.tasks
-						.listByEpic(current.id)
-						.filter((task) => !task.cancelledAt && taskOverallStatus(task.stages) !== 'done')
-				: [];
-		if (openTasks.length > 0 && !data.force)
-			throw new EpicHasOpenTasksError(current.key, openTasks.length);
-		const epic: Epic = {
-			...current,
-			title: data.title ?? current.title,
-			summary: data.summary ?? current.summary,
-			targetDate: data.targetDate === undefined ? current.targetDate : data.targetDate,
-			externalRef:
-				data.externalRef === undefined ? current.externalRef : normalizeRef(data.externalRef),
-			archivedAt:
-				data.archived === undefined
-					? current.archivedAt
-					: data.archived
-						? (current.archivedAt ?? now())
-						: null,
-			updatedAt: now()
-		};
-		transaction(this.deps.db, () => {
-			for (const task of openTasks) this.tasks.cancel(task.id, { reason: 'Epic archived' }, actor);
-			this.deps.repos.epics.update(epic);
+	async approveSpecs(idOrKey: string, actor: string): Promise<Epic> {
+		return await transaction(this.deps.db, async () => {
+			const current = await requireEpic(this.deps.repos, idOrKey, true);
+			if (current.specsApprovedAt) return current;
+			const epic = {
+				...current,
+				specsApprovedAt: now(),
+				specsApprovedBy: currentAuthor(actor),
+				updatedAt: now()
+			};
+			await this.deps.repos.epics.update(epic);
+			await this.deps.events.emit({
+				type: 'epic.updated',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: null,
+				actor,
+				data: { key: epic.key, title: epic.title, fields: ['specsApprovedAt', 'specsApprovedBy'] }
+			});
+			return epic;
 		});
-		this.deps.events.emit({
-			type: 'epic.updated',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: null,
-			actor,
-			data: { key: epic.key, title: epic.title, fields: Object.keys(data) }
-		});
-		return epic;
-	}
-
-	approveSpecs(idOrKey: string, actor: string): Epic {
-		const current = this.get(idOrKey);
-		if (current.specsApprovedAt) return current;
-		const epic = { ...current, specsApprovedAt: now(), specsApprovedBy: actor, updatedAt: now() };
-		this.deps.repos.epics.update(epic);
-		this.deps.events.emit({
-			type: 'epic.updated',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: null,
-			actor,
-			data: { key: epic.key, title: epic.title, fields: ['specsApprovedAt', 'specsApprovedBy'] }
-		});
-		return epic;
 	}
 
 	/** Places an epic before another epic of its project, or last. Reordering is cosmetic, so it is not logged. */
-	move(idOrKey: string, input: MoveEpicInput): Epic {
+	async move(idOrKey: string, input: MoveEpicInput): Promise<Epic> {
 		const { beforeEpic } = moveEpicSchema.parse(input);
 		const { db, repos } = this.deps;
-		const epic = this.get(idOrKey);
-		const before = beforeEpic ? this.get(beforeEpic) : null;
-		if (before && before.projectId !== epic.projectId)
-			throw new InvalidInputError('beforeEpic must belong to the same project');
-		if (before?.id === epic.id) return epic;
-		return transaction(db, () => {
-			const order = repos.epics.listByProject(epic.projectId).filter((e) => e.id !== epic.id);
+		return await transaction(db, async () => {
+			const epic = await this.get(idOrKey);
+			const before = beforeEpic ? await this.get(beforeEpic) : null;
+			if (before && before.projectId !== epic.projectId)
+				throw new InvalidInputError('beforeEpic must belong to the same project');
+			if (before?.id === epic.id) return epic;
+			await advisoryLock(db, `epics:${epic.projectId}`);
+			const order = (await repos.epics.listByProject(epic.projectId)).filter(
+				(e) => e.id !== epic.id
+			);
 			const index = before ? order.findIndex((e) => e.id === before.id) : order.length;
 			order.splice(index, 0, epic);
-			order.forEach((e, position) => {
-				if (e.position !== position) repos.epics.setPosition(e.id, position);
-			});
-			return this.get(epic.id);
+			for (const [position, e] of order.entries()) {
+				if (e.position !== position) await repos.epics.setPosition(e.id, position);
+			}
+			return await this.get(epic.id);
 		});
 	}
 
-	delete(idOrKey: string, actor: string) {
-		const epic = this.get(idOrKey);
-		this.deps.repos.epics.delete(epic.id);
-		this.deps.events.emit({
-			type: 'epic.deleted',
-			projectId: epic.projectId,
-			epicId: epic.id,
-			taskId: null,
-			actor,
-			data: { key: epic.key, title: epic.title }
+	async delete(idOrKey: string, actor: string) {
+		return await transaction(this.deps.db, async () => {
+			const epic = await this.get(idOrKey);
+			await this.deps.repos.epics.delete(epic.id);
+			await this.deps.events.emit({
+				type: 'epic.deleted',
+				projectId: epic.projectId,
+				epicId: epic.id,
+				taskId: null,
+				actor,
+				data: { key: epic.key, title: epic.title }
+			});
 		});
 	}
 }

@@ -3,6 +3,7 @@ import {
 	mappingKeyFromState,
 	stagesFor
 } from '#lib/shared/domain/status-mapping.ts';
+import { TICKET_SYNC_SOURCE } from '#lib/shared/domain/actors.ts';
 import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
 import type { Epic, ExternalRef, Project, SyncJob, Task } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
@@ -11,11 +12,12 @@ import { newId, now } from '../../core/ids.ts';
 import type { CommentService } from '../comments/service.ts';
 import type { EpicService } from '../epics/service.ts';
 import type { TaskService } from '../tasks/service.ts';
+import { asSystem } from '../../core/viewer.ts';
+import { one, run } from '../../db/connection.ts';
 import type { ResolvedConnection, TicketingConnectionService } from './connections.ts';
 import { DescriptionHashes, hashDescription } from './description-hash.ts';
 import type { RemoteTicket } from './provider.ts';
 
-const ACTOR = 'ticket-sync';
 const TICK_MS = 60_000;
 const OWN_FOOTERS = ['from Briefline._', 'from the AI project dashboard._'];
 const DESCRIPTION_HEADER = '**Briefline task description';
@@ -51,9 +53,13 @@ export class TicketPullService {
 		this.#hashes = new DescriptionHashes(deps.db);
 	}
 
-	start() {
+	/** `onTick` rides on the same timer for housekeeping that has nothing to do with tickets. */
+	start(onTick?: () => Promise<void>) {
 		this.stop();
-		this.#timer = setInterval(() => void this.tick(), TICK_MS);
+		this.#timer = setInterval(() => {
+			void this.tick();
+			void onTick?.().catch((error) => console.error('[timer] housekeeping failed', error));
+		}, TICK_MS);
 		this.#timer.unref?.();
 	}
 
@@ -63,7 +69,11 @@ export class TicketPullService {
 	}
 
 	async tick() {
-		const due = this.deps.repos.projects.list().filter((project) => {
+		await asSystem(() => this.#tick());
+	}
+
+	async #tick() {
+		const due = (await this.deps.repos.projects.list()).filter((project) => {
 			const { autoPull, pullMinutes, connectionId } = project.ticketing;
 			if (!autoPull || !connectionId) return false;
 			const last = this.#lastRun.get(project.id);
@@ -73,15 +83,15 @@ export class TicketPullService {
 		await Promise.allSettled(due.map((project) => this.pullProject(project.id)));
 	}
 
-	status(projectId: string): PullStatus {
-		const project = this.deps.repos.projects.find(projectId);
+	async status(projectId: string): Promise<PullStatus> {
+		const project = await this.deps.repos.projects.find(projectId);
 		return { ...((project && this.#status.get(project.id)) ?? idle()) };
 	}
 
 	/** Whether the project has a connection whose provider can pull tickets. */
-	canPull(projectId: string): boolean {
-		const project = this.deps.repos.projects.find(projectId);
-		return Boolean(project && this.connections.forProject(project)?.provider.fetchTicket);
+	async canPull(projectId: string): Promise<boolean> {
+		const project = await this.deps.repos.projects.find(projectId);
+		return Boolean(project && (await this.connections.forProject(project))?.provider.fetchTicket);
 	}
 
 	/** Receives every start and end of a pull. Status changes are not domain events, so they never reach the activity log. */
@@ -96,43 +106,47 @@ export class TicketPullService {
 	}
 
 	async pullProject(projectId: string) {
-		const project = this.deps.repos.projects.find(projectId);
+		const project = await this.deps.repos.projects.find(projectId);
 		if (project?.ticketing.autoPull) await this.#pull(project);
 	}
 
 	/** Starts a pull at once, even when autoPull is off or the interval has not passed, and returns without waiting for it. */
-	pullNow(projectId: string): PullStatus {
-		const project = this.deps.repos.projects.find(projectId);
+	async pullNow(projectId: string): Promise<PullStatus> {
+		const project = await this.deps.repos.projects.find(projectId);
 		if (!project) throw new NotFoundError('Project', projectId);
-		if (!this.canPull(project.id))
+		if (!(await this.canPull(project.id)))
 			throw new ConflictError('This project has no ticketing connection that supports pulling.');
 		if (!this.#running.has(project.id)) {
 			const run = this.#pull(project).finally(() => this.#inFlight.delete(run));
 			this.#inFlight.add(run);
 		}
-		return this.status(project.id);
+		return await this.status(project.id);
 	}
 
 	async #pull(project: Project) {
+		await asSystem(() => this.#runPull(project), TICKET_SYNC_SOURCE);
+	}
+
+	async #runPull(project: Project) {
 		if (this.#running.has(project.id)) return;
 		this.#running.add(project.id);
-		const previous = this.status(project.id);
+		const previous = await this.status(project.id);
 		this.#publish(project.id, { ...previous, running: true });
 		const failures: string[] = [];
 		let updated = 0;
 		let error: string | null = null;
 		let pulled = false;
 		try {
-			const resolved = this.connections.forProject(project);
+			const resolved = await this.connections.forProject(project);
 			if (resolved?.provider.fetchTicket) {
 				pulled = true;
-				for (const epic of this.deps.repos.epics.listByProject(project.id)) {
+				for (const epic of await this.deps.repos.epics.listByProject(project.id)) {
 					const epicRef = epic.externalRef;
 					if (hasOwnRef(epicRef, resolved))
 						updated += await this.#guarded(project, epic, null, epicRef, failures, () =>
 							this.#pullEpic(resolved, epicRef, epic)
 						);
-					for (const task of this.deps.repos.tasks.listByEpic(epic.id)) {
+					for (const task of await this.deps.repos.tasks.listByEpic(epic.id)) {
 						const taskRef = task.externalRef;
 						if (hasOwnRef(taskRef, resolved))
 							updated += await this.#guarded(project, epic, task, taskRef, failures, () =>
@@ -193,23 +207,23 @@ export class TicketPullService {
 				createdAt: timestamp,
 				updatedAt: timestamp
 			};
-			this.deps.repos.syncJobs.insert(job);
+			await this.deps.repos.syncJobs.insert(job);
 			if (this.#lastError.get(id) === message) return 0;
 			this.#lastError.set(id, message);
-			this.deps.events.emit({
+			await this.deps.events.emit({
 				type: 'ticket.sync_failed',
 				projectId: project.id,
 				epicId: epic.id,
 				taskId: task?.id ?? null,
-				actor: ACTOR,
+				actor: null,
 				data: { provider: ref.provider, key: ref.key, error: message }
 			});
 			return 0;
 		}
 	}
 
-	#fetch(resolved: ResolvedConnection, ref: ExternalRef): Promise<RemoteTicket> {
-		return resolved.provider.fetchTicket!({ ...resolved.context, ref, mapped: null });
+	async #fetch(resolved: ResolvedConnection, ref: ExternalRef): Promise<RemoteTicket> {
+		return await resolved.provider.fetchTicket!({ ...resolved.context, ref, mapped: null });
 	}
 
 	async #pullEpic(resolved: ResolvedConnection, ref: ExternalRef, epic: Epic): Promise<number> {
@@ -220,7 +234,7 @@ export class TicketPullService {
 		const description = remote.description?.trim();
 		if (description && description !== epic.summary) input.summary = description;
 		if (!Object.keys(input).length) return 0;
-		this.services.epics.update(epic.id, input, ACTOR);
+		await this.services.epics.update(epic.id, input, null);
 		return 1;
 	}
 
@@ -238,7 +252,7 @@ export class TicketPullService {
 		} = {};
 		const title = remote.title.trim();
 		if (title && title !== task.title) input.title = title;
-		const description = this.#remoteDescriptionEdit(resolved, ref, task, remote);
+		const description = await this.#remoteDescriptionEdit(resolved, ref, task, remote);
 		if (description && description !== task.description) input.description = description;
 		if (remote.state && !task.cancelledAt && !task.blockedAt) {
 			const current = mappingKeyForTask(task.stages);
@@ -247,10 +261,10 @@ export class TicketPullService {
 		}
 		let changed = 0;
 		if (Object.keys(input).length) {
-			this.services.tasks.update(task.id, input, ACTOR);
+			await this.services.tasks.update(task.id, input, null);
 			changed = 1;
 		}
-		return changed + this.#importComments(resolved, ref, task, remote);
+		return changed + (await this.#importComments(resolved, ref, task, remote));
 	}
 
 	/**
@@ -258,50 +272,48 @@ export class TicketPullService {
 	 * Otherwise the ticket holds a stale copy (Plane returns plain text, not our markdown) and the
 	 * Briefline text stays.
 	 */
-	#remoteDescriptionEdit(
+	async #remoteDescriptionEdit(
 		resolved: ResolvedConnection,
 		ref: ExternalRef,
 		task: Task,
 		remote: RemoteTicket
-	): string | undefined {
+	): Promise<string | undefined> {
 		const connectionId = resolved.connection.id;
 		const hash = hashDescription(remote.description);
-		const known = this.#hashes.get(task.id, connectionId, ref.key);
+		const known = await this.#hashes.get(task.id, connectionId, ref.key);
 		if (known === hash) return undefined;
-		this.#hashes.set(task.id, connectionId, ref.key, hash);
+		await this.#hashes.set(task.id, connectionId, ref.key, hash);
 		// A first sight of the ticket only fills an empty Briefline description.
 		if (known === undefined && task.description.trim()) return undefined;
 		return remote.description?.trim() || undefined;
 	}
 
-	#importComments(
+	async #importComments(
 		resolved: ResolvedConnection,
 		ref: ExternalRef,
 		task: Task,
 		remote: RemoteTicket
-	): number {
+	): Promise<number> {
 		let imported = 0;
 		const connectionId = resolved.connection.id;
-		const known = this.deps.db.prepare(
-			'SELECT 1 FROM ticket_comments WHERE connection_id = ? AND ticket_key = ? AND remote_id = ?'
-		);
 		const sorted = [...remote.comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 		for (const comment of sorted) {
-			if (known.get(connectionId, ref.key, comment.id)) continue;
+			const known = await one(
+				this.deps.db,
+				'SELECT 1 FROM ticket_comments WHERE connection_id = :connectionId AND ticket_key = :key AND remote_id = :remoteId',
+				{ connectionId, key: ref.key, remoteId: comment.id }
+			);
+			if (known) continue;
 			if (OWN_FOOTERS.some((footer) => comment.body.includes(footer))) continue;
 			if (comment.body.startsWith(DESCRIPTION_HEADER)) continue;
-			const added = this.services.comments.add(
-				task.id,
-				{
-					body: `${comment.body}\n\n_Comment by ${comment.author ?? 'unknown'} in ${resolved.provider.label}._`
-				},
-				ACTOR
+			const added = await this.services.comments.add(task.id, { body: comment.body }, null, {
+				nickname: comment.author
+			});
+			await run(
+				this.deps.db,
+				'INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (:commentId, :connectionId, :key, :remoteId)',
+				{ commentId: added.id, connectionId, key: ref.key, remoteId: comment.id }
 			);
-			this.deps.db
-				.prepare(
-					'INSERT INTO ticket_comments (comment_id, connection_id, ticket_key, remote_id) VALUES (?, ?, ?, ?)'
-				)
-				.run(added.id, connectionId, ref.key, comment.id);
 			imported++;
 		}
 		return imported;

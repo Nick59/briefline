@@ -69,7 +69,7 @@
 		const text = trimmed;
 		if (!quickJump.open || !text) return;
 		const controller = new AbortController();
-		const timer = setTimeout(async () => {
+		const run = async () => {
 			try {
 				hits = await search(text, controller.signal);
 				failed = false;
@@ -80,7 +80,8 @@
 				failed = true;
 				hits = [];
 			}
-		}, DEBOUNCE_MS);
+		};
+		const timer = setTimeout(() => void run(), DEBOUNCE_MS);
 		return () => {
 			clearTimeout(timer);
 			controller.abort();

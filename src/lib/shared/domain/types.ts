@@ -38,7 +38,7 @@ export interface ProjectTicketing {
 	pullMinutes: 5 | 10;
 }
 
-export type SecretSource = 'stored' | 'env' | 'none';
+export type SecretSource = 'stored' | 'none';
 
 /** A custom header of a connection. Only the name is exposed; the value is stored encrypted. */
 export interface TicketingConnectionHeader {
@@ -73,6 +73,7 @@ export interface TicketingState {
 
 export interface Project {
 	id: string;
+	teamId: string;
 	key: string;
 	name: string;
 	description: string;
@@ -84,7 +85,7 @@ export interface Project {
 
 export interface Epic {
 	specsApprovedAt: ISODate | null;
-	specsApprovedBy: string | null;
+	specsApprovedBy: Author | null;
 	archivedAt: ISODate | null;
 	id: string;
 	projectId: string;
@@ -118,18 +119,31 @@ export interface Task {
 	cancelledAt: ISODate | null;
 	/** Blocked tasks refuse stage changes until a person unblocks them. */
 	blockedAt: ISODate | null;
-	blockedBy: string | null;
+	blockedBy: Author | null;
 	blockReason: string | null;
 	createdAt: ISODate;
 	updatedAt: ISODate;
 }
 
+/** Who made a change: the linked user (current name), the agent label when an agent acted for them, or the internal source. */
+export interface Author {
+	user: { userId: string; name: string } | null;
+	agent: string | null;
+	source: string | null;
+}
+
 export interface TaskComment {
 	id: string;
 	taskId: string;
-	author: string;
-	/** Fixed when written, so a profile rename keeps a person's comments theirs. */
-	authorKind: 'human' | 'agent';
+	/** The linked user, with their current name; null for tracker content and internal work. */
+	author: { userId: string; name: string } | null;
+	/** The agent label (`repo:name`) when an agent wrote it for `author`. */
+	agent: string | null;
+	/** The external author's name, for content pulled from a tracker. A label only: it grants nothing. */
+	authorNickname: string | null;
+	/** The internal job behind the comment, such as `ticket-sync`. */
+	source: string | null;
+	authorKind: 'human' | 'agent' | 'internal' | 'external';
 	/** Markdown. */
 	body: string;
 	createdAt: ISODate;
@@ -171,7 +185,7 @@ export interface Spec {
 export interface QuestionMessage {
 	id: string;
 	questionId: string;
-	author: string;
+	author: Author;
 	/** Markdown. */
 	body: string;
 	createdAt: ISODate;
@@ -189,8 +203,8 @@ export interface EpicQuestion {
 	options: string[];
 	status: QuestionStatus;
 	answer: string | null;
-	askedBy: string;
-	answeredBy: string | null;
+	askedBy: Author;
+	answeredBy: Author | null;
 	createdAt: ISODate;
 	answeredAt: ISODate | null;
 	/** Replies to the thread, oldest first. */
@@ -223,7 +237,10 @@ export interface Activity {
 	projectId: string;
 	epicId: string | null;
 	taskId: string | null;
-	actor: string;
+	/** Null for internal work, which carries a `source` instead. */
+	actor: string | null;
+	/** The internal job that made the change, such as `ticket-sync`. */
+	source: string | null;
 	action: string;
 	message: string;
 	data: Record<string, unknown>;
@@ -362,12 +379,8 @@ export interface TicketProviderInfo {
 	label: string;
 	description: string;
 	settings: ProviderSetting[];
-	/** Environment variables used as a fallback when a connection has no stored credentials. */
-	envVars: string[];
 	/** Label of the API key field, or null when the provider needs no secret. */
 	secretLabel: string | null;
-	/** Environment variable holding the API key when none is stored. */
-	secretEnvVar: string | null;
 	/** False when the provider has no states that Briefline statuses can map to. */
 	supportsStates: boolean;
 	/** True when the provider can list its projects for the project target field. */

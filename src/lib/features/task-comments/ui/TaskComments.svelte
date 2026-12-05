@@ -8,7 +8,10 @@
 	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
+	import { page } from '$app/state';
 	import BotIcon from '@lucide/svelte/icons/bot';
+	import CogIcon from '@lucide/svelte/icons/cog';
+	import { INTERNAL_LABEL } from '#lib/shared/domain/actors.ts';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import UserIcon from '@lucide/svelte/icons/user-round';
@@ -80,12 +83,22 @@
 				>
 					<div class="flex items-center justify-between gap-2">
 						<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-							{#if human}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
-							<span class="font-medium text-foreground">{comment.author}</span>
+							{#if human}<UserIcon
+									class="size-3"
+								/>{:else if comment.authorKind === 'internal'}<CogIcon
+									class="size-3"
+								/>{:else}<BotIcon class="size-3" />{/if}
+							<span class="font-medium text-foreground"
+								>{comment.agent ??
+									comment.author?.name ??
+									comment.authorNickname ??
+									INTERNAL_LABEL}</span
+							>
+							{#if comment.authorKind === 'external'}<span>· external</span>{/if}
 							<RelativeTime value={comment.createdAt} />
 							{#if comment.updatedAt !== comment.createdAt}<span>· edited</span>{/if}
 						</p>
-						{#if human && editingId !== comment.id}
+						{#if human && comment.author?.userId === page.data.user?.id && editingId !== comment.id}
 							<div class="flex items-center">
 								<Button
 									variant="ghost"

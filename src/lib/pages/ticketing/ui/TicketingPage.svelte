@@ -28,7 +28,6 @@
 		{ tone: Tone; label: (p?: TicketProviderInfo) => string }
 	> = {
 		stored: { tone: 'success', label: () => 'API key stored (encrypted)' },
-		env: { tone: 'neutral', label: (p) => `Using environment variable ${p?.secretEnvVar ?? ''}` },
 		none: { tone: 'warning', label: () => 'No API key' }
 	};
 </script>
@@ -47,7 +46,7 @@
 			<code class="font-mono text-xs">BRIEFLINE_SECRET_KEY</code> is not set, so API keys cannot be
 			saved. Generate one with <code class="font-mono text-xs">openssl rand -base64 32</code>, put
 			it in <code class="font-mono text-xs">.env</code> at the project root (or in the environment), and
-			restart the server. Or keep using the provider environment variables.
+			restart the server.
 		</p>
 	{/if}
 

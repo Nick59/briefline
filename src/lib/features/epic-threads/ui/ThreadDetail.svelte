@@ -20,7 +20,7 @@
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import { Field } from '#lib/shared/ui/field/index.ts';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
-	import { isHumanActor } from '#lib/shared/domain/actors.ts';
+	import { authorLabel } from '#lib/shared/domain/actors.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import type { Tone } from '#lib/shared/config/tokens/index.ts';
 	import type { QuestionStatus } from '#lib/shared/domain/constants.ts';
@@ -48,7 +48,6 @@
 		answered: 'success',
 		ignored: 'neutral'
 	};
-	const isHuman = (author: string) => isHumanActor(author, page.data.profile?.name);
 
 	async function run(
 		op: string,
@@ -110,15 +109,15 @@
 			</div>
 		{/if}
 		<p class="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-			{#if isHuman(thread.askedBy)}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
-			{thread.askedBy} · <RelativeTime value={thread.createdAt} />
+			{#if !thread.askedBy.agent}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
+			{authorLabel(thread.askedBy)} · <RelativeTime value={thread.createdAt} />
 		</p>
 	</div>
 
 	{#if thread.messages.length > 0}
 		<ul class="grid gap-3" aria-label="Replies">
 			{#each thread.messages as message (message.id)}
-				{@const human = isHuman(message.author)}
+				{@const human = !message.author.agent}
 				<li
 					class={cn(
 						'grid gap-1.5 rounded-lg border-l-2 px-3 py-2',
@@ -127,7 +126,7 @@
 				>
 					<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
 						{#if human}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
-						<span class="font-medium text-foreground">{message.author}</span>
+						<span class="font-medium text-foreground">{authorLabel(message.author)}</span>
 						<RelativeTime value={message.createdAt} />
 					</p>
 					<MarkdownViewer source={message.body} />
@@ -139,14 +138,14 @@
 	{#if thread.status === 'answered' && thread.answer}
 		<div class="rounded-md bg-muted px-3 py-2 text-sm">
 			<div class="mb-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-				<CheckIcon class="size-3 text-success" />Answer by {thread.answeredBy}
+				<CheckIcon class="size-3 text-success" />Answer by {authorLabel(thread.answeredBy)}
 				{#if thread.answeredAt}<RelativeTime value={thread.answeredAt} />{/if}
 			</div>
 			<p class="whitespace-pre-wrap">{thread.answer}</p>
 		</div>
 	{:else if thread.status === 'ignored'}
 		<p class="text-sm text-muted-foreground">
-			Ignored by {thread.answeredBy}: the agent uses its own judgement.
+			Ignored by {authorLabel(thread.answeredBy)}: the agent uses its own judgement.
 		</p>
 	{/if}
 

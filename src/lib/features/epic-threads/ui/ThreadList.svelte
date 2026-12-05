@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { authorLabel } from '#lib/shared/domain/actors.ts';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
@@ -40,7 +41,7 @@
 					<ToneBadge tone={tones[thread.status]}>{thread.status}</ToneBadge>
 				</span>
 				<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-					<span>{thread.askedBy}</span>
+					<span>{authorLabel(thread.askedBy)}</span>
 					<RelativeTime value={thread.createdAt} />
 					<span class="inline-flex items-center gap-1">
 						<MessageSquareIcon class="size-3" aria-hidden="true" />

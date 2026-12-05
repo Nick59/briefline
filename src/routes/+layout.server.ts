@@ -1,9 +1,13 @@
 import type { LayoutServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
+import { registerRedirect } from '#lib/server/http/register-gate.ts';
 import { app } from '#lib/server/runtime.ts';
 
-export const load: LayoutServerLoad = ({ params, url, cookies }) => {
-	if (url.pathname === '/login')
+export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) => {
+	if (!locals.viewer)
 		return {
+			user: null,
+			teams: [],
 			projects: [],
 			activeProjectKey: null,
 			activeEpics: [],
@@ -11,7 +15,10 @@ export const load: LayoutServerLoad = ({ params, url, cookies }) => {
 			presence: null,
 			inboxCount: 0
 		};
-	const projects = app().projects.list();
+	const profile = await app().profile.get();
+	const toRegister = registerRedirect(url, profile !== null);
+	if (toRegister) redirect(303, toRegister);
+	const projects = await app().projects.list();
 	const projectParam = 'project' in params ? params.project : undefined;
 	const key = projectParam ?? cookies.get('last_project');
 	const active = key
@@ -25,11 +32,13 @@ export const load: LayoutServerLoad = ({ params, url, cookies }) => {
 			maxAge: 60 * 60 * 24 * 365
 		});
 	return {
+		user: { id: locals.viewer.userId, name: locals.viewer.name },
+		teams: await app().users.teams(),
 		projects,
 		activeProjectKey: active?.key ?? null,
-		activeEpics: active ? app().epics.list(active.id) : [],
-		profile: app().profile.get(),
+		activeEpics: active ? await app().epics.list(active.id) : [],
+		profile,
 		presence: app().presence.snapshot(),
-		inboxCount: app().inbox.count('dashboard')
+		inboxCount: await app().inbox.count(locals.viewer.name)
 	};
 };

@@ -7,7 +7,6 @@
 	import { Toaster } from '#lib/shared/ui/primitives/sonner/index.js';
 	import { TooltipProvider } from '#lib/shared/ui/primitives/tooltip/index.js';
 	import { QuickJump } from '#lib/features/quick-jump/index.ts';
-	import { ProfileDialog } from '#lib/features/user-profile/index.ts';
 	import { AppShell } from '#lib/widgets/app-shell/index.ts';
 	import { LiveActivity, provideLiveActivity } from '#lib/shared/lib/live-activity/index.ts';
 	import type { LayoutProps } from './$types';
@@ -21,31 +20,12 @@
 	$effect.pre(() => live.setPresence(data.presence));
 
 	const projectKey = $derived(page.params.project ? data.activeProjectKey : null);
-	const streaming = $derived(page.url.pathname !== '/login');
-
-	const LATER_KEY = 'briefline.profile-later';
-	let later = $state(false);
+	const streaming = $derived(data.user !== null);
 
 	onMount(() => {
 		live.startPresenceClock();
-		try {
-			later = sessionStorage.getItem(LATER_KEY) === '1';
-		} catch {
-			// Storage can be blocked; the welcome modal then returns on every load.
-		}
 		return () => live.stopPresenceClock();
 	});
-
-	function postpone() {
-		later = true;
-		try {
-			sessionStorage.setItem(LATER_KEY, '1');
-		} catch {
-			// Hidden for this page view only.
-		}
-	}
-
-	const firstLaunch = $derived(data.profile === null);
 
 	$effect(() => {
 		if (!streaming) return;
@@ -68,24 +48,18 @@
 <Toaster richColors position="bottom-right" />
 
 <TooltipProvider>
-	{#if page.url.pathname === '/login'}
+	{#if data.user === null || data.profile === null}
 		{@render children()}
 	{:else}
 		<AppShell
 			projects={data.projects}
 			activeProjectKey={data.activeProjectKey}
 			activeEpics={data.activeEpics}
-			profileName={data.profile?.name ?? null}
+			userName={data.user.name}
 			inboxCount={data.inboxCount}
 		>
 			{@render children()}
 		</AppShell>
 		<QuickJump />
-		<ProfileDialog
-			open={firstLaunch && !later}
-			profile={data.profile}
-			onlater={postpone}
-			onclose={postpone}
-		/>
 	{/if}
 </TooltipProvider>
