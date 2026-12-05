@@ -20,3 +20,4 @@ export { default as ConnectedAppsPage } from './connected-apps/ui/ConnectedAppsP
 export { default as TeamsPage } from './teams/ui/TeamsPage.svelte';
 export { default as TeamSettingsPage } from './team-settings/ui/TeamSettingsPage.svelte';
 export { default as InvitePage } from './invite/ui/InvitePage.svelte';
+export { default as WelcomePage } from './welcome/ui/WelcomePage.svelte';

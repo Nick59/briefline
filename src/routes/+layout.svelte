@@ -7,7 +7,6 @@
 	import { Toaster } from '#lib/shared/ui/primitives/sonner/index.js';
 	import { TooltipProvider } from '#lib/shared/ui/primitives/tooltip/index.js';
 	import { QuickJump } from '#lib/features/quick-jump/index.ts';
-	import { ProfileDialog } from '#lib/features/user-profile/index.ts';
 	import { AppShell } from '#lib/widgets/app-shell/index.ts';
 	import { LiveActivity, provideLiveActivity } from '#lib/shared/lib/live-activity/index.ts';
 	import type { LayoutProps } from './$types';
@@ -23,31 +22,10 @@
 	const projectKey = $derived(page.params.project ? data.activeProjectKey : null);
 	const streaming = $derived(data.user !== null);
 
-	const LATER_KEY = 'briefline.profile-later';
-	let later = $state(false);
-
 	onMount(() => {
 		live.startPresenceClock();
-		try {
-			later = sessionStorage.getItem(LATER_KEY) === '1';
-		} catch {
-			// Storage can be blocked; the welcome modal then returns on every load.
-		}
 		return () => live.stopPresenceClock();
 	});
-
-	function postpone() {
-		later = true;
-		try {
-			sessionStorage.setItem(LATER_KEY, '1');
-		} catch {
-			// Hidden for this page view only.
-		}
-	}
-
-	const firstLaunch = $derived(data.profile === null);
-	// The dialog would cover the Join button.
-	const onInvite = $derived(page.url.pathname.startsWith('/invite/'));
 
 	$effect(() => {
 		if (!streaming) return;
@@ -70,7 +48,7 @@
 <Toaster richColors position="bottom-right" />
 
 <TooltipProvider>
-	{#if data.user === null}
+	{#if data.user === null || data.profile === null}
 		{@render children()}
 	{:else}
 		<AppShell
@@ -83,11 +61,5 @@
 			{@render children()}
 		</AppShell>
 		<QuickJump />
-		<ProfileDialog
-			open={firstLaunch && !later && !onInvite}
-			profile={data.profile}
-			onlater={postpone}
-			onclose={postpone}
-		/>
 	{/if}
 </TooltipProvider>
