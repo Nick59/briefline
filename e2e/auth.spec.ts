@@ -4,6 +4,7 @@ import {
 	choosePassword,
 	completeSignup,
 	fillRegisterScreen,
+	fillTeamScreen,
 	lastMailLink,
 	register,
 	requestSignupLink,
@@ -65,6 +66,8 @@ test.describe('accounts', () => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/welcome\?next=%2Fsettings/);
 		await fillRegisterScreen(page, user);
+		await page.waitForURL(/\/welcome\/team\?next=%2Fsettings/);
+		await fillTeamScreen(page, user);
 		await page.waitForURL('/settings');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Hedy');
 		await expect(page.getByRole('dialog')).toHaveCount(0);

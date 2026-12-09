@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
-import { completeSignup, requestSignupLink, waitForMailLink } from './mail.ts';
+import { completeSignup, fillTeamScreen, requestSignupLink, waitForMailLink } from './mail.ts';
 import { bearerHeaders } from './oauth.ts';
 
 test('an invited person joins a team through the link and loses it when removed', async ({
@@ -18,14 +18,10 @@ test('an invited person joins a team through the link and loses it when removed'
 	// Ada creates a team with a project and invites Bob by email.
 	await page.goto('/teams');
 	await page.waitForLoadState('networkidle');
-	await page.getByTestId('team').first().click();
-	await expect(page.getByTestId('personal-note')).toBeVisible();
-	await page.goto('/teams');
-	await page.waitForLoadState('networkidle');
 	await page.getByRole('button', { name: 'New team' }).click();
 	await page.getByLabel('Name').fill(`Acme ${label}`);
 	await page.getByRole('button', { name: 'Create team' }).click();
-	await page.waitForURL(/\/settings\/teams\/[\w-]+$/);
+	await page.waitForURL(/\/teams\/[\w-]+$/);
 	const teamId = page.url().split('/').pop()!;
 	const created = await page.request.post('/api/v1/projects', {
 		headers: bearerHeaders(),
@@ -58,7 +54,8 @@ test('an invited person joins a team through the link and loses it when removed'
 	await completeSignup(guest, bob);
 	await guest.waitForURL(/\/invite\//);
 	await guest.getByRole('button', { name: 'Join team' }).click();
-	await guest.waitForURL(BASE_URL + '/');
+	await guest.waitForURL(/\/welcome\/team/);
+	await fillTeamScreen(guest, bob);
 	expect((await guest.goto(`/projects/${key}`))?.status()).toBe(200);
 	await expect(guest.getByRole('heading', { name: `Shared ${label}` })).toBeVisible();
 

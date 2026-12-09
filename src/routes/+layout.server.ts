@@ -16,7 +16,12 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 			inboxCount: 0
 		};
 	const profile = await app().profile.get();
-	const toRegister = registerRedirect(url, profile !== null);
+	const teams = await app().users.teams();
+	const toRegister = registerRedirect(
+		url,
+		profile !== null,
+		teams.some((team) => team.role === 'owner' && !team.isPersonal)
+	);
 	if (toRegister) redirect(303, toRegister);
 	const projects = await app().projects.list();
 	const projectParam = 'project' in params ? params.project : undefined;
@@ -33,7 +38,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 		});
 	return {
 		user: { id: locals.viewer.userId, name: locals.viewer.name },
-		teams: await app().users.teams(),
+		teams,
 		projects,
 		activeProjectKey: active?.key ?? null,
 		activeEpics: active ? await app().epics.list(active.id) : [],

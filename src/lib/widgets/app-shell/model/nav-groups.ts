@@ -4,6 +4,7 @@ import { groupByTeam, type TeamGroup } from './group-by-team.ts';
 export interface NavTeam {
 	id: string;
 	name: string;
+	isPersonal?: boolean;
 }
 
 /** Team groups in the sidebar; with a single team (or none) the projects stay ungrouped. */
@@ -14,7 +15,12 @@ export function navGroups<T extends { teamId: string }>(
 	const grouped = teams.length > 1 && projects.length > 0;
 	return {
 		grouped,
-		groups: grouped ? groupByTeam(projects, teams) : [{ teamId: '', name: '', projects }]
+		groups: grouped
+			? groupByTeam(
+					projects,
+					teams.map((team) => ({ id: team.id, name: team.isPersonal ? 'Personal' : team.name }))
+				)
+			: [{ teamId: '', name: '', projects }]
 	};
 }
 

@@ -97,7 +97,7 @@
 						bind:value={() => team, (value) => (chosenTeam = value)}
 						options={teams.map((t) => ({
 							value: t.id,
-							label: t.isPersonal ? `${t.name} (personal)` : t.name
+							label: t.isPersonal ? 'Personal' : t.name
 						}))}
 					/>
 				</Field>

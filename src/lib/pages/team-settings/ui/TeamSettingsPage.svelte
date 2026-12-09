@@ -6,7 +6,6 @@
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import {
-		CreateTeamDialog,
 		InviteList,
 		MemberList,
 		postAction,
@@ -14,7 +13,7 @@
 	} from '#lib/features/manage-team/index.ts';
 
 	interface Props {
-		team: { name: string; isPersonal: boolean; role: 'owner' | 'member' };
+		team: { name: string; role: 'owner' | 'member' };
 		members: { userId: string; name: string; role: 'owner' | 'member'; joinedAt: string }[];
 		invites: {
 			id: string;
@@ -34,17 +33,7 @@
 		<PageHeader title={team.name} />
 	</div>
 
-	{#if team.isPersonal}
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
-			<p class="text-sm text-muted-foreground" data-testid="personal-note">
-				Your personal team. Invite people to share its projects with them. It cannot be renamed or
-				deleted.
-			</p>
-			<CreateTeamDialog />
-		</div>
-	{/if}
-
-	{#if owner && !team.isPersonal}
+	{#if owner}
 		<Section title="Name">
 			<div class="rounded-xl border bg-card p-5">
 				{#key team.name}<RenameTeamForm name={team.name} />{/key}
@@ -60,46 +49,44 @@
 		<InviteList {invites} />
 	{/if}
 
-	{#if !team.isPersonal || !owner}
-		<Section title="Danger zone">
-			<div class="space-y-4 rounded-xl border border-danger/30 bg-card p-5">
-				{#if owner}
-					<div class="flex items-center justify-between gap-4">
-						<div>
-							<p class="text-sm font-medium">Delete this team</p>
-							<p class="text-sm text-muted-foreground">
-								Move or delete its projects first. Members lose the team.
-							</p>
-						</div>
-						<ConfirmAction
-							title="Delete {team.name}?"
-							description="The team and its membership are removed. This cannot be undone."
-							onconfirm={() => postAction('delete', {}, 'Team deleted')}
-						>
-							{#snippet trigger({ props })}
-								<Button {...props} variant="outline" size="sm">Delete team</Button>
-							{/snippet}
-						</ConfirmAction>
+	<Section title="Danger zone">
+		<div class="space-y-4 rounded-xl border border-danger/30 bg-card p-5">
+			{#if owner}
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<p class="text-sm font-medium">Delete this team</p>
+						<p class="text-sm text-muted-foreground">
+							Move or delete its projects first. Members lose the team.
+						</p>
 					</div>
-				{:else}
-					<div class="flex items-center justify-between gap-4">
-						<div>
-							<p class="text-sm font-medium">Leave this team</p>
-							<p class="text-sm text-muted-foreground">You lose access to its projects.</p>
-						</div>
-						<ConfirmAction
-							title="Leave {team.name}?"
-							description="You need a new invite to come back."
-							confirmLabel="Leave"
-							onconfirm={() => postAction('leave', {}, 'You left the team')}
-						>
-							{#snippet trigger({ props })}
-								<Button {...props} variant="outline" size="sm">Leave team</Button>
-							{/snippet}
-						</ConfirmAction>
+					<ConfirmAction
+						title="Delete {team.name}?"
+						description="The team and its membership are removed. This cannot be undone."
+						onconfirm={() => postAction('delete', {}, 'Team deleted')}
+					>
+						{#snippet trigger({ props })}
+							<Button {...props} variant="outline" size="sm">Delete team</Button>
+						{/snippet}
+					</ConfirmAction>
+				</div>
+			{:else}
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<p class="text-sm font-medium">Leave this team</p>
+						<p class="text-sm text-muted-foreground">You lose access to its projects.</p>
 					</div>
-				{/if}
-			</div>
-		</Section>
-	{/if}
+					<ConfirmAction
+						title="Leave {team.name}?"
+						description="You need a new invite to come back."
+						confirmLabel="Leave"
+						onconfirm={() => postAction('leave', {}, 'You left the team')}
+					>
+						{#snippet trigger({ props })}
+							<Button {...props} variant="outline" size="sm">Leave team</Button>
+						{/snippet}
+					</ConfirmAction>
+				</div>
+			{/if}
+		</div>
+	</Section>
 </div>

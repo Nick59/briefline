@@ -10,7 +10,6 @@ export default async function globalSetup(_config: FullConfig) {
 	const context = await browser.newContext({ baseURL: BASE_URL });
 	const page = await context.newPage();
 	await register(page, USER);
-	await page.waitForURL(BASE_URL + '/');
 	await context.storageState({ path: STATE_FILE });
 	// API seeding uses a bearer from the real OAuth flow; the cookie is ignored on /api and /mcp.
 	const tokens = await connectApp(page, 'E2E setup');

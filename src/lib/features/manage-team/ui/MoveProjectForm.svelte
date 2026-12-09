@@ -21,7 +21,7 @@
 	let picked = $state<string | null>(null);
 	const target = $derived(picked ?? teamId);
 	const options = $derived(
-		teams.map((t) => ({ value: t.id, label: t.isPersonal ? `${t.name} (personal)` : t.name }))
+		teams.map((t) => ({ value: t.id, label: t.isPersonal ? 'Personal' : t.name }))
 	);
 	const chosen = $derived(options.find((o) => o.value === target));
 

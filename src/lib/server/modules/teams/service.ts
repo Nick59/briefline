@@ -72,9 +72,11 @@ export class TeamService {
 		return teams.map((team) => ({ ...team, memberCount: counts.get(team.id) ?? 1 }));
 	}
 
+	/** A personal team has no page: it is not found. */
 	async get(teamId: string): Promise<TeamDetail> {
 		const { teams, invites } = this.repos;
 		const team = await this.#member(teamId);
+		if (team.isPersonal) throw new NotFoundError('Team', teamId);
 		return {
 			team,
 			members: await teams.members(teamId),
@@ -109,6 +111,7 @@ export class TeamService {
 		const email = emailSchema.parse(rawEmail.trim()).toLowerCase();
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
+			this.#notPersonal(team, 'invite people to');
 			const { users, teams, invites } = this.repos;
 			const existing = await users.findByEmail(email);
 			if (existing && (await teams.roleOf(teamId, existing.id)))
@@ -133,6 +136,7 @@ export class TeamService {
 	async resendInvite(teamId: string, inviteId: string, baseUrl: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
+			if (team.isPersonal) throw new NotFoundError('Invite', inviteId);
 			const invite = (await this.repos.invites.listActive(teamId, this.#iso())).find(
 				(i) => i.id === inviteId
 			);
@@ -152,7 +156,7 @@ export class TeamService {
 
 	async revokeInvite(teamId: string, inviteId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
-			await this.#owned(teamId);
+			if ((await this.#owned(teamId)).isPersonal) throw new NotFoundError('Invite', inviteId);
 			if (!(await this.repos.invites.revoke(teamId, inviteId, this.#iso())))
 				throw new NotFoundError('Invite', inviteId);
 		});
@@ -160,7 +164,7 @@ export class TeamService {
 
 	async removeMember(teamId: string, userId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
-			await this.#owned(teamId);
+			this.#notPersonal(await this.#owned(teamId), 'remove people from');
 			if (userId === currentViewer().userId)
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			if (!(await this.repos.teams.roleOf(teamId, userId)))
@@ -173,6 +177,7 @@ export class TeamService {
 	async leave(teamId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
 			const team = await this.#member(teamId, true);
+			this.#notPersonal(team, 'leave');
 			if (team.role === 'owner')
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			await this.repos.teams.removeMember(teamId, currentViewer().userId);

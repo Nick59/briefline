@@ -8,7 +8,6 @@
 	interface Team {
 		id: string;
 		name: string;
-		isPersonal: boolean;
 		role: 'owner' | 'member';
 		memberCount: number;
 	}
@@ -20,11 +19,6 @@
 	<PageHeader title="Teams">
 		{#snippet actions()}<CreateTeamDialog />{/snippet}
 	</PageHeader>
-	{#if teams.every((team) => team.isPersonal)}
-		<p class="mb-3 text-sm text-muted-foreground">
-			Your personal team is just for you. To work with others, create a team and invite them.
-		</p>
-	{/if}
 	{#if teams.length === 0}
 		<EmptyState title="No teams" />
 	{:else}
@@ -37,7 +31,6 @@
 					>
 						<span class="min-w-0 truncate text-sm font-medium">{team.name}</span>
 						<span class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-							{#if team.isPersonal}<ToneBadge tone="neutral">personal</ToneBadge>{/if}
 							<ToneBadge tone={team.role === 'owner' ? 'status-done' : 'neutral'}
 								>{team.role}</ToneBadge
 							>

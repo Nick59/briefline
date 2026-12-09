@@ -53,7 +53,7 @@ export class ConnectionForm {
 	get teamOptions() {
 		return this.teams.map((t) => ({
 			value: t.id,
-			label: t.isPersonal ? `${t.name} (personal)` : t.name
+			label: t.isPersonal ? 'Personal' : t.name
 		}));
 	}
 
