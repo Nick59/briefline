@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
+	import { PasswordInput } from '#lib/shared/ui/password-input/index.ts';
 	import { Field } from '#lib/shared/ui/field/index.ts';
 	import { AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
 
@@ -23,13 +24,12 @@
 	<form method="POST" use:enhance class="grid gap-4">
 		<input type="hidden" name="next" value={next} />
 		<Field label="Email" for="email">
-			<Input id="email" type="email" value={email} readonly />
+			<Input id="email" name="email" type="email" value={email} autocomplete="username" readonly />
 		</Field>
 		<Field label="Password" for="password">
-			<Input
+			<PasswordInput
 				id="password"
 				name="password"
-				type="password"
 				required
 				autocomplete="current-password"
 				aria-invalid={form?.error ? 'true' : undefined}

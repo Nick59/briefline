@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
+	import { PasswordInput } from '#lib/shared/ui/password-input/index.ts';
 	import { Field } from '#lib/shared/ui/field/index.ts';
 	import { AuthCard } from '#lib/shared/ui/auth-card/index.ts';
 	import { PasswordStrength } from '#lib/shared/ui/password-strength/index.ts';
@@ -23,13 +24,12 @@
 >
 	<form method="POST" use:enhance class="grid gap-4">
 		<Field label="Email" for="email">
-			<Input id="email" type="email" value={email} readonly />
+			<Input id="email" name="email" type="email" value={email} autocomplete="username" readonly />
 		</Field>
 		<Field label="Password" for="password" hint="At least 10 characters.">
-			<Input
+			<PasswordInput
 				id="password"
 				name="password"
-				type="password"
 				bind:value={password}
 				required
 				minlength={10}

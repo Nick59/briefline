@@ -45,7 +45,7 @@ export async function requestSignupLink(page: Page, email: string): Promise<void
 /** Opens the mailed link and sets the password; ends on the register screen. */
 export async function choosePassword(page: Page, user: NewUser): Promise<void> {
 	await page.goto(await waitForMailLink(user.email));
-	await page.getByLabel('Password').fill(user.password);
+	await page.getByLabel('Password', { exact: true }).fill(user.password);
 	await page.getByRole('button', { name: 'Create account' }).click();
 	await page.waitForURL(/\/welcome/);
 }
@@ -68,6 +68,6 @@ export async function signIn(page: Page, user: { email: string; password: string
 	await page.getByLabel('Email').fill(user.email);
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.waitForURL(/\/login\/password/);
-	await page.getByLabel('Password').fill(user.password);
+	await page.getByLabel('Password', { exact: true }).fill(user.password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 }

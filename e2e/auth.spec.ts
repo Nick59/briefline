@@ -43,10 +43,10 @@ test.describe('accounts', () => {
 		await page.goto('/login');
 		await requestSignupLink(page, email);
 		await page.goto(await waitForMailLink(email));
-		await page.getByLabel('Password').fill('password1234');
+		await page.getByLabel('Password', { exact: true }).fill('password1234');
 		await expect(page.getByText(/Strength: (Too weak|Weak)/)).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Create account' })).toBeDisabled();
-		await page.getByLabel('Password').fill('Pelican-Granite-Orbit-48');
+		await page.getByLabel('Password', { exact: true }).fill('Pelican-Granite-Orbit-48');
 		await expect(page.getByText(/Strength: (Strong|Very strong)/)).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Create account' })).toBeEnabled();
 	});
@@ -148,7 +148,7 @@ test.describe('accounts', () => {
 		await page.getByLabel('Email').fill(USER.email);
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL(/\/login\/password\?next=%2Fsettings/);
-		await page.getByLabel('Password').fill(USER.password);
+		await page.getByLabel('Password', { exact: true }).fill(USER.password);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForURL('/settings');
 	});
