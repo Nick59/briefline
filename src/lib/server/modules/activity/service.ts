@@ -3,10 +3,16 @@ import type { ServiceDeps } from '../../core/deps.ts';
 import { newId, now } from '../../core/ids.ts';
 import { currentSessionId } from '../../core/request-context.ts';
 import { viewerUserId } from '../../core/viewer.ts';
-import { requireEpic, requireProject, requireTask } from '../../core/lookup.ts';
+import {
+	requireEpic,
+	requireProject,
+	requireTask,
+	type PlanningLookup
+} from '../planning/lookup.ts';
 import { withTicketKey } from '#lib/shared/lib/ticket-key.ts';
 import type { ActivityWho } from '#lib/shared/domain/actors.ts';
 import { describeEvent } from './describe.ts';
+import type { ActivityRepository } from './repository.ts';
 
 export interface Paging {
 	limit?: number;
@@ -32,11 +38,15 @@ export interface ActivityQuery extends Paging {
 }
 
 export class ActivityService {
-	constructor(private readonly deps: ServiceDeps) {
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repo: ActivityRepository,
+		private readonly planning: PlanningLookup
+	) {
 		deps.events.subscribe(async (event) => {
 			// The epic row is already gone when an epic is deleted, so the entry keeps no epic link.
 			const epicId = event.type === 'epic.deleted' ? null : event.epicId;
-			await deps.repos.activity.insert({
+			await this.repo.insert({
 				id: newId(),
 				projectId: event.projectId,
 				epicId,
@@ -59,30 +69,28 @@ export class ActivityService {
 		taskId: string | null;
 		epicId: string | null;
 	}): Promise<string | null> {
-		const { repos } = this.deps;
 		const ref = event.taskId
-			? (await repos.tasks.find(event.taskId))?.externalRef
+			? (await this.planning.findTask(event.taskId))?.externalRef
 			: (event.type.startsWith('epic.') ||
 						event.type.startsWith('spec.') ||
 						event.type.startsWith('question.')) &&
 				  event.epicId
-				? (await repos.epics.find(event.epicId))?.externalRef
+				? (await this.planning.findEpic(event.epicId))?.externalRef
 				: null;
 		return ref?.key ?? null;
 	}
 
 	async recent(paging?: Paging): Promise<Page<Activity>> {
-		return rewrite(await this.deps.repos.activity.list({ ...paging }));
+		return rewrite(await this.repo.list({ ...paging }));
 	}
 
 	/** All activity, filtered by project, epic, actor, and people or agents. */
 	async list(query: ActivityQuery = {}): Promise<Page<Activity>> {
-		const { repos } = this.deps;
 		const { project, epic, actor, who = 'all', ...paging } = query;
 		return rewrite(
-			await repos.activity.list({
-				projectId: project ? (await requireProject(repos, project)).id : undefined,
-				epicId: epic ? (await requireEpic(repos, epic)).id : undefined,
+			await this.repo.list({
+				projectId: project ? (await requireProject(this.planning, project)).id : undefined,
+				epicId: epic ? (await requireEpic(this.planning, epic)).id : undefined,
 				actor,
 				who: who === 'all' ? undefined : who,
 				...paging
@@ -91,13 +99,13 @@ export class ActivityService {
 	}
 
 	async actors(): Promise<string[]> {
-		return await this.deps.repos.activity.actors();
+		return await this.repo.actors();
 	}
 
 	async forProject(idOrKey: string, paging?: Paging): Promise<Page<Activity>> {
 		return rewrite(
-			await this.deps.repos.activity.list({
-				projectId: (await requireProject(this.deps.repos, idOrKey)).id,
+			await this.repo.list({
+				projectId: (await requireProject(this.planning, idOrKey)).id,
 				...paging
 			})
 		);
@@ -105,21 +113,21 @@ export class ActivityService {
 
 	async forEpic(idOrKey: string, paging?: Paging): Promise<Page<Activity>> {
 		return rewrite(
-			await this.deps.repos.activity.list({
-				epicId: (await requireEpic(this.deps.repos, idOrKey)).id,
+			await this.repo.list({
+				epicId: (await requireEpic(this.planning, idOrKey)).id,
 				...paging
 			})
 		);
 	}
 
 	async forSession(id: string, paging?: Paging): Promise<Page<Activity>> {
-		return rewrite(await this.deps.repos.activity.list({ sessionId: id, ...paging }));
+		return rewrite(await this.repo.list({ sessionId: id, ...paging }));
 	}
 
 	async forTask(idOrKey: string, paging?: Paging): Promise<Page<Activity>> {
 		return rewrite(
-			await this.deps.repos.activity.list({
-				taskId: (await requireTask(this.deps.repos, idOrKey)).id,
+			await this.repo.list({
+				taskId: (await requireTask(this.planning, idOrKey)).id,
 				...paging
 			})
 		);

@@ -10,8 +10,10 @@ import {
 } from '../../core/errors.ts';
 import { newId } from '../../core/ids.ts';
 import { currentViewer } from '../../core/viewer.ts';
-import { requireProject } from '../../core/lookup.ts';
+import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { transaction } from '../../db/connection.ts';
+import type { IdentityRepositories } from '../identity/repositories.ts';
+import type { ProjectService } from '../projects/service.ts';
 import type { Invite } from './invite-repository.ts';
 import type { Team, TeamMember } from './repository.ts';
 
@@ -38,6 +40,9 @@ export class TeamService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: Pick<IdentityRepositories, 'teams' | 'invites'>,
+		private readonly planning: PlanningLookup,
+		private readonly projects: Pick<ProjectService, 'setTeam'>,
 		clock: () => number = Date.now
 	) {
 		this.#clock = clock;
@@ -56,13 +61,13 @@ export class TeamService {
 	#iso = () => new Date(this.#clock()).toISOString();
 
 	async list(): Promise<TeamSummary[]> {
-		const teams = await this.deps.repos.teams.teamsOf(currentViewer().userId);
-		const counts = await this.deps.repos.teams.memberCounts(teams.map((t) => t.id));
+		const teams = await this.repos.teams.teamsOf(currentViewer().userId);
+		const counts = await this.repos.teams.memberCounts(teams.map((t) => t.id));
 		return teams.map((team) => ({ ...team, memberCount: counts.get(team.id) ?? 1 }));
 	}
 
 	async get(teamId: string): Promise<TeamDetail> {
-		const { teams, invites } = this.deps.repos;
+		const { teams, invites } = this.repos;
 		const team = await this.#member(teamId);
 		return {
 			team,
@@ -76,7 +81,7 @@ export class TeamService {
 
 	async create(rawName: string): Promise<Team> {
 		const name = teamNameSchema.parse(rawName);
-		const { teams } = this.deps.repos;
+		const { teams } = this.repos;
 		const at = this.#iso();
 		return await transaction(this.deps.db, async () => {
 			const id = newId();
@@ -92,7 +97,7 @@ export class TeamService {
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
 			if (team.isPersonal) throw new ConflictError('A personal team is named after you');
-			await this.deps.repos.teams.rename(teamId, name);
+			await this.repos.teams.rename(teamId, name);
 		});
 	}
 
@@ -103,7 +108,7 @@ export class TeamService {
 			const team = await this.#owned(teamId);
 			this.#notPersonal(team, 'invite people to');
 			const token = newToken();
-			await this.deps.repos.invites.insert({
+			await this.repos.invites.insert({
 				tokenHash: hashToken(token),
 				teamId,
 				createdBy: currentViewer().userId,
@@ -118,7 +123,7 @@ export class TeamService {
 	async revokeInvite(teamId: string, inviteId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
 			await this.#owned(teamId);
-			if (!(await this.deps.repos.invites.revoke(teamId, inviteId, this.#iso())))
+			if (!(await this.repos.invites.revoke(teamId, inviteId, this.#iso())))
 				throw new NotFoundError('Invite', inviteId);
 		});
 	}
@@ -129,9 +134,9 @@ export class TeamService {
 			this.#notPersonal(team, 'remove people from');
 			if (userId === currentViewer().userId)
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
-			if (!(await this.deps.repos.teams.roleOf(teamId, userId)))
+			if (!(await this.repos.teams.roleOf(teamId, userId)))
 				throw new NotFoundError('Member', userId);
-			await this.deps.repos.teams.removeMember(teamId, userId);
+			await this.repos.teams.removeMember(teamId, userId);
 			await this.#membershipChanged();
 		});
 	}
@@ -142,13 +147,13 @@ export class TeamService {
 			this.#notPersonal(team, 'leave');
 			if (team.role === 'owner')
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
-			await this.deps.repos.teams.removeMember(teamId, currentViewer().userId);
+			await this.repos.teams.removeMember(teamId, currentViewer().userId);
 			await this.#membershipChanged();
 		});
 	}
 
 	async transfer(teamId: string, userId: string): Promise<void> {
-		const { teams } = this.deps.repos;
+		const { teams } = this.repos;
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
 			this.#notPersonal(team, 'transfer');
@@ -161,7 +166,7 @@ export class TeamService {
 	}
 
 	async delete(teamId: string): Promise<void> {
-		const { teams } = this.deps.repos;
+		const { teams } = this.repos;
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
 			this.#notPersonal(team, 'delete');
@@ -176,9 +181,10 @@ export class TeamService {
 
 	/** Moves a project with everything in it. Only the owner of its team may, and only into a team they belong to. */
 	async moveProject(projectIdOrKey: string, targetTeamId: string): Promise<void> {
-		const { repos, events } = this.deps;
+		const { events } = this.deps;
+		const { repos } = this;
 		await transaction(this.deps.db, async () => {
-			const project = await requireProject(repos, projectIdOrKey, true);
+			const project = await requireProject(this.planning, projectIdOrKey, true);
 			const viewer = currentViewer();
 			const source = await this.#owned(project.teamId);
 			if ((await repos.teams.roleOf(targetTeamId, viewer.userId)) === undefined)
@@ -186,7 +192,7 @@ export class TeamService {
 			if (source.id === targetTeamId) return;
 			if (project.ticketing.connectionId)
 				throw new ConflictError('Unlink the ticketing connection before moving the project');
-			await repos.projects.setTeam(project.id, targetTeamId);
+			await this.projects.setTeam(project.id, targetTeamId);
 			await events.emit({
 				type: 'project.updated',
 				projectId: project.id,
@@ -200,12 +206,12 @@ export class TeamService {
 
 	/** The team an invite link leads to, or null when the link is unusable. Needs no sign-in. */
 	async inviteTeam(token: string): Promise<{ id: string; name: string } | null> {
-		return (await this.deps.repos.invites.usableTeam(hashToken(token), this.#iso())) ?? null;
+		return (await this.repos.invites.usableTeam(hashToken(token), this.#iso())) ?? null;
 	}
 
 	/** Adds the signed-in user to the team behind the link. Joining twice uses the link once. */
 	async join(token: string): Promise<string> {
-		const { teams, invites } = this.deps.repos;
+		const { teams, invites } = this.repos;
 		const tokenHash = hashToken(token);
 		const userId = currentViewer().userId;
 		return await transaction(this.deps.db, async () => {
@@ -222,12 +228,12 @@ export class TeamService {
 	/** With `lock`, the team row is held until the transaction ends, so the role read here cannot go stale. */
 	async #member(teamId: string, lock = false) {
 		const find = async () =>
-			(await this.deps.repos.teams.teamsOf(currentViewer().userId)).find((t) => t.id === teamId);
+			(await this.repos.teams.teamsOf(currentViewer().userId)).find((t) => t.id === teamId);
 		// A non-member never reaches the row lock.
 		let team = await find();
 		if (!team) throw new NotFoundError('Team', teamId);
 		if (lock) {
-			await this.deps.repos.teams.lock(teamId);
+			await this.repos.teams.lock(teamId);
 			team = await find();
 			if (!team) throw new NotFoundError('Team', teamId);
 		}

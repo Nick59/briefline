@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { ConfirmAction } from '#lib/shared/ui/confirm-action/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
+	import { revokeGrant } from '../model/revoke.ts';
 
 	interface Grant {
 		grantId: string;
@@ -14,13 +14,6 @@
 	}
 
 	let { grants }: { grants: Grant[] } = $props();
-
-	async function revoke(grantId: string) {
-		const body = new FormData();
-		body.set('grant', grantId);
-		await fetch('?/revoke', { method: 'POST', body });
-		await invalidateAll();
-	}
 </script>
 
 <Section title="Connected apps" count={grants.length}>
@@ -44,7 +37,7 @@
 						title="Revoke {grant.clientName}?"
 						description="It loses access right away and must ask you again to reconnect."
 						confirmLabel="Revoke"
-						onconfirm={() => revoke(grant.grantId)}
+						onconfirm={() => revokeGrant(grant.grantId)}
 					>
 						{#snippet trigger({ props })}
 							<Button {...props} variant="outline" size="sm">Revoke</Button>

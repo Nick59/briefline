@@ -1,5 +1,5 @@
 import type { HttpMethod, Operation } from './operation.ts';
-import { operations } from './operations.ts';
+import { operations } from './operations/index.ts';
 
 interface Route {
 	op: Operation;

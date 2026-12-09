@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from './api/execute.ts';
-import { operations } from './api/operations.ts';
+import { operations } from './api/operations/index.ts';
 import { handleMcpRequest } from './mcp/handler.ts';
 import { serveAttachment } from './http/attachments.ts';
 import {

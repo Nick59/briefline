@@ -1,6 +1,10 @@
 import type { ServerConfig } from './config.ts';
 import type { Db } from './db/connection.ts';
-import type { Repositories, ServiceDeps } from './core/deps.ts';
+import type { ServiceDeps } from './core/deps.ts';
+import type { AgentsRepositories } from './modules/agents/repositories.ts';
+import type { IdentityRepositories } from './modules/identity/repositories.ts';
+import type { PlanningRepositories } from './modules/planning/repositories.ts';
+import type { TicketingRepositories } from './modules/ticketing/repositories.ts';
 import { EventBus } from './core/events.ts';
 import { ActivityRepository } from './modules/activity/repository.ts';
 import { ActivityService } from './modules/activity/service.ts';
@@ -32,6 +36,7 @@ import { createMailer, type Mailer } from './modules/users/mailer.ts';
 import { createOidcClient, type OidcClient } from './modules/users/oidc.ts';
 import { UserRepository } from './modules/users/repository.ts';
 import { UserService } from './modules/users/service.ts';
+import { planningLookup } from './modules/planning/lookup.ts';
 import { ProjectRepository } from './modules/projects/repository.ts';
 import { ProjectService } from './modules/projects/service.ts';
 import { TicketSearchService } from './modules/search/service.ts';
@@ -51,6 +56,8 @@ import { ConnectionRepository } from './modules/ticketing/connection-repository.
 import { TicketingConnectionService } from './modules/ticketing/connections.ts';
 import { createSecretBox, SECRET_KEY_ENV } from './crypto/secrets.ts';
 import { createSafeFetch, parseAllowPrivate } from './http/safe-fetch.ts';
+import { TicketCommentRepository } from './modules/ticketing/comment-link-repository.ts';
+import { DescriptionHashRepository } from './modules/ticketing/description-hash-repository.ts';
 import { SyncJobRepository } from './modules/ticketing/repository.ts';
 import { TicketPullService } from './modules/ticketing/pull.ts';
 import { TicketSyncService } from './modules/ticketing/service.ts';
@@ -85,32 +92,45 @@ export function createContainer(
 		passwordParams
 	}: ContainerOptions
 ) {
-	const repos: Repositories = {
+	const planningRepos: PlanningRepositories = {
 		projects: new ProjectRepository(db),
 		epics: new EpicRepository(db),
 		tasks: new TaskRepository(db),
-		comments: new CommentRepository(db),
-		attachments: new AttachmentRepository(db),
 		specs: new SpecRepository(db),
 		questions: new QuestionRepository(db),
-		activity: new ActivityRepository(db),
-		inbox: new InboxRepository(db),
-		sessions: new SessionRepository(db),
-		profile: new ProfileRepository(db),
-		syncJobs: new SyncJobRepository(db),
-		connections: new ConnectionRepository(db),
+		comments: new CommentRepository(db)
+	};
+	const identityRepos: IdentityRepositories = {
 		users: new UserRepository(db),
 		teams: new TeamRepository(db),
 		invites: new InviteRepository(db)
 	};
-	const deps: ServiceDeps = { db, repos, events: new EventBus(db) };
+	const agentsRepos: AgentsRepositories = {
+		activity: new ActivityRepository(db),
+		inbox: new InboxRepository(db),
+		sessions: new SessionRepository(db)
+	};
+	const ticketingRepos: TicketingRepositories = {
+		syncJobs: new SyncJobRepository(db),
+		connections: new ConnectionRepository(db),
+		ticketComments: new TicketCommentRepository(db),
+		descriptionHashes: new DescriptionHashRepository(db)
+	};
+	const deps: ServiceDeps = { db, events: new EventBus(db) };
+	const planning = planningLookup(planningRepos);
+	const personalTeam = (userId: string) => identityRepos.teams.personalTeamId(userId);
 
 	const briefs = new BriefService(
 		config.anthropicApiKey
 			? new ClaudeTranslator(config.anthropicApiKey, config.anthropicModel)
 			: null
 	);
-	const attachments = new AttachmentService(deps, config.attachmentsDir);
+	const attachments = new AttachmentService(
+		deps,
+		new AttachmentRepository(db),
+		planning,
+		config.attachmentsDir
+	);
 	// Rows cascade with their owner; the files are removed afterwards.
 	for (const type of ['task.deleted', 'spec.deleted', 'epic.deleted'] as const) {
 		deps.events.subscribe(
@@ -120,21 +140,12 @@ export function createContainer(
 			}
 		);
 	}
-	const activity = new ActivityService(deps);
-	const inbox = new InboxService(deps);
-	const tasks = new TaskService(deps);
-	const specs = new SpecService(deps, briefs);
-	const presence = new PresenceService(new PresenceRepository(db), { clock });
-	const comments = new CommentService(deps);
-	const epics = new EpicService(deps, tasks, specs);
-	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
-	const connections = new TicketingConnectionService(deps, registry, secrets, {
-		env,
-		fetch: fetchImpl
-	});
+	const activity = new ActivityService(deps, agentsRepos.activity, planning);
+	const inbox = new InboxService(deps, agentsRepos, planning);
+	const tasks = new TaskService(deps, planningRepos);
 
 	const oauthRepo = new OAuthRepository(db);
-	const users = new UserService(deps, {
+	const users = new UserService(deps, identityRepos, {
 		sessions: new SessionStore(db, clock),
 		revokeGrants: (userId) => oauthRepo.deleteAllOf(userId),
 		mailer,
@@ -142,8 +153,29 @@ export function createContainer(
 		passwordParams,
 		requestLimit: Number(env.BRIEFLINE_REQUEST_LIMIT) || undefined
 	});
+	const profile = new ProfileService(deps, new ProfileRepository(db), users);
 
-	const profile = new ProfileService(deps, users);
+	const specs = new SpecService(deps, planningRepos, profile, briefs);
+	const presence = new PresenceService(new PresenceRepository(db), { clock });
+	const comments = new CommentService(deps, planningRepos);
+	const epics = new EpicService(deps, planningRepos, tasks, specs);
+	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
+	const projects = new ProjectService(deps, planningRepos, personalTeam, () =>
+		attachments.sweepOrphans()
+	);
+	const connections = new TicketingConnectionService(
+		deps,
+		ticketingRepos,
+		personalTeam,
+		planning,
+		projects,
+		registry,
+		secrets,
+		{
+			env,
+			fetch: fetchImpl
+		}
+	);
 
 	const container = {
 		db,
@@ -151,7 +183,7 @@ export function createContainer(
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
-		teams: new TeamService(deps, clock),
+		teams: new TeamService(deps, identityRepos, planning, projects, clock),
 		oauth: new OAuthService(
 			db,
 			oauthRepo,
@@ -162,22 +194,29 @@ export function createContainer(
 		),
 		events: deps.events,
 		attachments,
-		projects: new ProjectService(deps, () => attachments.sweepOrphans()),
+		projects,
 		epics,
 		tasks,
 		comments,
-		search: new TicketSearchService(deps),
+		search: new TicketSearchService(planning),
 		specs,
-		questions: new QuestionService(deps),
+		questions: new QuestionService(deps, planningRepos),
 		briefs,
 		activity,
 		inbox,
-		sessions: new SessionService(deps, activity),
+		sessions: new SessionService(deps, agentsRepos, activity, planning),
 		profile,
 		presence,
 		connections,
-		ticketPull: new TicketPullService(deps, connections, { tasks, epics, comments }, clock),
-		ticketing: new TicketSyncService(deps, registry, connections, tasks, {
+		ticketPull: new TicketPullService(
+			deps,
+			ticketingRepos,
+			planning,
+			connections,
+			{ tasks, epics, comments },
+			clock
+		),
+		ticketing: new TicketSyncService(deps, ticketingRepos, planning, registry, connections, tasks, {
 			env,
 			fetch: fetchImpl,
 			publicUrl: env.PM_PUBLIC_URL ?? null

@@ -2,9 +2,15 @@ import { INTERNAL_LABEL, isHumanActor, TICKET_SYNC_SOURCE } from '#lib/shared/do
 import { taskCommentSchema } from '#lib/shared/domain/schemas.ts';
 import type { Task, TaskComment } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { ForbiddenError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic, requireTask } from '../../core/lookup.ts';
+import {
+	requireEpic,
+	requireTask,
+	planningLookup,
+	type PlanningLookup
+} from '../planning/lookup.ts';
 import { currentViewer, systemSource, viewerUserId } from '../../core/viewer.ts';
 
 type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_deleted';
@@ -12,7 +18,14 @@ type CommentEvent = 'task.commented' | 'task.comment_updated' | 'task.comment_de
 const MAX_STORED = 500;
 
 export class CommentService {
-	constructor(private readonly deps: ServiceDeps) {}
+	readonly #lookup: PlanningLookup;
+
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories
+	) {
+		this.#lookup = planningLookup(repos);
+	}
 
 	/**
 	 * A null actor is internal work, which must run under `asSystem` with a source. Only the ticket sync
@@ -25,7 +38,7 @@ export class CommentService {
 		external?: { nickname: string | null }
 	): Promise<TaskComment> {
 		const { body } = taskCommentSchema.parse(input);
-		const task = await requireTask(this.deps.repos, taskIdOrKey);
+		const task = await requireTask(this.#lookup, taskIdOrKey);
 		const source = actor === null ? systemSource() : undefined;
 		if (actor === null && !source)
 			throw new ForbiddenError('Only internal jobs write without an actor');
@@ -51,7 +64,7 @@ export class CommentService {
 			createdAt: timestamp,
 			updatedAt: timestamp
 		};
-		await this.deps.repos.comments.insert(comment);
+		await this.repos.comments.insert(comment);
 		await this.#emit('task.commented', task, comment, actor);
 		return comment;
 	}
@@ -60,14 +73,14 @@ export class CommentService {
 		const { body } = taskCommentSchema.parse(input);
 		const { task, comment } = await this.#own(id, actor, 'edit');
 		const updated: TaskComment = { ...comment, body, updatedAt: now() };
-		await this.deps.repos.comments.updateBody(id, body, updated.updatedAt);
+		await this.repos.comments.updateBody(id, body, updated.updatedAt);
 		await this.#emit('task.comment_updated', task, updated, actor);
 		return updated;
 	}
 
 	async delete(id: string, actor: string) {
 		const { task, comment } = await this.#own(id, actor, 'delete');
-		await this.deps.repos.comments.delete(id);
+		await this.repos.comments.delete(id);
 		await this.#emit('task.comment_deleted', task, comment, actor);
 	}
 
@@ -85,7 +98,7 @@ export class CommentService {
 		actor: string,
 		verb: string
 	): Promise<{ task: Task; comment: TaskComment }> {
-		const comment = await this.deps.repos.comments.find(id);
+		const comment = await this.repos.comments.find(id);
 		if (!comment) throw new NotFoundError('Comment', id);
 		const kind = this.#isHuman(actor) ? 'human' : 'agent';
 		if (!(comment.author?.userId === viewerUserId() && comment.authorKind === kind))
@@ -94,11 +107,11 @@ export class CommentService {
 					? `Only the person can ${verb} a person's comment`
 					: `Only ${this.#who(comment)} can ${verb} this comment`
 			);
-		return { task: await requireTask(this.deps.repos, comment.taskId), comment };
+		return { task: await requireTask(this.#lookup, comment.taskId), comment };
 	}
 
 	async #emit(type: CommentEvent, task: Task, comment: TaskComment, actor: string | null) {
-		const epic = await requireEpic(this.deps.repos, task.epicId);
+		const epic = await requireEpic(this.#lookup, task.epicId);
 		await this.deps.events.emit({
 			type,
 			projectId: epic.projectId,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { matchRoute } from '../../api/router.ts';
 import { runInRequestContext } from '../../core/request-context.ts';
 import { handleMcpRequest } from '../../mcp/handler.ts';

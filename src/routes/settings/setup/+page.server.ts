@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { operations } from '#lib/server/api/operations.ts';
+import { operations } from '#lib/server/api/operations/index.ts';
 import { baseUrl } from '#lib/server/runtime.ts';
 import { operationActions } from '#lib/server/http/operation-actions.ts';
 

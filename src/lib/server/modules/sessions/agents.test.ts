@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRESENCE_ONLINE_MS } from '#lib/shared/domain/constants.ts';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { handleMcpRequest } from '../../mcp/handler.ts';
 import { testApp, type TestApp } from '../../testing/app.ts';
 

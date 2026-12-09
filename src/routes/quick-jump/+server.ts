@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { execute } from '#lib/server/api/execute.ts';
-import { operationsByName } from '#lib/server/api/operations.ts';
+import { operationsByName } from '#lib/server/api/operations/index.ts';
 import { currentViewer } from '#lib/server/core/viewer.ts';
 import { app } from '#lib/server/runtime.ts';
 

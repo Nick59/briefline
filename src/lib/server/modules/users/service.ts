@@ -23,6 +23,7 @@ import { asSystem, currentViewer, type Viewer } from '../../core/viewer.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import type { Mailer } from './mailer.ts';
 import type { OidcClaims } from './oidc.ts';
+import type { IdentityRepositories } from '../identity/repositories.ts';
 import type { TokenKind, UserRecord } from './repository.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -68,6 +69,7 @@ export class UserService {
 
 	constructor(
 		private readonly deps: ServiceDeps,
+		private readonly repos: Pick<IdentityRepositories, 'users' | 'teams'>,
 		private readonly options: UserServiceOptions
 	) {
 		this.#clock = options.clock ?? Date.now;
@@ -95,14 +97,14 @@ export class UserService {
 				activatedAt: at,
 				createdAt: at
 			};
-			await this.deps.repos.users.insert(user);
+			await this.repos.users.insert(user);
 			return { user, teamId: await this.#createPersonalTeam(user) };
 		});
 	}
 
 	async #createPersonalTeam(user: UserRecord): Promise<string> {
 		const at = this.#iso();
-		const { teams } = this.deps.repos;
+		const { teams } = this.repos;
 		const teamId = newId();
 		await teams.insert({
 			id: teamId,
@@ -116,7 +118,7 @@ export class UserService {
 
 	/** Turns a pending account into an active one with its personal team; the first one ever also gets the demo data. */
 	async #activate(user: UserRecord, name: string): Promise<void> {
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const first = (await users.countActive()) === 0;
 		await users.activate(user.id, name, this.#iso());
 		const teamId = await this.#createPersonalTeam({ ...user, name });
@@ -131,7 +133,7 @@ export class UserService {
 	async identify(rawEmail: string, request: RequestInfo): Promise<{ known: boolean }> {
 		const email = emailSchema.parse(rawEmail);
 		this.#throttleRequest('identify', request);
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const sent = await transaction(this.deps.db, async () => {
 			await advisoryLock(this.deps.db, 'users');
 			const existing = await users.findByEmail(email);
@@ -172,7 +174,7 @@ export class UserService {
 
 	/** Reads a signup link without using it up: mail scanners open links. Only a pending account has one. */
 	async peekSignup(token: string): Promise<{ email: string; next: string } | null> {
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const link = await users.peekToken(hashToken(token), 'signup', this.#iso());
 		if (!link) return null;
 		const user = await users.find(link.userId);
@@ -193,7 +195,7 @@ export class UserService {
 		await this.#requireStrong(data.password, [link.email]);
 		this.#throttleRequest('signup', request);
 		const passwordHash = await hashPassword(data.password, this.options.passwordParams);
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		// System scope for the whole transaction: the demo seed and the after-commit listeners it triggers act for nobody.
 		const done = await asSystem(() =>
 			transaction(this.deps.db, async () => {
@@ -219,7 +221,7 @@ export class UserService {
 		const key = `${request.ip ?? 'unknown'}|${(email.data ?? input.email).toLowerCase()}`;
 		const ip = request.ip ?? 'unknown';
 		if (this.#logins.blocked(key) || this.#loginsByIp.blocked(ip)) throw new TooManyAttemptsError();
-		const user = email.success ? await this.deps.repos.users.findByEmail(email.data) : undefined;
+		const user = email.success ? await this.repos.users.findByEmail(email.data) : undefined;
 		// Hash against a dummy for an unknown account so the response time does not tell it apart.
 		// Checked before hashing: scrypt would otherwise run on a body of any size.
 		const matches =
@@ -236,7 +238,7 @@ export class UserService {
 
 	/** Signs in through an identity provider that has already vouched for the claims. */
 	async loginWithOidc(claims: OidcClaims): Promise<LoggedIn> {
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const userId = await asSystem(() =>
 			transaction(this.deps.db, async () => {
 				await advisoryLock(this.deps.db, 'users');
@@ -274,7 +276,7 @@ export class UserService {
 	}
 
 	async viewerOf(userId: string): Promise<Viewer | null> {
-		const { users, teams } = this.deps.repos;
+		const { users, teams } = this.repos;
 		const user = await users.find(userId);
 		if (!user?.activatedAt) return null;
 		return { userId, name: user.name, teamIds: (await teams.teamsOf(userId)).map((t) => t.id) };
@@ -284,7 +286,7 @@ export class UserService {
 	async rename(name: string): Promise<void> {
 		const clean = userNameSchema.parse(name);
 		const viewer = currentViewer();
-		const { users, teams } = this.deps.repos;
+		const { users, teams } = this.repos;
 		await users.setName(viewer.userId, clean);
 		// The personal team follows the name unless it was renamed on purpose.
 		const personal = await teams.personalTeamId(viewer.userId);
@@ -295,7 +297,7 @@ export class UserService {
 
 	/** The viewer's own teams, personal one first. */
 	async teams() {
-		return await this.deps.repos.teams.teamsOf(currentViewer().userId);
+		return await this.repos.teams.teamsOf(currentViewer().userId);
 	}
 
 	/** Mails a reset link to an account. Answers the same whether or not the address is known. */
@@ -303,7 +305,7 @@ export class UserService {
 		this.#throttleRequest('forgot', request);
 		const email = emailSchema.safeParse(rawEmail);
 		if (!email.success) return;
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const user = await users.findByEmail(email.data);
 		if (!user?.email || !user.activatedAt) return;
 		await users.expireTokens(user.id, 'reset', this.#iso());
@@ -319,7 +321,7 @@ export class UserService {
 	async resetPassword(token: string, password: string): Promise<void> {
 		const parsed = passwordSchema.safeParse(password);
 		if (!parsed.success) throw new InvalidInputError(parsed.error.issues[0].message);
-		const { users } = this.deps.repos;
+		const { users } = this.repos;
 		const live = await users.peekToken(hashToken(token), 'reset', this.#iso());
 		const account = live ? await users.find(live.userId) : undefined;
 		await this.#requireStrong(parsed.data, account ? [account.email ?? '', account.name] : []);
@@ -338,8 +340,8 @@ export class UserService {
 		for (const throttle of [this.#logins, this.#loginsByIp, this.#requests, this.#signupMails])
 			throttle.purge();
 		await this.options.sessions.purge();
-		await this.deps.repos.users.purgeTokens(this.#iso());
-		await this.deps.repos.users.purgePending(
+		await this.repos.users.purgeTokens(this.#iso());
+		await this.repos.users.purgePending(
 			new Date(this.#clock() - PENDING_TTL_MS).toISOString(),
 			this.#iso()
 		);
@@ -368,7 +370,7 @@ export class UserService {
 		next: string | null = null
 	): Promise<string> {
 		const token = newToken();
-		await this.deps.repos.users.insertToken(
+		await this.repos.users.insertToken(
 			hashToken(token),
 			userId,
 			kind,
