@@ -32,14 +32,15 @@ test('an invited person joins a team through the link and loses it when removed'
 		data: { key, name: `Shared ${label}`, teamId }
 	});
 	expect(created.ok()).toBe(true);
-	await page.getByLabel('Email').fill(bob.email);
+	await page.getByLabel('Email address').fill(bob.email);
 	await page.getByRole('button', { name: 'Send invite' }).click();
 	await expect(page.getByTestId('invite').filter({ hasText: bob.email })).toBeVisible();
 	const link = await waitForMailLink(bob.email);
 	expect(link).toContain('/invite/');
 
 	// Resending rotates the link: the first one is dead, the mailed second one works.
-	await page.getByTestId('invite').getByRole('button', { name: 'Resend' }).click();
+	await page.getByRole('button', { name: `Invite actions for ${bob.email}` }).click();
+	await page.getByRole('menuitem', { name: 'Resend invite' }).click();
 	await expect.poll(() => waitForMailLink(bob.email)).not.toBe(link);
 	const resent = await waitForMailLink(bob.email);
 

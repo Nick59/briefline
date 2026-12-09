@@ -1,11 +1,14 @@
 <script lang="ts">
+	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
+	import MailIcon from '@lucide/svelte/icons/mail';
+	import SendIcon from '@lucide/svelte/icons/send';
+	import { Badge } from '#lib/shared/ui/primitives/badge/index.js';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
+	import * as Card from '#lib/shared/ui/primitives/card/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
-	import { Field } from '#lib/shared/ui/field/index.ts';
-	import { ConfirmAction } from '#lib/shared/ui/confirm-action/index.ts';
-	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
-	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
+	import { Separator } from '#lib/shared/ui/primitives/separator/index.js';
 	import { postAction } from '../model/post-action.ts';
+	import InviteRow from './InviteRow.svelte';
 
 	interface Invite {
 		id: string;
@@ -28,52 +31,48 @@
 	}
 </script>
 
-<div class="space-y-4">
-	<form class="flex flex-wrap items-end gap-3" onsubmit={send}>
-		<Field
-			label="Email"
-			for="invite-email"
-			hint="They get a one-use link that expires after 7 days."
-		>
-			<Input id="invite-email" type="email" required bind:value={email} />
-		</Field>
-		<Button type="submit" variant="outline" disabled={busy}>Send invite</Button>
-	</form>
-
-	<h3 class="text-sm font-medium">Pending invites</h3>
-	{#if invites.length === 0}
-		<EmptyState title="No pending invites" />
-	{:else}
-		<ul class="divide-y rounded-xl border bg-card">
-			{#each invites as invite (invite.id)}
-				<li class="flex items-center justify-between gap-3 p-3" data-testid="invite">
-					<div class="min-w-0">
-						<p class="truncate text-sm font-medium">{invite.email}</p>
-						<p class="text-xs text-muted-foreground">
-							Sent <RelativeTime value={invite.createdAt} />, expires
-							<RelativeTime value={invite.expiresAt} />
-						</p>
-					</div>
-					<div class="flex gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => postAction('resend', { invite: invite.id }, 'Invite resent')}
-							>Resend</Button
-						>
-						<ConfirmAction
-							title="Cancel this invite?"
-							description="The link stops working right away."
-							confirmLabel="Cancel invite"
-							onconfirm={() => postAction('revoke', { invite: invite.id }, 'Invite cancelled')}
-						>
-							{#snippet trigger({ props })}
-								<Button {...props} variant="outline" size="sm">Cancel</Button>
-							{/snippet}
-						</ConfirmAction>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-</div>
+<Card.Root>
+	<Card.Header>
+		<Card.Title>Invite people</Card.Title>
+		<Card.Description>
+			They receive a one-use link by email. It expires after 7 days.
+		</Card.Description>
+	</Card.Header>
+	<Card.Content class="space-y-4">
+		<form class="flex flex-col gap-2 sm:flex-row" onsubmit={send}>
+			<div class="relative flex-1">
+				<MailIcon
+					class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					type="email"
+					required
+					class="pl-9"
+					placeholder="name@example.com"
+					aria-label="Email address"
+					bind:value={email}
+				/>
+			</div>
+			<Button type="submit" disabled={busy}>
+				{#if busy}<LoaderCircleIcon class="animate-spin" />{:else}<SendIcon />{/if}
+				Send invite
+			</Button>
+		</form>
+		<Separator />
+		<div class="flex items-center gap-2">
+			<h3 class="text-sm font-medium">Pending</h3>
+			{#if invites.length > 0}<Badge variant="secondary">{invites.length}</Badge>{/if}
+		</div>
+		{#if invites.length === 0}
+			<p class="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+				<MailIcon class="size-4" /> No pending invites
+			</p>
+		{:else}
+			<ul class="space-y-1">
+				{#each invites as invite (invite.id)}
+					<InviteRow {invite} />
+				{/each}
+			</ul>
+		{/if}
+	</Card.Content>
+</Card.Root>

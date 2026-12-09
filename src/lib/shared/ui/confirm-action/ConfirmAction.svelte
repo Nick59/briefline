@@ -8,11 +8,18 @@
 		description: string;
 		confirmLabel?: string;
 		onconfirm: () => Promise<unknown>;
-		trigger: Snippet<[{ props: Record<string, unknown> }]>;
+		trigger?: Snippet<[{ props: Record<string, unknown> }]>;
+		open?: boolean;
 	}
 
-	let { title, description, confirmLabel = 'Delete', onconfirm, trigger }: Props = $props();
-	let open = $state(false);
+	let {
+		title,
+		description,
+		confirmLabel = 'Delete',
+		onconfirm,
+		trigger,
+		open = $bindable(false)
+	}: Props = $props();
 
 	// Closed first: a refusal is reported by a toast, which a modal would cover.
 	async function confirm() {
@@ -22,11 +29,13 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Trigger>
-		{#snippet child({ props })}
-			{@render trigger({ props })}
-		{/snippet}
-	</Dialog.Trigger>
+	{#if trigger}
+		<Dialog.Trigger>
+			{#snippet child({ props })}
+				{@render trigger({ props })}
+			{/snippet}
+		</Dialog.Trigger>
+	{/if}
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>

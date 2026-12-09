@@ -78,10 +78,7 @@ export class TeamService {
 		return {
 			team,
 			members: await teams.members(teamId),
-			invites:
-				team.role === 'owner' && !team.isPersonal
-					? await invites.listActive(teamId, this.#iso())
-					: []
+			invites: team.role === 'owner' ? await invites.listActive(teamId, this.#iso()) : []
 		};
 	}
 
@@ -112,7 +109,6 @@ export class TeamService {
 		const email = emailSchema.parse(rawEmail.trim()).toLowerCase();
 		await transaction(this.deps.db, async () => {
 			const team = await this.#owned(teamId);
-			this.#notPersonal(team, 'invite people to');
 			const { users, teams, invites } = this.repos;
 			const existing = await users.findByEmail(email);
 			if (existing && (await teams.roleOf(teamId, existing.id)))
@@ -164,8 +160,7 @@ export class TeamService {
 
 	async removeMember(teamId: string, userId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
-			const team = await this.#owned(teamId);
-			this.#notPersonal(team, 'remove people from');
+			await this.#owned(teamId);
 			if (userId === currentViewer().userId)
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			if (!(await this.repos.teams.roleOf(teamId, userId)))
@@ -178,7 +173,6 @@ export class TeamService {
 	async leave(teamId: string): Promise<void> {
 		await transaction(this.deps.db, async () => {
 			const team = await this.#member(teamId, true);
-			this.#notPersonal(team, 'leave');
 			if (team.role === 'owner')
 				throw new ConflictError('The owner cannot leave the team: transfer ownership first');
 			await this.repos.teams.removeMember(teamId, currentViewer().userId);

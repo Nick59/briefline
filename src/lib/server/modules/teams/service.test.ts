@@ -156,19 +156,53 @@ describe('team ownership rules', () => {
 });
 
 describe('personal teams', () => {
-	it('cannot be deleted, invited to, left, transferred or renamed', async () => {
-		const { app, ada, bob, as } = await setup();
-		const personal = (await as(ada, () => app.teams.list())).find((t) => t.isPersonal)!;
-		await rejects(
-			as(ada, () => app.teams.delete(personal.id)),
-			409
-		);
-		await rejects(
-			as(ada, () => app.teams.inviteByEmail(personal.id, 'carol@test.dev', TEST_ORIGIN)),
-			409
-		);
+	const personalOf = async (ctx: Awaited<ReturnType<typeof setup>>) =>
+		(await ctx.as(ctx.ada, () => ctx.app.teams.list())).find((t) => t.isPersonal)!;
+
+	it('takes invited members, lets the owner remove them and a member leave', async () => {
+		const ctx = await setup();
+		const { app, ada, bob, as, mailer } = ctx;
+		const personal = await personalOf(ctx);
+		await joinTeam(app, mailer, ada, personal.id, bob);
+		const detail = await as(ada, () => app.teams.get(personal.id));
+		expect(detail.members.map((m) => m.role).sort()).toEqual(['member', 'owner']);
 		await rejects(
 			as(ada, () => app.teams.leave(personal.id)),
+			409
+		);
+		await as(bob, () => app.teams.leave(personal.id));
+		await rejects(
+			as(bob, () => app.teams.get(personal.id)),
+			404
+		);
+		await joinTeam(app, mailer, ada, personal.id, bob);
+		await as(ada, () => app.teams.removeMember(personal.id, bob.userId));
+		await rejects(
+			as(bob, () => app.teams.get(personal.id)),
+			404
+		);
+	});
+
+	it('lists, resends and revokes invites for the owner', async () => {
+		const ctx = await setup();
+		const { app, ada, as } = ctx;
+		const personal = await personalOf(ctx);
+		await as(ada, () => app.teams.inviteByEmail(personal.id, 'carol@test.dev', TEST_ORIGIN));
+		const [invite] = (await as(ada, () => app.teams.get(personal.id))).invites;
+		expect(invite?.email).toBe('carol@test.dev');
+		await as(ada, () => app.teams.resendInvite(personal.id, invite.id, TEST_ORIGIN));
+		// The invite id is the token hash, so resending changes it.
+		const [resent] = (await as(ada, () => app.teams.get(personal.id))).invites;
+		await as(ada, () => app.teams.revokeInvite(personal.id, resent.id));
+		expect((await as(ada, () => app.teams.get(personal.id))).invites).toEqual([]);
+	});
+
+	it('cannot be deleted, transferred or renamed', async () => {
+		const ctx = await setup();
+		const { app, ada, bob, as } = ctx;
+		const personal = await personalOf(ctx);
+		await rejects(
+			as(ada, () => app.teams.delete(personal.id)),
 			409
 		);
 		await rejects(

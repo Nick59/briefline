@@ -26,7 +26,6 @@
 
 	let { team, members, invites }: Props = $props();
 	const owner = $derived(team.role === 'owner');
-	const shared = $derived(!team.isPersonal);
 </script>
 
 <div class="max-w-5xl space-y-8">
@@ -38,13 +37,14 @@
 	{#if team.isPersonal}
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
 			<p class="text-sm text-muted-foreground" data-testid="personal-note">
-				This team is just for you. To work with others, create a team and invite them.
+				Your personal team. Invite people to share its projects with them. It cannot be renamed or
+				deleted.
 			</p>
 			<CreateTeamDialog />
 		</div>
 	{/if}
 
-	{#if owner && shared}
+	{#if owner && !team.isPersonal}
 		<Section title="Name">
 			<div class="rounded-xl border bg-card p-5">
 				{#key team.name}<RenameTeamForm name={team.name} />{/key}
@@ -53,16 +53,14 @@
 	{/if}
 
 	<Section title="Members" count={members.length}>
-		<MemberList {members} manage={owner && shared} viewerName={page.data.user?.name ?? ''} />
+		<MemberList {members} manage={owner} viewerName={page.data.user?.name ?? ''} />
 	</Section>
 
-	{#if owner && shared}
-		<Section title="Invite people">
-			<div class="rounded-xl border bg-card p-5"><InviteList {invites} /></div>
-		</Section>
+	{#if owner}
+		<InviteList {invites} />
 	{/if}
 
-	{#if shared}
+	{#if !team.isPersonal || !owner}
 		<Section title="Danger zone">
 			<div class="space-y-4 rounded-xl border border-danger/30 bg-card p-5">
 				{#if owner}
