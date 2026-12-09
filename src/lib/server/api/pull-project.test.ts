@@ -10,8 +10,7 @@ describe('pull_project_tickets', () => {
 	it('starts a pull and returns the running status', async () => {
 		const { app } = await testApp({ GITHUB_TOKEN: 'secret' });
 		await app.projects.create({ key: 'SHOP', name: 'Shop' }, 'test');
-		const connection = await connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
-		await app.connections.setProjectTicketing('SHOP', { connectionId: connection.id }, 'test');
+		await connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
 		await app.epics.create(
 			'SHOP',
 			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'github', key: '#7' } }] },

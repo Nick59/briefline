@@ -5,7 +5,7 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import type {
-		Project,
+		TeamTicketing,
 		TicketingConnection,
 		TicketProviderInfo
 	} from '#lib/shared/domain/types.ts';
@@ -16,14 +16,15 @@
 	import SyncOptions from './SyncOptions.svelte';
 
 	interface Props {
-		project: Project;
+		teamId: string;
+		ticketing: TeamTicketing;
 		providers: TicketProviderInfo[];
 		connections: TicketingConnection[];
 	}
 
-	let { project, providers, connections }: Props = $props();
+	let { teamId, ticketing, providers, connections }: Props = $props();
 
-	const model = new TicketingFormModel(() => ({ project, providers, connections }));
+	const model = new TicketingFormModel(() => ({ teamId, ticketing, providers, connections }));
 
 	$effect.pre(() => model.sync());
 
@@ -57,7 +58,7 @@
 			{#if model.provider.supportsStates}
 				<StatusMappingEditor
 					bind:selection={model.selection}
-					saved={project.ticketing.statusMapping}
+					saved={ticketing.statusMapping}
 					states={model.states}
 					loading={model.loadingStates}
 					error={model.statesError}

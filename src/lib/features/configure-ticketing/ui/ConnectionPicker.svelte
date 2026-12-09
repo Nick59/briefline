@@ -9,7 +9,7 @@
 <Field
 	label="Ticketing connection"
 	for="ticketing-connection"
-	hint="Connections are managed in the Ticketing menu."
+	hint="Every project of the team syncs here. Connections are managed in the Ticketing menu."
 >
 	<ChoiceSelect
 		id="ticketing-connection"

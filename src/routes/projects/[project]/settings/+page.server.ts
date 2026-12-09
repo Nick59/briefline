@@ -5,9 +5,7 @@ import { formFailure } from '#lib/server/http/form-action.ts';
 import { operationActions } from '#lib/server/http/operation-actions.ts';
 
 export const load: PageServerLoad = async ({ params }) => ({
-	project: await orHttpError(() => app().projects.get(params.project)),
-	providers: app().ticketing.providers(),
-	connections: await app().connections.list()
+	project: await orHttpError(() => app().projects.get(params.project))
 });
 
 export const actions: Actions = {

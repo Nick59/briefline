@@ -211,16 +211,17 @@ describe.skipIf(!url)('node-postgres pool', () => {
 	});
 
 	it('answers 409 or 404 when a connection is deleted while a project links it', async () => {
+		const teamId = (await app.projects.get('PG')).teamId;
 		for (let i = 0; i < 8; i++) {
 			const connection = await app.connections.create({ name: `c${i}`, provider: 'github' });
 			const results = await Promise.allSettled([
 				app.connections.delete(connection.id),
-				app.connections.setProjectTicketing('PG', { connectionId: connection.id }, 'test')
+				app.teamTicketing.configure(teamId, { connectionId: connection.id })
 			]);
 			for (const result of results)
 				if (result.status === 'rejected')
 					expect([404, 409, 400]).toContain((result.reason as { status?: number }).status);
-			await app.connections.setProjectTicketing('PG', { connectionId: null }, 'test');
+			await app.teamTicketing.clear(teamId);
 			await app.connections.delete(connection.id).catch(() => undefined);
 		}
 	});

@@ -8,11 +8,9 @@
 
 	interface Props {
 		teamId: string;
-		/** A linked ticketing connection belongs to the team and cannot follow the project. */
-		linked: boolean;
 	}
 
-	let { teamId, linked }: Props = $props();
+	let { teamId }: Props = $props();
 
 	const teams = $derived(
 		(page.data.teams ?? []) as { id: string; name: string; isPersonal: boolean; role: string }[]
@@ -53,13 +51,8 @@
 			onconfirm={move}
 		>
 			{#snippet trigger({ props })}
-				<Button {...props} variant="outline" disabled={target === teamId || linked}>Move</Button>
+				<Button {...props} variant="outline" disabled={target === teamId}>Move</Button>
 			{/snippet}
 		</ConfirmAction>
 	</div>
-	{#if linked}
-		<p class="mt-2 text-xs text-muted-foreground">
-			Unlink the ticketing connection before moving this project.
-		</p>
-	{/if}
 {/if}

@@ -16,6 +16,26 @@ export const ticketingConnections = pgTable('ticketing_connections', {
 	updatedAt: text('updated_at').notNull()
 });
 
+export const teamTicketing = pgTable(
+	'team_ticketing',
+	{
+		teamId: text('team_id')
+			.primaryKey()
+			.references(() => teams.id, { onDelete: 'cascade' }),
+		connectionId: text('connection_id')
+			.notNull()
+			.references(() => ticketingConnections.id, { onDelete: 'restrict' }),
+		target: text().notNull().default('{}'),
+		statusMapping: text('status_mapping').notNull().default('{}'),
+		autoSync: integer('auto_sync').notNull().default(1),
+		autoPull: integer('auto_pull').notNull().default(0),
+		pullMinutes: integer('pull_minutes').notNull().default(10),
+		createdAt: text('created_at').notNull(),
+		updatedAt: text('updated_at').notNull()
+	},
+	(t) => [index('team_ticketing_connection').on(t.connectionId)]
+);
+
 export const syncJobs = pgTable(
 	'sync_jobs',
 	{

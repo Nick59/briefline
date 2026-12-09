@@ -1,9 +1,7 @@
 import {
 	createTicketingConnectionSchema,
-	setProjectTicketingSchema,
 	updateTicketingConnectionSchema,
 	type CreateTicketingConnectionInput,
-	type SetProjectTicketingInput,
 	type UpdateTicketingConnectionInput
 } from '#lib/shared/domain/schemas.ts';
 import type {
@@ -16,10 +14,9 @@ import type { SecretBox } from '../../crypto/secrets.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireProject, type PlanningLookup } from '../planning/lookup.ts';
 import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
+import { viewerTeams } from '../../core/viewer.ts';
 import { transaction } from '../../db/connection.ts';
-import type { ProjectService } from '../projects/service.ts';
 import type { TicketingRepositories } from './repositories.ts';
 import type { StoredConnection } from './connection-repository.ts';
 import {
@@ -30,7 +27,7 @@ import {
 	readSecret,
 	storedHeaders
 } from './connection-secrets.ts';
-import { asProviderFailure, validateFields } from './connection-validation.ts';
+import { asProviderFailure, requireProvider, validateFields } from './connection-validation.ts';
 import type { ProviderContext, TicketProvider } from './provider.ts';
 import type { TicketProviderRegistry } from './registry.ts';
 
@@ -48,10 +45,8 @@ export interface ResolvedConnection {
 export class TicketingConnectionService {
 	constructor(
 		private readonly deps: ServiceDeps,
-		private readonly repos: Pick<TicketingRepositories, 'connections'>,
+		private readonly repos: Pick<TicketingRepositories, 'connections' | 'teamTicketing'>,
 		private readonly personalTeam: PersonalTeamLookup,
-		private readonly planning: PlanningLookup,
-		private readonly projects: Pick<ProjectService, 'setTicketing'>,
 		private readonly registry: TicketProviderRegistry,
 		private readonly secrets: SecretBox,
 		private readonly options: ConnectionOptions
@@ -122,12 +117,11 @@ export class TicketingConnectionService {
 
 	async delete(id: string) {
 		await transaction(this.deps.db, async () => {
-			// Linking a project takes the same lock, so the usage read below cannot go stale.
+			// Configuring a team takes the same lock, so the check below cannot go stale.
 			const connection = await this.#require(id, true);
-			const users = (await this.repos.connections.usage()).get(id) ?? [];
-			if (users.length) {
+			if (await this.repos.teamTicketing.usesConnection(id)) {
 				throw new ConflictError(
-					`Connection '${connection.name}' is used by ${users.map((p) => `${p.name} (${p.key})`).join(', ')}. Disconnect ${users.length === 1 ? 'that project' : 'those projects'} first.`
+					`Connection '${connection.name}' is used for the ticketing sync of its team. Disconnect it there first.`
 				);
 			}
 			await this.repos.connections.delete(id);
@@ -145,18 +139,20 @@ export class TicketingConnectionService {
 		}
 	}
 
-	/** States of the project's connection. A connection or target not yet saved can be passed to preview it. */
+	/** States of the team's connection. A connection or target not yet saved can be passed to preview it. */
 	async listStates(
-		projectIdOrKey: string,
+		teamId: string,
 		override: { connectionId?: string; target?: Record<string, string> } = {}
 	): Promise<TicketingState[]> {
-		const project = await requireProject(this.planning, projectIdOrKey);
-		const connectionId = override.connectionId ?? project.ticketing.connectionId;
+		const teams = viewerTeams();
+		if (teams && !teams.includes(teamId)) throw new NotFoundError('Team', teamId);
+		const saved = await this.repos.teamTicketing.find(teamId);
+		const connectionId = override.connectionId ?? saved?.connectionId;
 		if (!connectionId) throw new InvalidInputError('Select a ticketing connection first');
 		try {
 			const { provider, context } = this.resolve(
 				await this.#require(connectionId),
-				override.target ?? project.ticketing.target
+				override.target ?? saved?.target ?? {}
 			);
 			if (!provider.supportsStates) return [];
 			return await provider.listStates(context);
@@ -174,69 +170,6 @@ export class TicketingConnectionService {
 		} catch (error) {
 			throw asProviderFailure(error);
 		}
-	}
-
-	async setProjectTicketing(
-		projectIdOrKey: string,
-		input: SetProjectTicketingInput,
-		actor: string
-	): Promise<Project> {
-		const data = setProjectTicketingSchema.parse(input);
-		const { events } = this.deps;
-		return await transaction(this.deps.db, async () => {
-			const current = await requireProject(this.planning, projectIdOrKey, true);
-			const autoSync = data.autoSync ?? current.ticketing.autoSync;
-			const autoPull = data.autoPull ?? current.ticketing.autoPull;
-			const pullMinutes = data.pullMinutes ?? current.ticketing.pullMinutes;
-			let next: Project['ticketing'];
-
-			if (data.connectionId === null) {
-				next = {
-					connectionId: null,
-					provider: null,
-					target: {},
-					statusMapping: {},
-					autoSync,
-					autoPull,
-					pullMinutes
-				};
-			} else {
-				// Shared, so deleting the connection waits for this link to commit.
-				const connection = await this.#require(data.connectionId, 'share');
-				if (connection.teamId !== current.teamId)
-					throw new InvalidInputError('A project can only use a connection of its own team');
-				const provider = this.#provider(connection.provider);
-				const sameConnection = connection.id === current.ticketing.connectionId;
-				const statusMapping =
-					data.statusMapping ?? (sameConnection ? current.ticketing.statusMapping : {});
-				if (!provider.supportsStates && Object.keys(statusMapping).length)
-					throw new InvalidInputError(`${provider.label} has no states to map`);
-				next = {
-					connectionId: connection.id,
-					provider: provider.id,
-					target: validateFields(
-						provider,
-						'project',
-						data.target ?? (sameConnection ? current.ticketing.target : {})
-					),
-					statusMapping,
-					autoSync,
-					autoPull,
-					pullMinutes
-				};
-			}
-
-			const project = await this.projects.setTicketing(current, next);
-			await events.emit({
-				type: 'project.updated',
-				projectId: project.id,
-				epicId: null,
-				taskId: null,
-				actor,
-				data: { name: project.name }
-			});
-			return project;
-		});
 	}
 
 	/** The provider and request context for a project, or null when it has no connection. */
@@ -269,6 +202,7 @@ export class TicketingConnectionService {
 		const stored = Boolean(connection.secretCiphertext) && this.secrets.available;
 		return {
 			id: connection.id,
+			teamId: connection.teamId,
 			name: connection.name,
 			provider: connection.provider,
 			settings: connection.settings,
@@ -293,8 +227,6 @@ export class TicketingConnectionService {
 	}
 
 	#provider(id: string): TicketProvider {
-		const provider = this.registry.get(id);
-		if (!provider) throw new InvalidInputError(`Unknown ticket provider '${id}'`);
-		return provider;
+		return requireProvider(this.registry, id);
 	}
 }

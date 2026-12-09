@@ -5,6 +5,12 @@
 	import { ConfirmAction } from '#lib/shared/ui/confirm-action/index.ts';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
+	import type {
+		TeamTicketing,
+		TicketingConnection,
+		TicketProviderInfo
+	} from '#lib/shared/domain/types.ts';
+	import { TeamTicketingCard } from '#lib/features/configure-ticketing/index.ts';
 	import {
 		InviteList,
 		MemberList,
@@ -13,7 +19,7 @@
 	} from '#lib/features/manage-team/index.ts';
 
 	interface Props {
-		team: { name: string; role: 'owner' | 'member' };
+		team: { id: string; name: string; role: 'owner' | 'member' };
 		members: { userId: string; name: string; role: 'owner' | 'member'; joinedAt: string }[];
 		invites: {
 			id: string;
@@ -21,9 +27,12 @@
 			expiresAt: string;
 			createdAt: string;
 		}[];
+		ticketing: TeamTicketing;
+		providers: TicketProviderInfo[];
+		connections: TicketingConnection[];
 	}
 
-	let { team, members, invites }: Props = $props();
+	let { team, members, invites, ticketing, providers, connections }: Props = $props();
 	const owner = $derived(team.role === 'owner');
 </script>
 
@@ -48,6 +57,8 @@
 	{#if owner}
 		<InviteList {invites} />
 	{/if}
+
+	<TeamTicketingCard teamId={team.id} {owner} {ticketing} {providers} {connections} />
 
 	<Section title="Danger zone">
 		<div class="space-y-4 rounded-xl border border-danger/30 bg-card p-5">

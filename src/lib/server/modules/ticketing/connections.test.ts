@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { execute } from '../../api/execute.ts';
 import { operations } from '../../api/operations/index.ts';
 import { createContainer } from '../../container.ts';
-import { connectProject, testApp, testConfig } from '../../testing/app.ts';
+import {
+	connectProject,
+	teamIdOf,
+	testApp,
+	testConfig,
+	updateTicketing
+} from '../../testing/app.ts';
 
 const PROJECT_UUID = '3f1c2a5e-1111-4222-8333-444455556666';
 const KEY = randomBytes(32).toString('base64');
@@ -73,11 +79,12 @@ describe('ticketing connections', () => {
 		);
 	});
 
-	it('refuses to delete a connection that projects use and lists them', async () => {
+	it('refuses to delete a connection that its team syncs through and lists the projects', async () => {
 		const { app } = await setup();
 		const connection = await connectProject(app, 'PMA', 'dry-run');
-		await expect(app.connections.delete(connection.id)).rejects.toThrow(/PM \(PMA\)/);
-		await app.connections.setProjectTicketing('PMA', { connectionId: null }, 'test');
+		await expect(app.connections.delete(connection.id)).rejects.toThrow(/ticketing sync/);
+		expect((await app.connections.get(connection.id)).usedBy).toEqual([{ key: 'PMA', name: 'PM' }]);
+		await app.teamTicketing.clear((await app.projects.get('PMA')).teamId);
 		await app.connections.delete(connection.id);
 		expect(await app.connections.list()).toEqual([]);
 	});
@@ -95,26 +102,22 @@ describe('ticketing connections', () => {
 			provider: 'plane',
 			settings: { workspaceSlug: 'acme' }
 		});
+		const teamId = (await app.projects.get('PMA')).teamId;
 		await expect(
-			app.connections.setProjectTicketing('PMA', { connectionId: connection.id }, 'test')
+			app.teamTicketing.configure(teamId, { connectionId: connection.id })
 		).rejects.toThrow(/Project ID \(UUID\) is required/);
 		await expect(
-			app.connections.setProjectTicketing(
-				'PMA',
-				{ connectionId: connection.id, target: { projectId: 'p', workspaceSlug: 'x' } },
-				'test'
-			)
+			app.teamTicketing.configure(teamId, {
+				connectionId: connection.id,
+				target: { projectId: 'p', workspaceSlug: 'x' }
+			})
 		).rejects.toThrow(/Unknown project-level field 'workspaceSlug'/);
 		await expect(
-			app.connections.setProjectTicketing(
-				'PMA',
-				{
-					connectionId: connection.id,
-					target: { projectId: 'p' },
-					statusMapping: { dev: { id: 5 as unknown as string, name: 'x' } }
-				},
-				'test'
-			)
+			app.teamTicketing.configure(teamId, {
+				connectionId: connection.id,
+				target: { projectId: 'p' },
+				statusMapping: { dev: { id: 5 as unknown as string, name: 'x' } }
+			})
 		).rejects.toThrow();
 	});
 
@@ -146,7 +149,7 @@ describe('ticketing connections', () => {
 		);
 		await app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
 		await connectProject(app, 'PMA', 'plane', planeSettings);
-		await expect(app.connections.listStates('PMA')).rejects.toMatchObject({
+		await expect(app.connections.listStates(await teamIdOf(app, 'PMA'))).rejects.toMatchObject({
 			status: 502,
 			code: 'provider_error'
 		});
@@ -156,6 +159,7 @@ describe('ticketing connections', () => {
 		const { app } = await setup();
 		const connection = await connectProject(app, 'PMA', 'plane', planeSettings, { secret: SECRET });
 		const actor = { actor: 'test' };
+		const team = await teamIdOf(app, 'PMA');
 		const run = async (name: string, input: object) =>
 			JSON.stringify(
 				await execute(
@@ -176,12 +180,13 @@ describe('ticketing connections', () => {
 			await run('get_ticketing_connection', { connection: connection.id }),
 			await run('update_ticketing_connection', { connection: connection.id, secret: SECRET }),
 			await run('test_ticketing_connection', { connection: connection.id }),
-			await run('list_ticketing_states', { project: 'PMA' }),
-			await run('set_project_ticketing', {
-				project: 'PMA',
+			await run('list_ticketing_states', { team }),
+			await run('configure_team_ticketing', {
+				team,
 				connectionId: connection.id,
 				target: { projectId: 'p' }
 			}),
+			await run('get_team_ticketing', { team }),
 			await run('get_project', { project: 'PMA' }),
 			await run('list_projects', {}),
 			await run('list_ticket_providers', {})
@@ -389,23 +394,13 @@ describe('unreadable stored secrets', () => {
 describe('ticket pull settings', () => {
 	it('saves autoPull and pullMinutes and rejects other intervals', async () => {
 		const { app } = await setup();
-		const connection = await connectProject(app, 'PMA', 'plane', planeSettings, { secret: SECRET });
-		const saved = await app.connections.setProjectTicketing(
-			'PMA',
-			{ connectionId: connection.id, autoPull: true, pullMinutes: 5 },
-			'test'
-		);
-		expect(saved.ticketing).toMatchObject({ autoPull: true, pullMinutes: 5 });
+		await connectProject(app, 'PMA', 'plane', planeSettings, { secret: SECRET });
+		const saved = await updateTicketing(app, 'PMA', { autoPull: true, pullMinutes: 5 });
+		expect(saved).toMatchObject({ autoPull: true, pullMinutes: 5 });
 		expect((await app.projects.get('PMA')).ticketing).toMatchObject({
 			autoPull: true,
 			pullMinutes: 5
 		});
-		await expect(
-			app.connections.setProjectTicketing(
-				'PMA',
-				{ connectionId: connection.id, pullMinutes: 7 as 5 },
-				'test'
-			)
-		).rejects.toThrow();
+		await expect(updateTicketing(app, 'PMA', { pullMinutes: 7 as 5 })).rejects.toThrow();
 	});
 });

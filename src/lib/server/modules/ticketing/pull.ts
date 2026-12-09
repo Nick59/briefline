@@ -62,14 +62,18 @@ export class TicketPullService {
 	}
 
 	async #tick() {
-		const due = (await this.planning.listProjects()).filter((project) => {
-			const { autoPull, pullMinutes, connectionId } = project.ticketing;
-			if (!autoPull || !connectionId) return false;
-			const last = this.#lastRun.get(project.id);
-			return last === undefined || this.clock() - last >= pullMinutes * 60_000;
-		});
-		for (const project of due) this.#lastRun.set(project.id, this.clock());
-		await Promise.allSettled(due.map((project) => this.pullProject(project.id)));
+		const projects = await this.planning.listProjects();
+		const dueTeams: string[] = [];
+		for (const { teamId, ticketing } of projects) {
+			const { autoPull, pullMinutes, connectionId } = ticketing;
+			if (!autoPull || !connectionId || dueTeams.includes(teamId)) continue;
+			const last = this.#lastRun.get(teamId);
+			if (last === undefined || this.clock() - last >= pullMinutes * 60_000) dueTeams.push(teamId);
+		}
+		for (const teamId of dueTeams) this.#lastRun.set(teamId, this.clock());
+		await Promise.allSettled(
+			projects.filter((p) => dueTeams.includes(p.teamId)).map((p) => this.pullProject(p.id))
+		);
 	}
 
 	async status(projectId: string): Promise<PullStatus> {

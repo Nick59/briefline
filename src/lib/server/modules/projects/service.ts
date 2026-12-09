@@ -88,7 +88,7 @@ export class ProjectService {
 				actor,
 				data: { name: project.name }
 			});
-			return project;
+			return await requireProject(this.#lookup, project.id);
 		});
 	}
 
@@ -134,13 +134,6 @@ export class ProjectService {
 	/** Called by Identity inside its own transaction, so the move commits or rolls back with it. */
 	async setTeam(projectId: string, teamId: string): Promise<void> {
 		await this.repos.projects.setTeam(projectId, teamId);
-	}
-
-	/** Called by Ticketing inside its own transaction; the caller emits the event. */
-	async setTicketing(current: Project, ticketing: Project['ticketing']): Promise<Project> {
-		const project: Project = { ...current, ticketing, updatedAt: now() };
-		await this.repos.projects.update(project);
-		return project;
 	}
 
 	async delete(idOrKey: string) {

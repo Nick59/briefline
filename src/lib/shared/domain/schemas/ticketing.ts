@@ -64,15 +64,15 @@ export const updateTicketingConnectionSchema = z
 	})
 	.partial();
 
-export const setProjectTicketingSchema = z.object({
-	connectionId: z.string().min(1).nullable().describe('Connection id, or null to disconnect'),
-	target: settingsRecord.optional().describe('Project-level provider fields'),
-	statusMapping: statusMappingSchema.optional(),
-	autoSync: z.boolean().optional(),
-	autoPull: z.boolean().optional(),
-	pullMinutes: z.union([z.literal(5), z.literal(10)]).optional()
+export const configureTeamTicketingSchema = z.object({
+	connectionId: z.string().min(1).describe('Id of a connection of this team'),
+	target: settingsRecord.default({}).describe('Target-level provider fields'),
+	statusMapping: statusMappingSchema.default({}),
+	autoSync: z.boolean().default(true),
+	autoPull: z.boolean().default(false),
+	pullMinutes: z.union([z.literal(5), z.literal(10)]).default(10)
 });
 
 export type CreateTicketingConnectionInput = z.input<typeof createTicketingConnectionSchema>;
 export type UpdateTicketingConnectionInput = z.input<typeof updateTicketingConnectionSchema>;
-export type SetProjectTicketingInput = z.input<typeof setProjectTicketingSchema>;
+export type ConfigureTeamTicketingInput = z.input<typeof configureTeamTicketingSchema>;

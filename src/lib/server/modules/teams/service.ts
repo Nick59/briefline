@@ -223,8 +223,6 @@ export class TeamService {
 			if ((await repos.teams.roleOf(targetTeamId, viewer.userId)) === undefined)
 				throw new NotFoundError('Team', targetTeamId);
 			if (source.id === targetTeamId) return;
-			if (project.ticketing.connectionId)
-				throw new ConflictError('Unlink the ticketing connection before moving the project');
 			await this.projects.setTeam(project.id, targetTeamId);
 			await events.emit({
 				type: 'project.updated',

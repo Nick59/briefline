@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connectProject, testApp, type FetchCall } from '../../testing/app.ts';
+import {
+	connectProject,
+	ownedTeam,
+	testApp,
+	updateTicketing,
+	type FetchCall
+} from '../../testing/app.ts';
 import { all, run } from '../../db/connection.ts';
 
 interface Remote {
@@ -28,20 +34,16 @@ async function setup(remotes: Record<string, Remote> = { '7': remote() }, clock?
 		if (!item || item.fail || match[1] === 'acme/bad') return new Response('boom', { status: 500 });
 		return match[3] ? Response.json(item.comments) : Response.json(item);
 	};
-	const { app, calls } = await testApp({ GITHUB_TOKEN: 'secret' }, respond, {}, clock);
+	const { app, calls, user } = await testApp({ GITHUB_TOKEN: 'secret' }, respond, {}, clock);
 	await app.projects.create({ key: 'SHOP', name: 'Shop' }, 'test');
-	const connection = await connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
-	await app.connections.setProjectTicketing(
-		'SHOP',
-		{ connectionId: connection.id, autoPull: true, pullMinutes: 5 },
-		'test'
-	);
+	await connectProject(app, 'SHOP', 'github', { repo: 'acme/shop' });
+	await updateTicketing(app, 'SHOP', { autoPull: true, pullMinutes: 5 });
 	const epic = await app.epics.create(
 		'SHOP',
 		{ title: 'Epic', tasks: [{ title: 'Task', externalRef: { provider: 'github', key: '#7' } }] },
 		'test'
 	);
-	return { app, calls, epic, remotes };
+	return { app, calls, epic, remotes, user };
 }
 
 const pushes = (calls: FetchCall[]) => calls.filter((c) => (c.init.method ?? 'GET') !== 'GET');
@@ -263,8 +265,7 @@ describe('ticket pull', () => {
 
 	it('does not fetch when autoPull is off', async () => {
 		const { app, calls } = await setup();
-		const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
-		await app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
+		await updateTicketing(app, 'SHOP', { autoPull: false });
 		await app.ticketPull.pullProject('SHOP');
 		expect(calls).toEqual([]);
 	});
@@ -272,14 +273,8 @@ describe('ticket pull', () => {
 	it('does not fetch for a provider without fetchTicket', async () => {
 		const { app, calls } = await testApp();
 		await app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
-		const connection = await connectProject(app, 'HOOK', 'webhook', {
-			url: 'https://example.com/hook'
-		});
-		await app.connections.setProjectTicketing(
-			'HOOK',
-			{ connectionId: connection.id, autoPull: true },
-			'test'
-		);
+		await connectProject(app, 'HOOK', 'webhook', { url: 'https://example.com/hook' });
+		await updateTicketing(app, 'HOOK', { autoPull: true });
 		await app.epics.create(
 			'HOOK',
 			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'webhook', key: 'X-1' } }] },
@@ -305,15 +300,12 @@ describe('ticket pull', () => {
 		expect(events).toHaveLength(1);
 	});
 
-	it('lets another project update when one fails', async () => {
-		const { app } = await setup({ '7': remote({ title: 'Updated' }) });
-		await app.projects.create({ key: 'BAD', name: 'Bad' }, 'test');
-		const connection = await connectProject(app, 'BAD', 'github', { repo: 'acme/bad' });
-		await app.connections.setProjectTicketing(
-			'BAD',
-			{ connectionId: connection.id, autoPull: true },
-			'test'
-		);
+	it('lets another team update when one fails', async () => {
+		const { app, user } = await setup({ '7': remote({ title: 'Updated' }) });
+		const team = await ownedTeam(app, user, 'Other');
+		await app.projects.create({ key: 'BAD', name: 'Bad', teamId: team.id }, 'test');
+		await connectProject(app, 'BAD', 'github', { repo: 'acme/bad' });
+		await updateTicketing(app, 'BAD', { autoPull: true });
 		await app.epics.create(
 			'BAD',
 			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'github', key: '#7' } }] },
@@ -325,6 +317,18 @@ describe('ticket pull', () => {
 		expect(
 			await app.ticketing.jobs({ projectId: (await app.projects.get('BAD')).id, status: 'failed' })
 		).toHaveLength(1);
+	});
+
+	it('pulls every project of the team on one interval', async () => {
+		const { app, calls } = await setup();
+		await app.projects.create({ key: 'SIB', name: 'Sibling' }, 'test');
+		await app.epics.create(
+			'SIB',
+			{ title: 'E', tasks: [{ title: 'T', externalRef: { provider: 'github', key: '#7' } }] },
+			'test'
+		);
+		await app.ticketPull.tick();
+		expect(calls).toHaveLength(4);
 	});
 
 	it('ignores a concurrent pull of the same project', async () => {
@@ -345,8 +349,7 @@ describe('ticket pull', () => {
 		await app.ticketPull.tick();
 		expect(calls).toHaveLength(4);
 
-		const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
-		await app.connections.setProjectTicketing('SHOP', { connectionId, pullMinutes: 10 }, 'test');
+		await updateTicketing(app, 'SHOP', { pullMinutes: 10 });
 		time = 14 * 60_000;
 		await app.ticketPull.tick();
 		expect(calls).toHaveLength(4);
@@ -444,8 +447,7 @@ describe('ticket pull', () => {
 	describe('pull now', () => {
 		it('works with autoPull off and starts no second pull while one runs', async () => {
 			const { app, calls } = await setup();
-			const connectionId = (await app.projects.get('SHOP')).ticketing.connectionId!;
-			await app.connections.setProjectTicketing('SHOP', { connectionId, autoPull: false }, 'test');
+			await updateTicketing(app, 'SHOP', { autoPull: false });
 			expect((await app.ticketPull.pullNow('SHOP')).running).toBe(true);
 			expect((await app.ticketPull.pullNow('SHOP')).running).toBe(true);
 			await app.ticketPull.idle();
@@ -458,10 +460,7 @@ describe('ticket pull', () => {
 			const { app } = await testApp();
 			await app.projects.create({ key: 'NONE', name: 'None' }, 'test');
 			await app.projects.create({ key: 'HOOK', name: 'Hook' }, 'test');
-			const connection = await connectProject(app, 'HOOK', 'webhook', {
-				url: 'https://example.com/h'
-			});
-			await app.connections.setProjectTicketing('HOOK', { connectionId: connection.id }, 'test');
+			await connectProject(app, 'HOOK', 'webhook', { url: 'https://example.com/h' });
 			expect(await app.ticketPull.canPull('NONE')).toBe(false);
 			expect(await app.ticketPull.canPull('HOOK')).toBe(false);
 			await expect(app.ticketPull.pullNow('NONE')).rejects.toThrow(/supports pulling/);

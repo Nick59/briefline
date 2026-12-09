@@ -1555,53 +1555,12 @@
           "notNull": true,
           "default": 0
         },
-        "ticketing_connection_id": {
-          "name": "ticketing_connection_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ticketing_target": {
-          "name": "ticketing_target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "status_mapping": {
-          "name": "status_mapping",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "ticketing_auto_sync": {
-          "name": "ticketing_auto_sync",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
         "position": {
           "name": "position",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "ticketing_auto_pull": {
-          "name": "ticketing_auto_pull",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "ticketing_pull_minutes": {
-          "name": "ticketing_pull_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 10
         },
         "created_at": {
           "name": "created_at",
@@ -1617,21 +1576,6 @@
         }
       },
       "indexes": {
-        "projects_ticketing_connection": {
-          "name": "projects_ticketing_connection",
-          "columns": [
-            {
-              "expression": "ticketing_connection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "projects_team": {
           "name": "projects_team",
           "columns": [
@@ -1655,19 +1599,6 @@
           "tableTo": "teams",
           "columnsFrom": [
             "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "projects_ticketing_connection_id_ticketing_connections_id_fk": {
-          "name": "projects_ticketing_connection_id_ticketing_connections_id_fk",
-          "tableFrom": "projects",
-          "tableTo": "ticketing_connections",
-          "columnsFrom": [
-            "ticketing_connection_id"
           ],
           "columnsTo": [
             "id"
@@ -2807,6 +2738,121 @@
           "value": "\"team_members\".\"role\" IN ('owner', 'member')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.team_ticketing": {
+      "name": "team_ticketing",
+      "schema": "",
+      "columns": {
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "status_mapping": {
+          "name": "status_mapping",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "auto_sync": {
+          "name": "auto_sync",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "auto_pull": {
+          "name": "auto_pull",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "pull_minutes": {
+          "name": "pull_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "10"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "team_ticketing_connection": {
+          "name": "team_ticketing_connection",
+          "columns": [
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "team_ticketing_team_id_teams_id_fk": {
+          "name": "team_ticketing_team_id_teams_id_fk",
+          "tableFrom": "team_ticketing",
+          "tableTo": "teams",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "team_ticketing_connection_id_ticketing_connections_id_fk": {
+          "name": "team_ticketing_connection_id_ticketing_connections_id_fk",
+          "tableFrom": "team_ticketing",
+          "tableTo": "ticketing_connections",
+          "columnsFrom": [
+            "connection_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.teams": {

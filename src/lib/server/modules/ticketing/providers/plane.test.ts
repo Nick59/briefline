@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connectProject, testApp, type FetchCall } from '../../../testing/app.ts';
+import { connectProject, teamIdOf, testApp, type FetchCall } from '../../../testing/app.ts';
 import type { RemoteTicket } from '../provider.ts';
 
 const UUID = '3f1c2a5e-1111-4222-8333-444455556666';
@@ -42,7 +42,7 @@ describe('plane listStates', () => {
 		'builds the states URL from %s',
 		async (baseUrl) => {
 			const { app, calls } = await setup(baseUrl, UUID, undefined, { PLANE_API_KEY: KEY });
-			await app.connections.listStates('PMA');
+			await app.connections.listStates(await teamIdOf(app, 'PMA'));
 			expect(calls.map((c) => c.url)).toEqual([
 				`https://plane.example.com/api/v1/workspaces/acme/projects/${UUID}/states/`
 			]);
@@ -56,7 +56,7 @@ describe('plane listStates', () => {
 			undefined,
 			{ PLANE_API_KEY: KEY }
 		);
-		await app.connections.listStates('PMA');
+		await app.connections.listStates(await teamIdOf(app, 'PMA'));
 		expect(calls[0].url).toBe(
 			`https://api.plane.so/api/v1/workspaces/acme/projects/${UUID}/states/`
 		);
@@ -64,7 +64,7 @@ describe('plane listStates', () => {
 
 	it('resolves a project identifier to its UUID', async () => {
 		const { app, calls } = await setup(undefined, 'soft', undefined, { PLANE_API_KEY: KEY });
-		await app.connections.listStates('PMA');
+		await app.connections.listStates(await teamIdOf(app, 'PMA'));
 		expect(calls.map((c) => c.url)).toEqual([
 			'https://api.plane.so/api/v1/workspaces/acme/projects/',
 			`https://api.plane.so/api/v1/workspaces/acme/projects/${UUID}/states/`
@@ -73,7 +73,7 @@ describe('plane listStates', () => {
 
 	it('rejects an unknown identifier without asking for states', async () => {
 		const { app, calls } = await setup(undefined, 'NOPE', undefined, { PLANE_API_KEY: KEY });
-		await expect(app.connections.listStates('PMA')).rejects.toThrow(
+		await expect(app.connections.listStates(await teamIdOf(app, 'PMA'))).rejects.toThrow(
 			'Use the Plane project ID (UUID), not the identifier.'
 		);
 		expect(calls).toHaveLength(1);
@@ -82,7 +82,7 @@ describe('plane listStates', () => {
 	it('refuses an empty project ID before any request', async () => {
 		const { app, calls } = await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY });
 		await expect(
-			app.connections.listStates('PMA', { target: { projectId: '  ' } })
+			app.connections.listStates(await teamIdOf(app, 'PMA'), { target: { projectId: '  ' } })
 		).rejects.toThrow(/Missing provider setting 'projectId'/);
 		expect(calls).toHaveLength(0);
 	});
@@ -98,7 +98,9 @@ describe('plane listStates', () => {
 				}),
 			{ PLANE_API_KEY: KEY }
 		);
-		const error = await app.connections.listStates('PMA').catch((e: Error) => e);
+		const error = await app.connections
+			.listStates(await teamIdOf(app, 'PMA'))
+			.catch((e: Error) => e);
 		expect((error as Error).message).toBe(
 			`Plane returned 200 text/html for GET https://app.plane.so/api/v1/workspaces/acme/projects/${UUID}/states/. Check the base URL and project ID.`
 		);
@@ -112,16 +114,16 @@ describe('plane listStates', () => {
 
 	it('logs successful requests only when debugging is on', async () => {
 		const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
-		await (
-			await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY })
-		).app.connections.listStates('PMA');
+		const quiet = (await setup(undefined, UUID, undefined, { PLANE_API_KEY: KEY })).app;
+		await quiet.connections.listStates(await teamIdOf(quiet, 'PMA'));
 		expect(debug).not.toHaveBeenCalled();
-		await (
+		const loud = (
 			await setup(undefined, UUID, undefined, {
 				PLANE_API_KEY: KEY,
 				BRIEFLINE_DEBUG_TICKETING: '1'
 			})
-		).app.connections.listStates('PMA');
+		).app;
+		await loud.connections.listStates(await teamIdOf(loud, 'PMA'));
 		expect(debug.mock.calls[0][0]).toMatch(
 			/^\[ticketing\] Plane GET https:\/\/api\.plane\.so\S+ -> 200 \d+ms$/
 		);

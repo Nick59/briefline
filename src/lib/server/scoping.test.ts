@@ -134,9 +134,14 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	update_ticketing_connection: [{ connection: f.connection.id, name: 'x' }, 'not_found'],
 	delete_ticketing_connection: [{ connection: f.connection.id }, 'not_found'],
 	test_ticketing_connection: [{ connection: f.connection.id }, 'not_found'],
-	list_ticketing_states: [{ project: 'AA' }, 'not_found'],
+	list_ticketing_states: [{ team: f.alice.teamIds[0] }, 'not_found'],
 	list_ticketing_projects: [{ connection: f.connection.id }, 'not_found'],
-	set_project_ticketing: [{ project: 'AA', connectionId: null }, 'not_found'],
+	get_team_ticketing: [{ team: f.alice.teamIds[0] }, 'not_found'],
+	configure_team_ticketing: [
+		{ team: f.alice.teamIds[0], connectionId: f.connection.id },
+		'not_found'
+	],
+	clear_team_ticketing: [{ team: f.alice.teamIds[0] }, 'not_found'],
 	pull_project_tickets: [{ project: 'AA' }, 'not_found'],
 	sync_epic_ticket: [{ epic: 'AA-E1' }, 'not_found'],
 	list_sync_jobs: [{ project: 'AA' }, 'not_found'],
@@ -212,13 +217,22 @@ describe('foreign viewer', () => {
 		expect(hits).toEqual([]);
 	});
 
-	it('cannot link a project to a connection of another team', async () => {
+	it('cannot use a connection of another team for its ticketing', async () => {
 		const { app, as, bob, connection } = await setup();
 		await as(bob, async () => {
-			await app.projects.create({ key: 'BB', name: 'Bob project' }, 'Bob');
 			await expect(
-				app.connections.setProjectTicketing('BB', { connectionId: connection.id }, 'Bob')
+				app.teamTicketing.configure(bob.teamIds[0], { connectionId: connection.id })
 			).rejects.toMatchObject({ status: 404 });
+		});
+	});
+
+	it('cannot read or change the ticketing of a team it does not belong to', async () => {
+		const { app, as, bob, alice } = await setup();
+		await as(bob, async () => {
+			await expect(app.teamTicketing.get(alice.teamIds[0])).rejects.toMatchObject({ status: 404 });
+			await expect(app.teamTicketing.clear(alice.teamIds[0])).rejects.toMatchObject({
+				status: 404
+			});
 		});
 	});
 

@@ -57,6 +57,8 @@ import { TicketingConnectionService } from './modules/ticketing/connections.ts';
 import { createSecretBox, SECRET_KEY_ENV } from './crypto/secrets.ts';
 import { createSafeFetch, parseAllowPrivate } from './http/safe-fetch.ts';
 import { TicketCommentRepository } from './modules/ticketing/comment-link-repository.ts';
+import { TeamTicketingRepository } from './modules/ticketing/team-ticketing-repository.ts';
+import { TeamTicketingService } from './modules/ticketing/team-ticketing.ts';
 import { DescriptionHashRepository } from './modules/ticketing/description-hash-repository.ts';
 import { SyncJobRepository } from './modules/ticketing/repository.ts';
 import { TicketPullService } from './modules/ticketing/pull.ts';
@@ -113,6 +115,7 @@ export function createContainer(
 	const ticketingRepos: TicketingRepositories = {
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db),
+		teamTicketing: new TeamTicketingRepository(db),
 		ticketComments: new TicketCommentRepository(db),
 		descriptionHashes: new DescriptionHashRepository(db)
 	};
@@ -167,8 +170,6 @@ export function createContainer(
 		deps,
 		ticketingRepos,
 		personalTeam,
-		planning,
-		projects,
 		registry,
 		secrets,
 		{
@@ -208,6 +209,12 @@ export function createContainer(
 		profile,
 		presence,
 		connections,
+		teamTicketing: new TeamTicketingService(
+			deps,
+			ticketingRepos,
+			(teamId, userId) => identityRepos.teams.roleOf(teamId, userId),
+			registry
+		),
 		ticketPull: new TicketPullService(
 			deps,
 			ticketingRepos,

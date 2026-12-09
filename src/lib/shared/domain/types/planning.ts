@@ -7,7 +7,7 @@ import type {
 	WorkStatus
 } from '../constants.ts';
 import type { ISODate, ExternalRef, Author } from './common.ts';
-import type { ProjectTicketing } from './ticketing.ts';
+import type { TeamTicketing } from './ticketing.ts';
 
 export interface Project {
 	id: string;
@@ -15,7 +15,7 @@ export interface Project {
 	key: string;
 	name: string;
 	description: string;
-	ticketing: ProjectTicketing;
+	ticketing: TeamTicketing;
 	position: number;
 	createdAt: ISODate;
 	updatedAt: ISODate;

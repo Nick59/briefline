@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planeProvider } from './providers/plane.ts';
-import { connectProject, testApp, type FetchCall } from '../../testing/app.ts';
+import { connectProject, teamIdOf, testApp, type FetchCall } from '../../testing/app.ts';
 
 const PROJECT_UUID = '3f1c2a5e-1111-4222-8333-444455556666';
 
@@ -337,6 +337,6 @@ describe('plane provider', () => {
 
 	it('lists the states of the project including their groups', async () => {
 		const { app } = await planeSetup();
-		expect(await app.connections.listStates('PMA')).toEqual(states);
+		expect(await app.connections.listStates(await teamIdOf(app, 'PMA'))).toEqual(states);
 	});
 });

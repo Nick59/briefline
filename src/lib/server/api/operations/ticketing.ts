@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import {
 	createTicketingConnectionSchema,
-	setProjectTicketingSchema,
+	configureTeamTicketingSchema,
 	updateTicketingConnectionSchema
 } from '#lib/shared/domain/schemas.ts';
 import { SYNC_JOB_STATUSES } from '#lib/shared/domain/constants.ts';
-import { project, epic, limit, connection, pick } from './shared.ts';
+import { project, epic, team, limit, connection, pick } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
 export const ticketingOperations: Operation[] = [
@@ -25,7 +25,7 @@ export const ticketingOperations: Operation[] = [
 		method: 'GET',
 		path: '/ticketing/connections',
 		tag: 'Ticketing',
-		summary: 'List ticketing connections and the projects using each',
+		summary: 'List ticketing connections and the projects synced through each',
 		description:
 			'API keys are never returned: hasSecret tells whether one is stored, secretSource whether it comes from storage, the server environment or is missing.',
 		input: z.object({}),
@@ -49,7 +49,7 @@ export const ticketingOperations: Operation[] = [
 		tag: 'Ticketing',
 		summary: 'Create a ticketing connection',
 		description:
-			'Holds the account-level settings and the API key of one external system. Projects select a connection. The secret and any custom headers (for example Cloudflare Access service token headers) are encrypted with BRIEFLINE_SECRET_KEY and write-only.',
+			'Holds the account-level settings and the API key of one external system. A team selects one connection for the sync of all its projects. The secret and any custom headers (for example Cloudflare Access service token headers) are encrypted with BRIEFLINE_SECRET_KEY and write-only.',
 		input: createTicketingConnectionSchema,
 		successStatus: 201,
 		run: (app, input) => app.connections.create(input)
@@ -73,7 +73,7 @@ export const ticketingOperations: Operation[] = [
 		path: '/ticketing/connections/{connection}',
 		tag: 'Ticketing',
 		summary: 'Delete a ticketing connection',
-		description: 'Refused while a project uses the connection.',
+		description: 'Refused while a team uses the connection for its ticketing sync.',
 		input: z.object({ connection }),
 		run: async (app, { connection }) => {
 			await app.connections.delete(connection);
@@ -96,19 +96,19 @@ export const ticketingOperations: Operation[] = [
 		name: 'list_ticketing_states',
 		mcp: { hidden: true },
 		method: 'POST',
-		path: '/projects/{project}/ticketing/states',
+		path: '/teams/{team}/ticketing/states',
 		tag: 'Ticketing',
 		summary: 'List the states of the external project that statuses can be mapped to',
 		description:
-			"Uses the project's connection and target. Pass connectionId and target to preview a choice that is not saved yet. A POST only because of the body; it changes nothing.",
+			"Uses the team's connection and target. Pass connectionId and target to preview a choice that is not saved yet. A POST only because of the body; it changes nothing.",
 		input: z.object({
-			project,
+			team,
 			connectionId: connection.optional(),
-			target: setProjectTicketingSchema.shape.target
+			target: configureTeamTicketingSchema.shape.target.removeDefault().optional()
 		}),
 		readOnly: true,
-		run: (app, { project, connectionId, target }) =>
-			app.connections.listStates(project, { connectionId, target })
+		run: (app, { team, connectionId, target }) =>
+			app.connections.listStates(team, { connectionId, target })
 	}),
 	defineOperation({
 		name: 'list_ticketing_projects',
@@ -124,17 +124,42 @@ export const ticketingOperations: Operation[] = [
 		run: (app, { connection }) => app.connections.listProjects(connection)
 	}),
 	defineOperation({
-		name: 'set_project_ticketing',
+		name: 'get_team_ticketing',
+		mcp: { hidden: true },
+		method: 'GET',
+		path: '/teams/{team}/ticketing',
+		tag: 'Ticketing',
+		summary: 'Get the ticketing sync of a team',
+		description:
+			'Every project of the team syncs to this target. connectionId is null when the team has no ticketing.',
+		input: z.object({ team }),
+		run: (app, { team }) => app.teamTicketing.get(team)
+	}),
+	defineOperation({
+		name: 'configure_team_ticketing',
 		mcp: { excluded: true },
 		method: 'PUT',
-		path: '/projects/{project}/ticketing',
+		path: '/teams/{team}/ticketing',
 		tag: 'Ticketing',
-		summary: 'Choose the project ticketing connection, target and status mapping',
+		summary: 'Choose the team ticketing connection, target and status mapping',
 		description:
-			'connectionId null disconnects the project. target holds the project-level provider fields. statusMapping maps not_started, dev, test, deploy and done to { id, name } states from list_ticketing_states; unmapped keys use the provider default.',
-		input: setProjectTicketingSchema.extend({ project }),
-		run: (app, input, { actor }) =>
-			app.connections.setProjectTicketing(input.project, pick(input, 'project'), actor)
+			'Owner only. The connection must belong to the team. target holds the provider fields of the external project. statusMapping maps not_started, dev, test, deploy and done to { id, name } states from list_ticketing_states; unmapped keys use the provider default.',
+		input: configureTeamTicketingSchema.extend({ team }),
+		run: (app, input) => app.teamTicketing.configure(input.team, pick(input, 'team'))
+	}),
+	defineOperation({
+		name: 'clear_team_ticketing',
+		mcp: { excluded: true },
+		method: 'DELETE',
+		path: '/teams/{team}/ticketing',
+		tag: 'Ticketing',
+		summary: 'Disconnect the team from its ticketing system',
+		description: 'Owner only. Linked tickets stay linked but no longer sync.',
+		input: z.object({ team }),
+		run: async (app, { team }) => {
+			await app.teamTicketing.clear(team);
+			return { cleared: true };
+		}
 	}),
 	defineOperation({
 		name: 'pull_project_tickets',

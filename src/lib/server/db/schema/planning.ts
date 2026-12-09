@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { users, teams } from './identity.ts';
-import { ticketingConnections } from './ticketing.ts';
 
 export const projects = pgTable(
 	'projects',
@@ -16,23 +15,11 @@ export const projects = pgTable(
 		ticketing: text(),
 		epicSeq: integer('epic_seq').notNull().default(0),
 		taskSeq: integer('task_seq').notNull().default(0),
-		ticketingConnectionId: text('ticketing_connection_id').references(
-			() => ticketingConnections.id,
-			{ onDelete: 'restrict' }
-		),
-		ticketingTarget: text('ticketing_target').notNull().default('{}'),
-		statusMapping: text('status_mapping').notNull().default('{}'),
-		ticketingAutoSync: integer('ticketing_auto_sync').notNull().default(1),
 		position: integer().notNull().default(0),
-		ticketingAutoPull: integer('ticketing_auto_pull').notNull().default(0),
-		ticketingPullMinutes: integer('ticketing_pull_minutes').notNull().default(10),
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
-	(t) => [
-		index('projects_ticketing_connection').on(t.ticketingConnectionId),
-		index('projects_team').on(t.teamId)
-	]
+	(t) => [index('projects_team').on(t.teamId)]
 );
 
 export const epics = pgTable(

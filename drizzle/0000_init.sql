@@ -173,13 +173,7 @@ CREATE TABLE "projects" (
 	"ticketing" text,
 	"epic_seq" integer DEFAULT 0 NOT NULL,
 	"task_seq" integer DEFAULT 0 NOT NULL,
-	"ticketing_connection_id" text,
-	"ticketing_target" text DEFAULT '{}' NOT NULL,
-	"status_mapping" text DEFAULT '{}' NOT NULL,
-	"ticketing_auto_sync" integer DEFAULT 1 NOT NULL,
 	"position" integer DEFAULT 0 NOT NULL,
-	"ticketing_auto_pull" integer DEFAULT 0 NOT NULL,
-	"ticketing_pull_minutes" integer DEFAULT 10 NOT NULL,
 	"created_at" text NOT NULL,
 	"updated_at" text NOT NULL,
 	CONSTRAINT "projects_key_unique" UNIQUE("key")
@@ -307,6 +301,18 @@ CREATE TABLE "teams" (
 	"created_at" text NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "team_ticketing" (
+	"team_id" text PRIMARY KEY NOT NULL,
+	"connection_id" text NOT NULL,
+	"target" text DEFAULT '{}' NOT NULL,
+	"status_mapping" text DEFAULT '{}' NOT NULL,
+	"auto_sync" integer DEFAULT 1 NOT NULL,
+	"auto_pull" integer DEFAULT 0 NOT NULL,
+	"pull_minutes" integer DEFAULT 10 NOT NULL,
+	"created_at" text NOT NULL,
+	"updated_at" text NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "ticket_comments" (
 	"comment_id" text NOT NULL,
 	"connection_id" text NOT NULL,
@@ -384,7 +390,6 @@ ALTER TABLE "oauth_codes" ADD CONSTRAINT "oauth_codes_user_id_users_id_fk" FOREI
 ALTER TABLE "oauth_tokens" ADD CONSTRAINT "oauth_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_tokens" ADD CONSTRAINT "oauth_tokens_client_id_oauth_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_clients"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "projects" ADD CONSTRAINT "projects_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "projects" ADD CONSTRAINT "projects_ticketing_connection_id_ticketing_connections_id_fk" FOREIGN KEY ("ticketing_connection_id") REFERENCES "public"."ticketing_connections"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "question_messages" ADD CONSTRAINT "question_messages_question_id_epic_questions_id_fk" FOREIGN KEY ("question_id") REFERENCES "public"."epic_questions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "question_messages" ADD CONSTRAINT "question_messages_author_user_id_users_id_fk" FOREIGN KEY ("author_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "spec_versions" ADD CONSTRAINT "spec_versions_spec_id_specs_id_fk" FOREIGN KEY ("spec_id") REFERENCES "public"."specs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -403,6 +408,8 @@ ALTER TABLE "team_members" ADD CONSTRAINT "team_members_user_id_users_id_fk" FOR
 ALTER TABLE "ticket_comments" ADD CONSTRAINT "ticket_comments_connection_id_ticketing_connections_id_fk" FOREIGN KEY ("connection_id") REFERENCES "public"."ticketing_connections"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ticket_description_hashes" ADD CONSTRAINT "ticket_description_hashes_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ticket_description_hashes" ADD CONSTRAINT "ticket_description_hashes_connection_id_ticketing_connections_id_fk" FOREIGN KEY ("connection_id") REFERENCES "public"."ticketing_connections"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "team_ticketing" ADD CONSTRAINT "team_ticketing_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "team_ticketing" ADD CONSTRAINT "team_ticketing_connection_id_ticketing_connections_id_fk" FOREIGN KEY ("connection_id") REFERENCES "public"."ticketing_connections"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ticketing_connections" ADD CONSTRAINT "ticketing_connections_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "public"."teams"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_identities" ADD CONSTRAINT "user_identities_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_profile" ADD CONSTRAINT "user_profile_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -420,7 +427,7 @@ CREATE INDEX "epics_project" ON "epics" USING btree ("project_id","position");--
 CREATE INDEX "login_sessions_user" ON "login_sessions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "oauth_tokens_grant" ON "oauth_tokens" USING btree ("grant_id");--> statement-breakpoint
 CREATE INDEX "oauth_tokens_user" ON "oauth_tokens" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "projects_ticketing_connection" ON "projects" USING btree ("ticketing_connection_id");--> statement-breakpoint
+CREATE INDEX "team_ticketing_connection" ON "team_ticketing" USING btree ("connection_id");--> statement-breakpoint
 CREATE INDEX "projects_team" ON "projects" USING btree ("team_id");--> statement-breakpoint
 CREATE INDEX "question_messages_question" ON "question_messages" USING btree ("question_id","created_at");--> statement-breakpoint
 CREATE INDEX "spec_versions_spec" ON "spec_versions" USING btree ("spec_id","id");--> statement-breakpoint

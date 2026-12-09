@@ -237,7 +237,7 @@ export async function seedDemo(app: Container, teamId: string) {
 		provider: 'dry-run',
 		settings: { ticketUrlTemplate: 'https://tracker.example.com/browse/{key}' }
 	});
-	await app.connections.setProjectTicketing(project.key, { connectionId: connection.id }, actor);
+	await app.teamTicketing.configure(teamId, { connectionId: connection.id });
 
 	await createDemoEpic(project.key, STOREFRONT_FOUNDATION_DEMO, actor);
 

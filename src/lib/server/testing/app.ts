@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ConfigureTeamTicketingInput } from '#lib/shared/domain/schemas.ts';
 import { readConfig, type ServerConfig } from '../config.ts';
 import { createContainer, type Container } from '../container.ts';
 import { SECRET_KEY_ENV } from '../crypto/secrets.ts';
@@ -111,7 +112,7 @@ export async function testApp(
 
 export type TestApp = Awaited<ReturnType<typeof testApp>>['app'];
 
-/** Creates a connection and selects it for the project. Flat settings are split by field scope. */
+/** Creates a connection and selects it for the team of the project. Flat settings are split by field scope. */
 export async function connectProject(
 	app: TestApp,
 	projectKey: string,
@@ -130,18 +131,45 @@ export async function connectProject(
 				fields.some((f) => f.name === name && f.scope === scope)
 			)
 		);
+	const teamId = (await app.projects.get(projectKey)).teamId;
 	const connection = await app.connections.create({
+		teamId,
 		name: extra.name ?? `${provider} test`,
 		provider,
 		settings: pick('connection'),
 		secret: extra.secret ?? 'test-secret'
 	});
-	await app.connections.setProjectTicketing(
-		projectKey,
-		{ connectionId: connection.id, target: pick('project'), statusMapping: extra.statusMapping },
-		'test'
-	);
+	await app.teamTicketing.configure(teamId, {
+		connectionId: connection.id,
+		target: pick('project'),
+		statusMapping: extra.statusMapping
+	});
 	return connection;
+}
+
+export const teamIdOf = async (app: TestApp, projectKey: string) =>
+	(await app.projects.get(projectKey)).teamId;
+
+/** Changes some options of the ticketing of the project's team and keeps the rest. */
+export async function updateTicketing(
+	app: TestApp,
+	projectKey: string,
+	patch: Partial<ConfigureTeamTicketingInput>
+) {
+	const teamId = (await app.projects.get(projectKey)).teamId;
+	const current = await app.teamTicketing.get(teamId);
+	return await app.teamTicketing.configure(teamId, {
+		...current,
+		connectionId: current.connectionId!,
+		...patch
+	});
+}
+
+/** Creates a team owned by the test user, who sees it from then on. */
+export async function ownedTeam(app: TestApp, user: Viewer, name: string) {
+	const team = await app.teams.create(name);
+	setFallbackViewer((await app.users.viewerOf(user.userId))!);
+	return team;
 }
 
 export const TEST_ORIGIN = 'https://briefline.test';

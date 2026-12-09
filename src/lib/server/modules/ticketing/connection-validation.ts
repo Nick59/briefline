@@ -2,6 +2,7 @@ import { DomainError, InvalidInputError } from '../../core/errors.ts';
 import type { ProviderSetting } from '#lib/shared/domain/types.ts';
 import { SecretError } from '../../crypto/secrets.ts';
 import { TicketProviderError, type TicketProvider } from './provider.ts';
+import type { TicketProviderRegistry } from './registry.ts';
 
 /** Surfaces failures from an external system as a 502 with the provider's message. */
 export function asProviderFailure(error: unknown): DomainError {
@@ -37,4 +38,10 @@ export function validateFields(
 			throw new InvalidInputError(`${field.label} is required`);
 	}
 	return result;
+}
+
+export function requireProvider(registry: TicketProviderRegistry, id: string): TicketProvider {
+	const provider = registry.get(id);
+	if (!provider) throw new InvalidInputError(`Unknown ticket provider '${id}'`);
+	return provider;
 }

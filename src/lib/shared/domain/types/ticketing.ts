@@ -8,11 +8,12 @@ export interface MappedState {
 
 export type StatusMapping = Partial<Record<MappingKey, MappedState>>;
 
-export interface ProjectTicketing {
+/** The ticketing sync of a team. A project shows the one of its team, with a null connection when the team has none. */
+export interface TeamTicketing {
 	connectionId: string | null;
 	/** Provider of the selected connection. */
 	provider: string | null;
-	/** Project-level provider fields, such as a Plane project id. */
+	/** Target-level provider fields, such as a Plane project id. */
 	target: Record<string, string>;
 	statusMapping: StatusMapping;
 	autoSync: boolean;
@@ -31,6 +32,7 @@ export interface TicketingConnectionHeader {
 /** A configured account in an external ticketing system. The secret itself is never exposed. */
 export interface TicketingConnection {
 	id: string;
+	teamId: string;
 	name: string;
 	provider: string;
 	settings: Record<string, string>;

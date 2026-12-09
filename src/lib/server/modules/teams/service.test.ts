@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { TeamRepository } from './repository.ts';
 import { runAs, type Viewer } from '../../core/viewer.ts';
 import {
-	connectProject,
 	joinTeam,
 	newUser,
 	oauthLogin,
@@ -374,15 +373,6 @@ describe('moving a project between teams', () => {
 		await rejects(
 			as(ada, () => app.teams.moveProject('AA', other.id)),
 			404
-		);
-	});
-
-	it('refuses a project linked to a ticketing connection', async () => {
-		const { app, ada, team, as } = await withProject();
-		await as(ada, () => connectProject(app, 'AA', 'github', { repo: 'a/b' }));
-		await rejects(
-			as(ada, () => app.teams.moveProject('AA', team.id)),
-			409
 		);
 	});
 

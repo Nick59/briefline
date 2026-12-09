@@ -2,12 +2,14 @@
 	import CableIcon from '@lucide/svelte/icons/cable';
 	import type {
 		SecretSource,
+		TeamTicketing,
 		TicketingConnection,
 		TicketProviderInfo
 	} from '#lib/shared/domain/types.ts';
 	import type { Tone } from '#lib/shared/config/tokens/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
+	import { TeamTicketingCard } from '#lib/features/configure-ticketing/index.ts';
 	import {
 		ConnectionDialog,
 		TestConnectionButton
@@ -15,12 +17,14 @@
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
 
 	interface Props {
+		personalTeamId: string;
+		ticketing: TeamTicketing;
 		connections: TicketingConnection[];
 		providers: TicketProviderInfo[];
 		secretsAvailable: boolean;
 	}
 
-	let { connections, providers, secretsAvailable }: Props = $props();
+	let { personalTeamId, ticketing, connections, providers, secretsAvailable }: Props = $props();
 
 	const providerOf = (id: string) => providers.find((p) => p.id === id);
 	const secretBadge: Record<
@@ -35,11 +39,20 @@
 <div class="max-w-3xl space-y-8">
 	<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
 		<p class="text-sm text-muted-foreground">
-			Connections to GitHub, Jira, Linear, Plane and other systems. Each project selects one in its
-			settings and maps its statuses to the states of the external project.
+			Connections to GitHub, Jira, Linear, Plane and other systems. Each team selects one for all
+			its projects and maps their statuses to the states of the external project.
 		</p>
 		<ConnectionDialog {providers} {secretsAvailable} />
 	</div>
+
+	<TeamTicketingCard
+		teamId={personalTeamId}
+		title="Personal projects sync"
+		owner
+		{ticketing}
+		{providers}
+		{connections}
+	/>
 
 	{#if !secretsAvailable}
 		<p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
@@ -53,7 +66,7 @@
 	{#if connections.length === 0}
 		<EmptyState
 			title="No connections yet"
-			description="Create a connection, then select it in a project's settings to keep external tickets in step."
+			description="Create a connection, then select it in the settings of its team to keep external tickets in step."
 		>
 			{#snippet icon()}<CableIcon />{/snippet}
 			{#snippet action()}<ConnectionDialog {providers} {secretsAvailable} />{/snippet}
@@ -90,7 +103,7 @@
 								operation="delete_ticketing_connection"
 								input={{ connection: connection.id }}
 								what="connection {connection.name}"
-								consequence="Projects can no longer use it. A connection that projects still use cannot be deleted."
+								consequence="Teams can no longer use it. A connection that a team still syncs through cannot be deleted."
 							/>
 						</div>
 					</div>

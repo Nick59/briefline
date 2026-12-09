@@ -5,7 +5,7 @@ import { webhookProvider } from './providers/webhook.ts';
 import type { TicketContext } from './provider.ts';
 import { describe, expect, it } from 'vitest';
 import { hashDescription } from './description-hash.ts';
-import { connectProject, testApp, type FetchCall } from '../../testing/app.ts';
+import { connectProject, testApp, updateTicketing, type FetchCall } from '../../testing/app.ts';
 import { all, one, run } from '../../db/connection.ts';
 
 async function setup(respond: (call: FetchCall) => Response = () => Response.json({ id: 42 })) {
@@ -54,11 +54,7 @@ describe('task comment sync', () => {
 
 	it('respects autoSync being disabled', async () => {
 		const { app, calls } = await setup();
-		await app.connections.setProjectTicketing(
-			'SHOP',
-			{ connectionId: (await app.projects.get('SHOP')).ticketing.connectionId, autoSync: false },
-			'test'
-		);
+		await updateTicketing(app, 'SHOP', { autoSync: false });
 		await app.comments.add('SHOP-1', { body: 'Private' }, 'claude');
 		await app.ticketing.idle();
 		expect(calls).toEqual([]);
@@ -151,11 +147,7 @@ describe('task comment sync', () => {
 
 	it('does not publish descriptions when autoSync is disabled', async () => {
 		const { app, calls } = await setup();
-		await app.connections.setProjectTicketing(
-			'SHOP',
-			{ connectionId: (await app.projects.get('SHOP')).ticketing.connectionId, autoSync: false },
-			'test'
-		);
+		await updateTicketing(app, 'SHOP', { autoSync: false });
 		await app.tasks.update('SHOP-1', { description: 'Private' }, 'test');
 		await app.ticketing.idle();
 		expect(calls).toEqual([]);

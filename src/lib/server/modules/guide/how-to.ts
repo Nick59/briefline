@@ -106,9 +106,9 @@ Tools: add_spec, get_spec, update_spec, delete_spec, upload_attachment, list_att
 
 const TICKETS = `# External tickets
 
-Projects can link to Jira, GitHub, Linear, Plane or a webhook through a ticketing connection (set up in Settings; those tools are listed with /mcp?tools=all).
+A team can link all its projects to Jira, GitHub, Linear, Plane or a webhook through a ticketing connection (set up in Settings and in the team settings; those tools are listed with /mcp?tools=all).
 
-- With ticket sync on for the project, Briefline pushes automatically: epic and task changes and stage moves, new and edited task descriptions, task comments and cancellations. You do not call anything for this.
+- With ticket sync on for the team, Briefline pushes automatically: epic and task changes and stage moves, new and edited task descriptions, task comments and cancellations. You do not call anything for this.
 - With pulling on, status, title, description and new comments of linked tickets come back into Briefline on an interval.
 - Epics and tasks keep their linked ticket in externalRef.
 - find_tickets { query } matches a project key, epic key, task key, the key of a linked external ticket (SOFT1-693, #123) or a title, and returns the dashboard path of each hit.

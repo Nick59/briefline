@@ -83,12 +83,12 @@ export class ConnectionRepository {
 		await run(this.db, 'DELETE FROM ticketing_connections WHERE id = :id', { id });
 	}
 
-	/** Projects that select each connection, keyed by connection id. */
+	/** Projects synced through each connection, keyed by connection id. */
 	async usage(): Promise<Map<string, { key: string; name: string }[]>> {
 		const rows = await all<{ connection_id: string; key: string; name: string }>(
 			this.db,
-			`SELECT ticketing_connection_id AS connection_id, key, name FROM projects
-			 WHERE ticketing_connection_id IS NOT NULL AND ${inTeams('team_id')} ORDER BY name`
+			`SELECT t.connection_id, p.key, p.name FROM team_ticketing t JOIN projects p ON p.team_id = t.team_id
+			 WHERE ${inTeams('t.team_id')} ORDER BY p.name`
 		);
 		const usage = new Map<string, { key: string; name: string }[]>();
 		for (const { connection_id, key, name } of rows) {

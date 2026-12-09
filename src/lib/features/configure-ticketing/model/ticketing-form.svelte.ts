@@ -2,8 +2,8 @@ import { runOperation } from '#lib/shared/lib/run-operation.ts';
 import { MAPPING_KEYS, type MappingKey } from '#lib/shared/domain/constants.ts';
 import { suggestMapping } from '#lib/shared/domain/status-mapping.ts';
 import type {
-	Project,
 	StatusMapping,
+	TeamTicketing,
 	TicketingConnection,
 	TicketingProject,
 	TicketingState,
@@ -13,7 +13,8 @@ import type {
 export const NONE = 'none';
 
 export interface TicketingInputs {
-	project: Project;
+	teamId: string;
+	ticketing: TeamTicketing;
 	providers: TicketProviderInfo[];
 	connections: TicketingConnection[];
 }
@@ -63,9 +64,9 @@ export class TicketingFormModel {
 		];
 	}
 
-	/** Resets the form fields from the saved project settings. */
+	/** Resets the form fields from the saved team settings. */
 	sync() {
-		const ticketing = this.#inputs().project.ticketing;
+		const { ticketing } = this.#inputs();
 		this.connectionId = ticketing.connectionId ?? NONE;
 		this.target = { ...ticketing.target };
 		this.selection = Object.fromEntries(
@@ -100,7 +101,7 @@ export class TicketingFormModel {
 		const outcome = await runOperation<TicketingState[]>(
 			'list_ticketing_states',
 			{
-				project: this.#inputs().project.id,
+				team: this.#inputs().teamId,
 				connectionId: connection.id,
 				target: this.#cleanTarget()
 			},
@@ -155,7 +156,7 @@ export class TicketingFormModel {
 	}
 
 	#buildMapping(): StatusMapping {
-		const saved = this.#inputs().project.ticketing.statusMapping;
+		const saved = this.#inputs().ticketing.statusMapping;
 		const mapping: StatusMapping = {};
 		for (const key of MAPPING_KEYS) {
 			const id = this.selection[key];
@@ -169,23 +170,23 @@ export class TicketingFormModel {
 	async submit(event: SubmitEvent) {
 		event.preventDefault();
 		const { connection, provider } = this;
-		const projectId = this.#inputs().project.id;
+		const team = this.#inputs().teamId;
 		this.busy = true;
-		await runOperation(
-			'set_project_ticketing',
-			connection
-				? {
-						project: projectId,
+		await (connection
+			? runOperation(
+					'configure_team_ticketing',
+					{
+						team,
 						connectionId: connection.id,
 						target: this.#cleanTarget(),
 						statusMapping: provider?.supportsStates ? this.#buildMapping() : {},
 						autoSync: this.autoSync,
 						autoPull: provider?.supportsPull ? this.autoPull : false,
 						pullMinutes: Number(this.pullMinutes)
-					}
-				: { project: projectId, connectionId: null },
-			{ success: 'Ticketing saved' }
-		);
+					},
+					{ success: 'Ticketing saved' }
+				)
+			: runOperation('clear_team_ticketing', { team }, { success: 'Ticketing saved' }));
 		this.busy = false;
 	}
 }

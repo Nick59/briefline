@@ -78,16 +78,16 @@ describe('mcp', () => {
 			expect(all).toHaveLength(operations.filter((op) => !op.mcp?.excluded).length);
 		});
 
-		it('lists set_project_ticketing nowhere and refuses to call it', async () => {
+		it('lists configure_team_ticketing nowhere and refuses to call it', async () => {
 			const { app } = await testApp();
 			for (const allTools of [false, true])
-				expect((await list(allTools)).map((t) => t.name)).not.toContain('set_project_ticketing');
+				expect((await list(allTools)).map((t) => t.name)).not.toContain('configure_team_ticketing');
 			const result = await call(app, 'tools/call', {
-				name: 'set_project_ticketing',
-				arguments: { project: 'X' }
+				name: 'configure_team_ticketing',
+				arguments: { team: 'X', connectionId: 'Y' }
 			});
 			expect(result.error).toBeDefined();
-			expect(operationsByName.has('set_project_ticketing')).toBe(true);
+			expect(operationsByName.has('configure_team_ticketing')).toBe(true);
 		});
 
 		it('keeps hidden tools callable', async () => {
