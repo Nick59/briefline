@@ -1,64 +1,35 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
-	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
 	import { CreateTeamDialog } from '#lib/features/manage-team/index.ts';
+	import type { TeamSummary } from '../model/team-summary.ts';
+	import PersonalTeamCard from './PersonalTeamCard.svelte';
+	import TeamCard from './TeamCard.svelte';
 
-	interface Team {
-		id: string;
-		name: string;
-		role: 'owner' | 'member';
-		memberCount: number;
-		isPersonal: boolean;
-	}
-
-	let { teams }: { teams: Team[] } = $props();
-	const hasSharedTeam = $derived(teams.some((team) => !team.isPersonal));
+	let { teams }: { teams: TeamSummary[] } = $props();
+	const personal = $derived(teams.find((team) => team.isPersonal));
+	const shared = $derived(teams.filter((team) => !team.isPersonal));
 </script>
 
 <div class="max-w-5xl space-y-6">
 	<PageHeader title="Teams">
+		{#snippet description()}Teams share projects and ticketing sync with the people you invite.{/snippet}
 		{#snippet actions()}<CreateTeamDialog />{/snippet}
 	</PageHeader>
-	{#if teams.length === 0}
-		<EmptyState title="No teams" />
-	{:else}
-		<ul class="divide-y rounded-xl border bg-card">
-			{#each teams as team (team.id)}
-				<li data-testid="team">
-					{#if team.isPersonal}
-						<div
-							class="flex cursor-default items-center justify-between gap-3 p-3 opacity-60"
-							aria-disabled="true"
-							title="Your personal team is private: it cannot be opened or shared"
-						>
-							<div class="min-w-0">
-								<p class="text-sm font-medium">Personal</p>
-								<p class="text-xs text-muted-foreground">Only you</p>
-							</div>
-							<ToneBadge tone="neutral">private</ToneBadge>
-						</div>
-					{:else}
-						<a
-							href={resolve('/teams/[team]', { team: team.id })}
-							class="flex items-center justify-between gap-3 p-3 transition-colors hover:bg-muted/50"
-						>
-							<span class="min-w-0 truncate text-sm font-medium">{team.name}</span>
-							<span class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-								<ToneBadge tone={team.role === 'owner' ? 'status-done' : 'neutral'}
-									>{team.role}</ToneBadge
-								>
-								{team.memberCount}
-								{team.memberCount === 1 ? 'member' : 'members'}
-							</span>
-						</a>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		{#if !hasSharedTeam}
-			<EmptyState title="No shared teams yet" />
-		{/if}
-	{/if}
+	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+		{#if personal}<PersonalTeamCard team={personal} />{/if}
+		{#each shared as team (team.id)}
+			<TeamCard {team} />
+		{/each}
+		<CreateTeamDialog>
+			{#snippet trigger({ props })}
+				<button
+					{...props}
+					class="flex min-h-24 items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors outline-none hover:border-foreground/20 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring"
+				>
+					<PlusIcon class="size-4" />Create a team
+				</button>
+			{/snippet}
+		</CreateTeamDialog>
+	</div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.js';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
@@ -6,6 +7,7 @@
 	import { Field } from '#lib/shared/ui/field/index.ts';
 	import { postAction } from '../model/post-action.ts';
 
+	let { trigger }: { trigger?: Snippet<[{ props: Record<string, unknown> }]> } = $props();
 	let open = $state(false);
 	let name = $state('');
 	let busy = $state(false);
@@ -22,7 +24,11 @@
 <Dialog.Root bind:open onOpenChange={(value) => value && (name = '')}>
 	<Dialog.Trigger>
 		{#snippet child({ props })}
-			<Button {...props}><PlusIcon />New team</Button>
+			{#if trigger}
+				{@render trigger({ props })}
+			{:else}
+				<Button {...props}><PlusIcon />New team</Button>
+			{/if}
 		{/snippet}
 	</Dialog.Trigger>
 	<Dialog.Content class="sm:max-w-md">
