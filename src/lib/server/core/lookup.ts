@@ -1,21 +1,20 @@
-import type { Epic, Project, Task } from '#lib/shared/domain/types.ts';
-import type { Repositories } from './deps.ts';
 import { NotFoundError } from './errors.ts';
+import { currentViewer, viewerTeams } from './viewer.ts';
 
-export function requireProject(repos: Repositories, idOrKey: string): Project {
-	const project = repos.projects.find(idOrKey);
-	if (!project) throw new NotFoundError('Project', idOrKey);
-	return project;
-}
+/** Identity's answer to "which team is this user's personal one". */
+export type PersonalTeamLookup = (userId: string) => Promise<string | undefined>;
 
-export function requireEpic(repos: Repositories, idOrKey: string): Epic {
-	const epic = repos.epics.find(idOrKey);
-	if (!epic) throw new NotFoundError('Epic', idOrKey);
-	return epic;
-}
-
-export function requireTask(repos: Repositories, idOrKey: string): Task {
-	const task = repos.tasks.find(idOrKey);
-	if (!task) throw new NotFoundError('Task', idOrKey);
-	return task;
+/** The team a new project or connection goes to: the one asked for when the viewer belongs to it, else their personal team. */
+export async function requireTeam(
+	personalTeam: PersonalTeamLookup,
+	teamId?: string | null
+): Promise<string> {
+	const teams = viewerTeams();
+	if (teamId) {
+		if (teams && !teams.includes(teamId)) throw new NotFoundError('Team', teamId);
+		return teamId;
+	}
+	const personal = await personalTeam(currentViewer().userId);
+	if (!personal) throw new NotFoundError('Team', 'personal');
+	return personal;
 }

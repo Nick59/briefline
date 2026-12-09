@@ -2,14 +2,15 @@ import { createReadStream, existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { toFailure } from '../api/execute.ts';
 import { InvalidInputError } from '../core/errors.ts';
+import { currentViewer } from '../core/viewer.ts';
 import type { Container } from '../container.ts';
 import { MAX_ATTACHMENT_BYTES } from '../modules/attachments/service.ts';
 import { errorResponse } from './responses.ts';
 
 const TARGET_TYPES = ['project', 'task', 'spec'] as const;
 
-export function serveAttachment({ attachments }: Container, id: string): Response {
-	const attachment = attachments.find(id);
+export async function serveAttachment({ attachments }: Container, id: string): Promise<Response> {
+	const attachment = await attachments.find(id);
 	if (!attachment || !existsSync(attachments.path(id))) {
 		return errorResponse(404, 'not_found', `Attachment '${id}' was not found`);
 	}
@@ -49,13 +50,13 @@ export async function uploadFromForm(app: Container, request: Request): Promise<
 				`The file is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`
 			);
 		}
-		const result = app.attachments.upload(
+		const result = await app.attachments.upload(
 			{
 				target: { type, id: targetId },
 				filename: file.name,
 				data: new Uint8Array(await file.arrayBuffer())
 			},
-			app.profile.dashboardActor()
+			currentViewer().name
 		);
 		return Response.json(result, { status: 201 });
 	} catch (error) {

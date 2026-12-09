@@ -34,6 +34,25 @@ export default defineConfig(
 		}
 	},
 	{
+		// Server code is async end to end; a missed await is not a type error in a condition or a spread.
+		files: ['**/*.ts', '**/*.svelte', '**/*.svelte.ts'],
+		languageOptions: {
+			parserOptions: {
+				projectService: { allowDefaultProject: ['drizzle.config.ts'] },
+				extraFileExtensions: ['.svelte'],
+				parser: ts.parser
+			}
+		},
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'error',
+			'@typescript-eslint/no-misused-promises': [
+				'error',
+				{ checksVoidReturn: { attributes: false } }
+			],
+			'@typescript-eslint/await-thenable': 'error'
+		}
+	},
+	{
 		rules: {
 			'@typescript-eslint/no-unused-vars': [
 				'error',

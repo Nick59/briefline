@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { authorLabel } from '#lib/shared/domain/actors.ts';
+	import type { Author } from '#lib/shared/domain/types.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -13,7 +15,7 @@
 
 	interface Props {
 		specs: SpecSummary[];
-		approval?: { approvedAt: string | null; approvedBy: string | null };
+		approval?: { approvedAt: string | null; approvedBy: Author | null };
 		selected: Spec | null;
 		owner: { type: 'epic' | 'task'; id: string };
 		/** Labels such as task keys, for specs that belong to another owner. */
@@ -47,7 +49,7 @@
 			{#if approval.approvedAt}
 				<span
 					class="flex items-center gap-1 text-xs text-muted-foreground"
-					title={`Approved by ${approval.approvedBy}`}
+					title={`Approved by ${authorLabel(approval.approvedBy)}`}
 					><CheckIcon class="size-3.5" />Specs approved</span
 				>
 			{:else}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { testApp } from '../../testing/app.ts';
 import { HOW_TO_TOPICS, MCP_INSTRUCTIONS, howTo } from './how-to.ts';
 
-const call = (input: object) =>
-	execute(testApp().app, operationsByName.get('how_to')!, input, { actor: 'claude' });
+const call = async (input: object) =>
+	execute((await testApp()).app, operationsByName.get('how_to')!, input, { actor: 'claude' });
 
 const visible = new Set(
 	[...operationsByName.values()]

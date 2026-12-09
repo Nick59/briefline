@@ -33,7 +33,7 @@ interface Transition {
 
 function request(ctx: ProviderContext, path: string, init: RequestInit = {}) {
 	const base = requireSetting(ctx, 'baseUrl').replace(/\/+$/, '');
-	const email = ctx.settings.email?.trim() || ctx.env.JIRA_EMAIL;
+	const email = ctx.settings.email?.trim();
 	if (!email) throw new TicketProviderError('Missing Jira account email');
 	const auth = Buffer.from(`${email}:${requireSecret(ctx)}`).toString('base64');
 	return providerFetch(ctx, 'Jira', `${base}${path}`, {
@@ -49,7 +49,7 @@ function request(ctx: ProviderContext, path: string, init: RequestInit = {}) {
 
 async function currentStatusId(ctx: TicketContext, key: string): Promise<string | undefined> {
 	const response = await request(ctx, `/rest/api/2/issue/${key}?fields=status`);
-	await expectOk(response, 'Jira get issue', ctx);
+	expectOk(response, 'Jira get issue');
 	const body = (await response.json()) as { fields?: { status?: { id: string } } };
 	return body.fields?.status?.id;
 }
@@ -71,10 +71,9 @@ export const jiraProvider: TicketProvider = {
 		{
 			name: 'email',
 			label: 'Account email',
-			required: false,
+			required: true,
 			scope: 'connection',
-			placeholder: 'you@example.com',
-			help: 'Falls back to the JIRA_EMAIL environment variable.'
+			placeholder: 'you@example.com'
 		},
 		{
 			name: 'projectKey',
@@ -93,21 +92,19 @@ export const jiraProvider: TicketProvider = {
 			help: 'Used only when the Done row of the status mapping is not set.'
 		}
 	],
-	envVars: ['JIRA_EMAIL', 'JIRA_API_TOKEN'],
 	secretLabel: 'API token',
-	secretEnvVar: 'JIRA_API_TOKEN',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		return settings.baseUrl ? `${settings.baseUrl.replace(/\/+$/, '')}/browse/${ref.key}` : null;
 	},
 	async testConnection(ctx) {
 		const response = await request(ctx, '/rest/api/2/myself');
-		await expectOk(response, 'Jira check', ctx);
+		expectOk(response, 'Jira check');
 	},
 	async listStates(ctx) {
 		const key = encodeURIComponent(requireSetting(ctx, 'projectKey'));
 		const response = await request(ctx, `/rest/api/2/project/${key}/statuses`);
-		await expectOk(response, 'Jira list statuses', ctx);
+		expectOk(response, 'Jira list statuses');
 		const types = (await response.json()) as {
 			statuses: { id: string; name: string; statusCategory?: { key: string } }[];
 		}[];
@@ -128,7 +125,7 @@ export const jiraProvider: TicketProvider = {
 			ctx,
 			`/rest/api/2/issue/${key}?fields=summary,description,status,comment`
 		);
-		await expectOk(response, 'Jira get issue', ctx);
+		expectOk(response, 'Jira get issue');
 		const { fields } = (await response.json()) as {
 			fields: {
 				summary: string;
@@ -170,7 +167,7 @@ export const jiraProvider: TicketProvider = {
 		if (comment.body === null && response.status === 404) return null;
 		if (comment.body !== null && comment.remoteId && [404, 405, 501].includes(response.status))
 			return jiraProvider.syncComment!(ctx, { ...comment, remoteId: null });
-		await expectOk(response, 'Jira comment sync', ctx);
+		expectOk(response, 'Jira comment sync');
 		if (comment.body === null) return null;
 		const data = (await response.json()) as { id: string };
 		return data.id;
@@ -181,14 +178,14 @@ export const jiraProvider: TicketProvider = {
 			method: 'PUT',
 			body: JSON.stringify({ fields: { description: markdown } })
 		});
-		await expectOk(response, 'Jira description update', ctx);
+		expectOk(response, 'Jira description update');
 	},
 	async push(ctx, update) {
 		const key = encodeURIComponent(ctx.ref.key);
 		let note: string | undefined;
 		let skipMove = false;
 		const response = await request(ctx, `/rest/api/2/issue/${key}/transitions`);
-		await expectOk(response, 'Jira list transitions', ctx);
+		expectOk(response, 'Jira list transitions');
 		const { transitions } = (await response.json()) as { transitions: Transition[] };
 
 		let transition: Transition | undefined;
@@ -212,14 +209,14 @@ export const jiraProvider: TicketProvider = {
 				method: 'POST',
 				body: JSON.stringify({ transition: { id: transition.id } })
 			});
-			await expectOk(moved, 'Jira transition', ctx);
+			expectOk(moved, 'Jira transition');
 		}
 		if (update.comment) {
 			const commented = await request(ctx, `/rest/api/2/issue/${key}/comment`, {
 				method: 'POST',
 				body: JSON.stringify({ body: update.comment })
 			});
-			await expectOk(commented, 'Jira comment', ctx);
+			expectOk(commented, 'Jira comment');
 		}
 		return { note };
 	}

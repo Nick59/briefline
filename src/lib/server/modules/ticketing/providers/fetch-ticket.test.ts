@@ -4,17 +4,17 @@ import type { RemoteTicket } from '../provider.ts';
 
 const UUID = '3f1c2a5e-1111-4222-8333-444455556666';
 
-function fetchRemote(
+async function fetchRemote(
 	provider: string,
 	settings: Record<string, string>,
 	ref: string,
 	respond: (call: FetchCall) => Response,
 	env: Record<string, string> = {}
 ) {
-	const { app, calls } = testApp(env, respond);
-	app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
-	connectProject(app, 'PMA', provider, settings, { secret: undefined });
-	const resolved = app.connections.forProject(app.projects.get('PMA'))!;
+	const { app, calls } = await testApp(env, respond);
+	await app.projects.create({ key: 'PMA', name: 'PM' }, 'test');
+	await connectProject(app, 'PMA', provider, settings, { secret: undefined });
+	const resolved = (await app.connections.forProject(await app.projects.get('PMA')))!;
 	const run = (): Promise<RemoteTicket> =>
 		resolved.provider.fetchTicket!({
 			...resolved.context,
@@ -26,7 +26,7 @@ function fetchRemote(
 
 describe('fetchTicket', () => {
 	it('reads a GitHub issue and its comments', async () => {
-		const { run, calls } = fetchRemote(
+		const { run, calls } = await fetchRemote(
 			'github',
 			{ repo: 'acme/shop' },
 			'#7',
@@ -51,7 +51,7 @@ describe('fetchTicket', () => {
 	});
 
 	it('reads a Jira issue with its status category', async () => {
-		const { run, calls } = fetchRemote(
+		const { run, calls } = await fetchRemote(
 			'jira',
 			{ baseUrl: 'https://jira.example.com', email: 'a@b.c' },
 			'SHOP-1',
@@ -82,7 +82,7 @@ describe('fetchTicket', () => {
 	});
 
 	it('reads a Linear issue with one GraphQL request', async () => {
-		const { run, calls } = fetchRemote(
+		const { run, calls } = await fetchRemote(
 			'linear',
 			{},
 			'ENG-3',
@@ -113,7 +113,7 @@ describe('fetchTicket', () => {
 	});
 
 	it('throws on a Linear GraphQL error', async () => {
-		const { run } = fetchRemote(
+		const { run } = await fetchRemote(
 			'linear',
 			{},
 			'ENG-3',
@@ -129,7 +129,7 @@ describe('fetchTicket', () => {
 		});
 
 	it('reads a Plane work item with an expanded state', async () => {
-		const { run, calls } = plane((call) =>
+		const { run, calls } = await plane((call) =>
 			call.url.includes('/comments/')
 				? Response.json({
 						results: [
@@ -161,7 +161,7 @@ describe('fetchTicket', () => {
 	});
 
 	it('resolves the group from the states list when the state is a plain id', async () => {
-		const { run } = plane((call) =>
+		const { run } = await plane((call) =>
 			call.url.includes('/comments/')
 				? Response.json({ results: [] })
 				: call.url.endsWith('/states/')
@@ -172,12 +172,12 @@ describe('fetchTicket', () => {
 	});
 
 	it('throws on a Plane rate limit', async () => {
-		const { run } = plane(() => new Response('slow down', { status: 429 }));
+		const { run } = await plane(() => new Response('slow down', { status: 429 }));
 		await expect(run()).rejects.toThrow('rate limit');
 	});
 
-	it('is not offered by the webhook and dry-run providers', () => {
-		const { app } = testApp();
+	it('is not offered by the webhook and dry-run providers', async () => {
+		const { app } = await testApp();
 		const pull = Object.fromEntries(app.ticketing.providers().map((p) => [p.id, p.supportsPull]));
 		expect(pull).toEqual({
 			github: true,

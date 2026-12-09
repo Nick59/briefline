@@ -2,8 +2,10 @@
 	import TicketIcon from '@lucide/svelte/icons/ticket';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import type { ExternalRef } from '#lib/shared/domain/types.ts';
+	import { httpUrlOrNull } from '#lib/shared/lib/http-url.ts';
 
 	let { ref, url }: { ref: ExternalRef; url: string | null } = $props();
+	const href = $derived(httpUrlOrNull(url));
 </script>
 
 {#snippet content()}
@@ -11,9 +13,9 @@
 	<span class="font-medium">{ref.provider}</span>
 {/snippet}
 
-{#if url}
+{#if href}
 	<a
-		href={url}
+		{href}
 		target="_blank"
 		rel="noopener noreferrer"
 		class="inline-flex h-6 items-center gap-1.5 rounded-md border bg-card px-2 text-xs transition-colors hover:bg-accent"

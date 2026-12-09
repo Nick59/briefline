@@ -1,12 +1,22 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { execute } from '../../api/execute.ts';
-import { operationsByName } from '../../api/operations.ts';
+import { operationsByName } from '../../api/operations/index.ts';
 import { handleMcp } from '../../mcp/handler.ts';
 import { serveAttachment, uploadFromForm } from '../../http/attachments.ts';
 import { SYNC_TRIGGERS } from '../ticketing/service.ts';
 import { testApp } from '../../testing/app.ts';
-import { detectImageMime, MAX_ATTACHMENT_BYTES, sanitizeFilename } from './service.ts';
+import {
+	detectImageMime,
+	MAX_ATTACHMENT_BYTES,
+	ORPHAN_MIN_AGE_MS,
+	sanitizeFilename
+} from './service.ts';
+
+const age = (path: string) => {
+	const old = new Date(Date.now() - ORPHAN_MIN_AGE_MS - 1000);
+	utimesSync(path, old, old);
+};
 
 const PNG = Buffer.concat([
 	Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -14,12 +24,12 @@ const PNG = Buffer.concat([
 ]);
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
-function setup() {
-	const ctx = testApp();
+async function setup() {
+	const ctx = await testApp();
 	const { app } = ctx;
-	app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
-	app.epics.create('SHOP', { title: 'Checkout', tasks: [{ title: 'One' }] }, 'test');
-	const spec = app.specs.createForProject('SHOP', { title: 'Plan', content: '' }, 'test');
+	await app.projects.create({ key: 'shop', name: 'Shop' }, 'test');
+	await app.epics.create('SHOP', { title: 'Checkout', tasks: [{ title: 'One' }] }, 'test');
+	const spec = await app.specs.createForProject('SHOP', { title: 'Plan', content: '' }, 'test');
 	return { ...ctx, spec };
 }
 
@@ -42,9 +52,9 @@ describe('image detection', () => {
 });
 
 describe('attachment service', () => {
-	it('stores the file and returns embeddable markdown', () => {
-		const { app } = setup();
-		const result = app.attachments.upload(
+	it('stores the file and returns embeddable markdown', async () => {
+		const { app } = await setup();
+		const result = await app.attachments.upload(
 			{ target: { type: 'task', id: 'SHOP-1' }, filename: 'shot [1].png', data: PNG },
 			'nick'
 		);
@@ -55,64 +65,72 @@ describe('attachment service', () => {
 			mime: 'image/png'
 		});
 		expect(readFileSync(app.attachments.path(result.id))).toEqual(PNG);
-		expect(app.attachments.list({ type: 'task', id: 'SHOP-1' })).toHaveLength(1);
-		expect(app.attachments.list({ type: 'project', id: 'SHOP' })).toHaveLength(0);
+		expect(await app.attachments.list({ type: 'task', id: 'SHOP-1' })).toHaveLength(1);
+		expect(await app.attachments.list({ type: 'project', id: 'SHOP' })).toHaveLength(0);
 	});
 
-	it('rejects svg, text, a spoofed type, empty files and oversized files', () => {
-		const { app } = setup();
+	it('rejects svg, text, a spoofed type, empty files and oversized files', async () => {
+		const { app } = await setup();
 		const target = { type: 'project', id: 'SHOP' } as const;
 		for (const data of [SVG, Buffer.from('plain text'), Buffer.alloc(0)]) {
-			expect(() => app.attachments.upload({ target, filename: 'a.png', data }, 'n')).toThrow(
-				/image|empty/
-			);
+			await expect(
+				app.attachments.upload({ target, filename: 'a.png', data }, 'n')
+			).rejects.toThrow(/image|empty/);
 		}
 		const big = Buffer.concat([PNG, Buffer.alloc(MAX_ATTACHMENT_BYTES)]);
-		expect(() => app.attachments.upload({ target, filename: 'a.png', data: big }, 'n')).toThrow(
-			/larger/
-		);
+		await expect(
+			app.attachments.upload({ target, filename: 'a.png', data: big }, 'n')
+		).rejects.toThrow(/larger/);
 	});
 
-	it('removes files after the owner is deleted, and on delete', () => {
-		const { app, spec } = setup();
-		const up = (type: 'project' | 'task' | 'spec', id: string) =>
-			app.attachments.upload({ target: { type, id }, filename: 'a.png', data: PNG }, 'n').id;
-		const taskFile = up('task', 'SHOP-1');
-		const specFile = up('spec', spec.id);
-		const projectFile = up('project', 'SHOP');
-		const deletable = up('project', 'SHOP');
+	it('removes files after the owner is deleted, and on delete', async () => {
+		const { app, spec } = await setup();
+		const up = async (type: 'project' | 'task' | 'spec', id: string) =>
+			(await app.attachments.upload({ target: { type, id }, filename: 'a.png', data: PNG }, 'n'))
+				.id;
+		const taskFile = await up('task', 'SHOP-1');
+		const specFile = await up('spec', spec.id);
+		const projectFile = await up('project', 'SHOP');
+		const deletable = await up('project', 'SHOP');
 		const exists = (id: string) => existsSync(app.attachments.path(id));
+		for (const id of [taskFile, specFile, projectFile]) age(app.attachments.path(id));
 
-		app.attachments.delete(deletable, 'n');
+		await app.attachments.delete(deletable, 'n');
 		expect(exists(deletable)).toBe(false);
 
-		app.specs.delete(spec.id, 'n');
+		await app.specs.delete(spec.id, 'n');
 		expect([exists(specFile), exists(taskFile), exists(projectFile)]).toEqual([false, true, true]);
-		app.tasks.delete('SHOP-1', 'n');
+		await app.tasks.delete('SHOP-1', 'n');
 		expect([exists(taskFile), exists(projectFile)]).toEqual([false, true]);
-		app.projects.delete('SHOP');
+		await app.projects.delete('SHOP');
 		expect(exists(projectFile)).toBe(false);
 	});
 
-	it('sweepOrphans removes files without a row and keeps the others', () => {
-		const { app } = setup();
-		const kept = app.attachments.upload(
-			{ target: { type: 'project', id: 'SHOP' }, filename: 'a.png', data: PNG },
-			'n'
+	it('sweepOrphans removes old files without a row and keeps recent ones and those with a row', async () => {
+		const { app } = await setup();
+		const kept = (
+			await app.attachments.upload(
+				{ target: { type: 'project', id: 'SHOP' }, filename: 'a.png', data: PNG },
+				'n'
+			)
 		).id;
 		const orphan = app.attachments.path('orphan');
+		const fresh = app.attachments.path('fresh-upload');
 		writeFileSync(orphan, 'x');
-		app.attachments.sweepOrphans();
+		writeFileSync(fresh, 'x');
+		age(orphan);
+		await app.attachments.sweepOrphans();
 		expect(existsSync(orphan)).toBe(false);
+		expect(existsSync(fresh)).toBe(true);
 		expect(existsSync(app.attachments.path(kept))).toBe(true);
 	});
 });
 
 describe('attachment operations', () => {
 	it('uploads, lists and deletes over the operations', async () => {
-		const { app } = setup();
-		const run = (name: string, input: object) =>
-			execute(app, operationsByName.get(name)!, input, { actor: 'claude' }) as Promise<
+		const { app } = await setup();
+		const run = async (name: string, input: object) =>
+			(await execute(app, operationsByName.get(name)!, input, { actor: 'claude' })) as Promise<
 				Record<string, unknown> & { id: string; markdown: string }
 			>;
 		const up = await run('upload_attachment', {
@@ -137,7 +155,7 @@ describe('attachment operations', () => {
 	});
 
 	it('uploads through an MCP tool call', async () => {
-		const { app } = setup();
+		const { app } = await setup();
 		const reply = (await handleMcp(
 			app,
 			{
@@ -165,16 +183,16 @@ interface McpResult {
 }
 
 describe('get_attachment', () => {
-	const mcp = (app: ReturnType<typeof setup>['app'], name: string, args: object) =>
-		handleMcp(
+	const mcp = async (app: Awaited<ReturnType<typeof setup>>['app'], name: string, args: object) =>
+		(await handleMcp(
 			app,
 			{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
 			'claude'
-		) as Promise<{ result: McpResult }>;
+		)) as Promise<{ result: McpResult }>;
 
 	it('returns an image block over MCP and base64 data over operations', async () => {
-		const { app } = setup();
-		const { id } = app.attachments.upload(
+		const { app } = await setup();
+		const { id } = await app.attachments.upload(
 			{ target: { type: 'task', id: 'SHOP-1' }, filename: 'a.png', data: PNG },
 			'n'
 		);
@@ -196,8 +214,8 @@ describe('get_attachment', () => {
 	});
 
 	it('is not_found for an unknown id and a missing file', async () => {
-		const { app } = setup();
-		const { id } = app.attachments.upload(
+		const { app } = await setup();
+		const { id } = await app.attachments.upload(
 			{ target: { type: 'task', id: 'SHOP-1' }, filename: 'a.png', data: PNG },
 			'n'
 		);
@@ -209,7 +227,7 @@ describe('get_attachment', () => {
 	});
 
 	it('lists list_attachments in tools/list', async () => {
-		const { app } = setup();
+		const { app } = await setup();
 		const { result } = (await handleMcp(
 			app,
 			{ jsonrpc: '2.0', id: 1, method: 'tools/list' },
@@ -223,12 +241,12 @@ describe('get_attachment', () => {
 
 describe('attachment http', () => {
 	it('serves the bytes with safe headers and 404s for unknown ids', async () => {
-		const { app } = setup();
-		const { id } = app.attachments.upload(
+		const { app } = await setup();
+		const { id } = await app.attachments.upload(
 			{ target: { type: 'project', id: 'SHOP' }, filename: 'shot ü.png', data: PNG },
 			'n'
 		);
-		const res = serveAttachment(app, id);
+		const res = await serveAttachment(app, id);
 		expect(res.status).toBe(200);
 		expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG);
 		expect(res.headers.get('content-type')).toBe('image/png');
@@ -238,18 +256,18 @@ describe('attachment http', () => {
 		expect(res.headers.get('content-disposition')).toBe(
 			"inline; filename*=UTF-8''shot%20%C3%BC.png"
 		);
-		expect(serveAttachment(app, 'nope').status).toBe(404);
-		expect(serveAttachment(app, '../../etc/passwd').status).toBe(404);
+		expect((await serveAttachment(app, 'nope')).status).toBe(404);
+		expect((await serveAttachment(app, '../../etc/passwd')).status).toBe(404);
 	});
 
 	it('accepts a multipart upload and rejects a non-image', async () => {
-		const { app } = setup();
-		const post = (file: Blob, name: string) => {
+		const { app } = await setup();
+		const post = async (file: Blob, name: string) => {
 			const form = new FormData();
 			form.set('file', file, name);
 			form.set('targetType', 'task');
 			form.set('targetId', 'SHOP-1');
-			return uploadFromForm(
+			return await uploadFromForm(
 				app,
 				new Request('http://x/attachments', { method: 'POST', body: form })
 			);
@@ -263,19 +281,19 @@ describe('attachment http', () => {
 });
 
 describe('attachment activity', () => {
-	const entries = (app: ReturnType<typeof setup>['app'], action: string) =>
-		app.activity.list({ project: 'SHOP' }).items.filter((i) => i.action === action);
+	const entries = async (app: Awaited<ReturnType<typeof setup>>['app'], action: string) =>
+		(await app.activity.list({ project: 'SHOP' })).items.filter((i) => i.action === action);
 	const up = (
-		app: ReturnType<typeof setup>['app'],
+		app: Awaited<ReturnType<typeof setup>>['app'],
 		type: 'project' | 'task' | 'spec',
 		id: string
 	) => app.attachments.upload({ target: { type, id }, filename: 'shot.png', data: PNG }, 'claude');
 
-	it('records an upload on a task with its ids and message', () => {
-		const { app } = setup();
-		const task = app.tasks.get('SHOP-1');
-		const result = up(app, 'task', 'SHOP-1');
-		const [entry] = entries(app, 'attachment.added');
+	it('records an upload on a task with its ids and message', async () => {
+		const { app } = await setup();
+		const task = await app.tasks.get('SHOP-1');
+		const result = await up(app, 'task', 'SHOP-1');
+		const [entry] = await entries(app, 'attachment.added');
 		expect(entry).toMatchObject({
 			actor: 'claude',
 			taskId: task.id,
@@ -293,26 +311,30 @@ describe('attachment activity', () => {
 		});
 	});
 
-	it('records uploads on a spec and on a project', () => {
-		const { app, spec } = setup();
-		up(app, 'spec', spec.id);
-		up(app, 'project', 'SHOP');
-		const messages = entries(app, 'attachment.added').map((i) => i.message);
+	it('records uploads on a spec and on a project', async () => {
+		const { app, spec } = await setup();
+		await up(app, 'spec', spec.id);
+		await up(app, 'project', 'SHOP');
+		const messages = (await entries(app, 'attachment.added')).map((i) => i.message);
 		expect(messages).toContain('Added image “shot.png” to spec “Plan”');
 		expect(messages).toContain('Added image “shot.png” to project');
 	});
 
-	it('records a task spec under its task and epic', () => {
-		const { app } = setup();
-		const task = app.tasks.get('SHOP-1');
-		const taskSpec = app.specs.createForTask('SHOP-1', { title: 'Notes', content: '' }, 'test');
-		up(app, 'spec', taskSpec.id);
-		const [entry] = entries(app, 'attachment.added');
+	it('records a task spec under its task and epic', async () => {
+		const { app } = await setup();
+		const task = await app.tasks.get('SHOP-1');
+		const taskSpec = await app.specs.createForTask(
+			'SHOP-1',
+			{ title: 'Notes', content: '' },
+			'test'
+		);
+		await up(app, 'spec', taskSpec.id);
+		const [entry] = await entries(app, 'attachment.added');
 		expect(entry).toMatchObject({ taskId: task.id, epicId: task.epicId, data: { key: 'SHOP-1' } });
 	});
 
 	it('records uploads through the multipart route', async () => {
-		const { app } = setup();
+		const { app } = await setup();
 		const form = new FormData();
 		form.set('targetType', 'task');
 		form.set('targetId', 'SHOP-1');
@@ -322,19 +344,19 @@ describe('attachment activity', () => {
 			new Request('http://x/attachments', { method: 'POST', body: form })
 		);
 		expect(res.status).toBe(201);
-		expect(entries(app, 'attachment.added')[0].message).toContain('“drop.png”');
+		expect((await entries(app, 'attachment.added'))[0].message).toContain('“drop.png”');
 	});
 
 	it('records delete_attachment over the operations', async () => {
-		const { app } = setup();
-		const { id } = up(app, 'task', 'SHOP-1');
+		const { app } = await setup();
+		const { id } = await up(app, 'task', 'SHOP-1');
 		await execute(
 			app,
 			operationsByName.get('delete_attachment')!,
 			{ attachment: id },
 			{ actor: 'claude' }
 		);
-		const [entry] = entries(app, 'attachment.deleted');
+		const [entry] = await entries(app, 'attachment.deleted');
 		expect(entry).toMatchObject({
 			actor: 'claude',
 			message: 'Removed image “shot.png” from SHOP-1 “One”',
@@ -342,11 +364,11 @@ describe('attachment activity', () => {
 		});
 	});
 
-	it('records nothing when the owner is deleted', () => {
-		const { app } = setup();
-		up(app, 'task', 'SHOP-1');
-		app.tasks.delete('SHOP-1', 'n');
-		expect(entries(app, 'attachment.deleted')).toEqual([]);
+	it('records nothing when the owner is deleted', async () => {
+		const { app } = await setup();
+		await up(app, 'task', 'SHOP-1');
+		await app.tasks.delete('SHOP-1', 'n');
+		expect(await entries(app, 'attachment.deleted')).toEqual([]);
 	});
 
 	it('does not trigger ticket sync', () => {

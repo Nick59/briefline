@@ -6,4 +6,4 @@
 </script>
 
 <svelte:head><title>Setup · Settings · Briefline</title></svelte:head>
-<DocsPage origin={data.origin} operations={data.operations} tokenRequired={data.tokenRequired} />
+<DocsPage origin={data.origin} operations={data.operations} />

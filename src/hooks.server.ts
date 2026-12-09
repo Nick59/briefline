@@ -1,22 +1,66 @@
 import { redirect } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit/hooks';
-import { isAuthorized } from '#lib/server/http/auth.ts';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { runAs } from '#lib/server/core/viewer.ts';
 import { errorResponse } from '#lib/server/http/responses.ts';
-import { isValidSession, SESSION_COOKIE } from '#lib/server/http/session.ts';
-import { apiToken } from '#lib/server/runtime.ts';
+import { bearerViewer, sessionViewer, unauthorized } from '#lib/server/http/principal.ts';
+import { baseUrl, startApp } from '#lib/server/runtime.ts';
 
 const isMachineEndpoint = (path: string) => path.startsWith('/api/') || path === '/mcp';
 
-export const handle: Handle = async ({ event, resolve }) => {
-	const token = apiToken();
+// OAuth clients are programs without a browser session; they authenticate with codes and tokens.
+const OAUTH_CLIENT_PATHS = ['/oauth/register', '/oauth/token', '/oauth/revoke'];
+const PUBLIC_PATHS = [
+	'/login',
+	'/login/oidc',
+	'/login/password',
+	'/login/oidc/callback',
+	'/logout',
+	'/forgot-password',
+	...OAUTH_CLIENT_PATHS
+];
+const PUBLIC_PREFIXES = ['/invite/', '/signup/', '/reset-password/', '/.well-known/'];
+const FORM_TYPE = /^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)/i;
+const isPublic = (path: string) =>
+	PUBLIC_PATHS.includes(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix));
+
+export const init: ServerInit = async () => {
+	await startApp();
+};
+
+export const handle: Handle = async (input) => {
+	const response = await respond(input);
+	if (response.headers.get('content-type')?.includes('text/html')) {
+		response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+		response.headers.set('X-Frame-Options', 'DENY');
+	}
+	return response;
+};
+
+const respond: Handle = async ({ event, resolve }) => {
+	// The dev server re-evaluates modules without running init again.
+	const app = await startApp();
 	const path = event.url.pathname;
+	event.locals.viewer = null;
+
+	// Replaces SvelteKit's own check (kit.csrf.trustedOrigins is '*'), which also rejects the origin-less form posts of OAuth clients.
+	const contentType = event.request.headers.get('content-type');
+	if (
+		!['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
+		!isMachineEndpoint(path) &&
+		!OAUTH_CLIENT_PATHS.includes(path) &&
+		(!contentType || FORM_TYPE.test(contentType)) &&
+		event.request.headers.get('origin') !== event.url.origin
+	) {
+		return errorResponse(403, 'forbidden_origin', 'Cross-site form submissions are forbidden');
+	}
 
 	if (!isMachineEndpoint(path)) {
-		// With PM_API_TOKEN set, the dashboard asks for the same token once and keeps a session cookie.
-		if (token && path !== '/login' && !isValidSession(event.cookies.get(SESSION_COOKIE), token)) {
-			redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
-		}
-		return resolve(event);
+		const viewer = await sessionViewer(app, event.cookies);
+		event.locals.viewer = viewer;
+		if (viewer) return await runAs(viewer, () => resolve(event));
+		// Without a viewer every scoped query fails, so public pages can only touch their own data.
+		if (isPublic(path)) return await resolve(event);
+		redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
 
 	// Agents do not send Origin; browsers do. A foreign Origin means another site is calling us.
@@ -24,15 +68,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (origin && origin !== event.url.origin) {
 		return errorResponse(403, 'forbidden_origin', `Requests from ${origin} are not allowed`);
 	}
-	if (!isAuthorized(event.request.headers, token)) {
-		return errorResponse(
-			401,
-			'unauthorized',
-			'Send the API token as "Authorization: Bearer <PM_API_TOKEN>"',
-			{
-				'www-authenticate': 'Bearer'
-			}
+	const self = baseUrl(event.url);
+	const viewer = await bearerViewer(app, event.request.headers, self);
+	if (!viewer) {
+		return unauthorized(
+			self,
+			/^Bearer\s+\S/i.test(event.request.headers.get('authorization') ?? '')
 		);
 	}
-	return resolve(event);
+	event.locals.viewer = viewer;
+	return await runAs(viewer, () => resolve(event));
 };

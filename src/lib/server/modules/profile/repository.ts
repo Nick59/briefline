@@ -1,6 +1,7 @@
 import type { CodingLevel, ProfileRole } from '#lib/shared/domain/constants.ts';
 import type { UserProfile } from '#lib/shared/domain/types.ts';
 import { one, run, type Db } from '../../db/connection.ts';
+import { isSystem } from '../../core/viewer.ts';
 
 interface ProfileRow {
 	name: string;
@@ -14,8 +15,13 @@ interface ProfileRow {
 export class ProfileRepository {
 	constructor(private readonly db: Db) {}
 
-	get(): UserProfile | null {
-		const row = one<ProfileRow>(this.db, 'SELECT * FROM user_profile WHERE id = 1');
+	async get(): Promise<UserProfile | null> {
+		// System work, such as seeding the demo, acts for nobody and so has no profile.
+		if (isSystem()) return null;
+		const row = await one<ProfileRow>(
+			this.db,
+			'SELECT p.*, u.name FROM user_profile p JOIN users u ON u.id = p.user_id WHERE p.user_id = :viewerUserId'
+		);
 		return row
 			? {
 					name: row.name,
@@ -28,14 +34,20 @@ export class ProfileRepository {
 			: null;
 	}
 
-	save(profile: UserProfile) {
-		run(
+	async save(profile: Omit<UserProfile, 'name'>): Promise<void> {
+		await run(
 			this.db,
-			`INSERT INTO user_profile (id, name, role, role_other, coding_level, language, updated_at)
-			 VALUES (1, :name, :role, :roleOther, :codingLevel, :language, :updatedAt)
-			 ON CONFLICT(id) DO UPDATE SET name = :name, role = :role, role_other = :roleOther,
+			`INSERT INTO user_profile (user_id, role, role_other, coding_level, language, updated_at)
+			 VALUES (:viewerUserId, :role, :roleOther, :codingLevel, :language, :updatedAt)
+			 ON CONFLICT(user_id) DO UPDATE SET role = :role, role_other = :roleOther,
 			 coding_level = :codingLevel, language = :language, updated_at = :updatedAt`,
-			{ ...profile }
+			{
+				role: profile.role,
+				roleOther: profile.roleOther,
+				codingLevel: profile.codingLevel,
+				language: profile.language,
+				updatedAt: profile.updatedAt
+			}
 		);
 	}
 }

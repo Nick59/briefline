@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { useLiveActivity } from '#lib/shared/lib/live-activity/index.ts';
 	import { liveLabel } from '#lib/shared/lib/live-activity/label.ts';
+	import { actorLabel } from '#lib/shared/domain/actors.ts';
 	import { relativeTime } from '#lib/shared/lib/format.ts';
 	import { PRESENCE_SHOWN } from '#lib/shared/lib/live-activity/presence.ts';
 	import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
@@ -121,13 +122,13 @@
 
 		{#if latest}
 			<p class="mt-1 text-muted-foreground">
-				<span class="line-clamp-2">{latest.actor} · {liveLabel(latest)}</span>
+				<span class="line-clamp-2">{actorLabel(latest.actor)} · {liveLabel(latest)}</span>
 				<span class="tabular-nums">{ago(latest.at)}</span>
 			</p>
 			{#if previous.length}
 				<ul class="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground/80">
 					{#each previous as event (event.at + event.type + event.key)}
-						<li class="truncate">{event.actor} · {liveLabel(event)}</li>
+						<li class="truncate">{actorLabel(event.actor)} · {liveLabel(event)}</li>
 					{/each}
 				</ul>
 			{/if}

@@ -15,9 +15,7 @@ export const dryRunProvider: TicketProvider = {
 			placeholder: 'https://tracker/browse/{key}'
 		}
 	],
-	envVars: [],
 	secretLabel: null,
-	secretEnvVar: null,
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		return settings.ticketUrlTemplate

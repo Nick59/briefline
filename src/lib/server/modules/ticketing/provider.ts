@@ -18,9 +18,8 @@ export interface TicketUpdate {
 /** Connection settings merged with the project's target fields. */
 export interface ProviderContext {
 	settings: Record<string, string>;
-	/** Decrypted API key, or the provider's environment variable when none is stored. */
+	/** Decrypted API key stored with the connection. */
 	secret: string | null;
-	secretEnvVar: string | null;
 	/** Custom headers sent with every request. Provider-set headers win on conflict. */
 	headers: HeaderEntry[];
 	env: Record<string, string | undefined>;
@@ -96,11 +95,7 @@ export class TicketProviderError extends Error {}
 
 export function requireSecret(ctx: ProviderContext): string {
 	if (ctx.secret) return ctx.secret;
-	throw new TicketProviderError(
-		ctx.secretEnvVar
-			? `No API key saved for this connection and environment variable ${ctx.secretEnvVar} is not set`
-			: 'No API key saved for this connection'
-	);
+	throw new TicketProviderError('No API key saved for this connection');
 }
 
 export function requireSetting(ctx: ProviderContext, name: string): string {
@@ -123,12 +118,10 @@ export function resolveMapped(
 	};
 }
 
-export async function expectOk(response: Response, what: string, ctx: ProviderContext) {
+/** The reply body is not echoed: it comes from a user-chosen URL and would turn this into a way to read internal services. */
+export function expectOk(response: Response, what: string) {
 	if (response.ok) return;
-	const body = await response.text().catch(() => '');
-	throw new TicketProviderError(
-		`${what} failed: HTTP ${response.status} ${redact(body.slice(0, 300), ctx)}`
-	);
+	throw new TicketProviderError(`${what} failed: HTTP ${response.status}`);
 }
 
 export const TIMEOUT_MS = 10_000;

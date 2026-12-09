@@ -15,14 +15,15 @@ A dev dashboard that tracks work planned and executed by AI agents, and translat
 - **API first.** Every action is a REST operation and an **MCP tool**, so agents such as Claude Code, Codex, Cursor or Gemini CLI can plan
   epics and report progress directly.
 
-Built with SvelteKit 3 (Svelte 5 runes), shadcn-svelte, Tailwind CSS 4 and SQLite (`node:sqlite`, no native
-dependency).
+Built with SvelteKit 3 (Svelte 5 runes), shadcn-svelte, Tailwind CSS 4, PostgreSQL (`pg`) and Drizzle (schema and
+migrations).
 
 ## Quick start
 
 ```bash
 pnpm install
-pnpm dev            # http://localhost:5173 — starts with a demo project (PM_SEED_DEMO=false to skip)
+make db             # PostgreSQL in Docker on localhost:5432 (or set DATABASE_URL to your own server)
+pnpm dev            # http://localhost:5173 — sign up with an email address; the first account gets a demo project (PM_SEED_DEMO=false to skip)
 ```
 
 The dev server listens on every network interface, so other devices on your Tailscale network can open it at
@@ -32,35 +33,63 @@ This also exposes it on your local network.
 
 Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the server.
 
-| Command      | What it does                                       |
-| ------------ | -------------------------------------------------- |
-| `pnpm dev`   | Development server                                 |
-| `pnpm test`  | Unit and integration tests (Vitest)                |
-| `pnpm check` | Type check (svelte-check)                          |
-| `pnpm lint`  | Prettier and ESLint                                |
-| `pnpm build` | Production build (adapter-node) into `build/`      |
-| `pnpm start` | Run the production build (reads `.env` if present) |
+| Command         | What it does                                        |
+| --------------- | --------------------------------------------------- |
+| `pnpm dev`      | Development server                                  |
+| `pnpm test`     | Unit and integration tests (Vitest)                 |
+| `make test-e2e` | Browser tests (Playwright) against local PostgreSQL |
+| `pnpm check`    | Type check (svelte-check)                           |
+| `pnpm lint`     | Prettier and ESLint                                 |
+| `pnpm build`    | Production build (adapter-node) into `build/`       |
+| `pnpm start`    | Run the production build (reads `.env` if present)  |
 
 > **Production settings.** The built server does not load `.env` by itself. `pnpm start` runs
 > `node --env-file-if-exists=.env build`, which reads `.env` from the current directory. Otherwise provide real
 > environment variables (systemd, Docker `-e`, your host's settings). Restart the server after any change.
 
-> **Production over plain HTTP.** adapter-node assumes `https` unless told otherwise, and SvelteKit then rejects
-> dashboard form posts as cross-site. Serve over HTTPS, or behind a proxy with `PROTOCOL_HEADER=x-forwarded-proto`
-> (and `HOST_HEADER=x-forwarded-host`). The API and MCP endpoint are not affected.
+> **Production over plain HTTP.** adapter-node 6 assumes `https` unless the request says otherwise, so a bare
+> `node build` on `http://` answers every form post with `forbidden_origin`. A runtime `ORIGIN` variable does not help:
+> this adapter version no longer reads it (the origin is fixed at build time through `kit.paths.origin`). Put the server
+> behind a proxy that sets `X-Forwarded-Proto` and `X-Forwarded-Host`, and start it with
+> `PROTOCOL_HEADER=x-forwarded-proto HOST_HEADER=x-forwarded-host` (the compose file does this), or serve it over HTTPS.
+> The API and MCP endpoint are not affected.
+
+> **Required in production** (`NODE_ENV=production`, as in the Docker image): the server refuses to start without
+> `PM_PUBLIC_URL` and `SMTP_HOST` + `SMTP_FROM`. SMTP on any port but 465 must offer STARTTLS. Set
+> `BRIEFLINE_SECRET_KEY` as well: the password login step seals its cookie with it, so every login fails without it. With Docker Compose, put these
+> in `.env`.
 
 ## Run with Docker and Traefik
 
 `make up` builds the image and starts Briefline on the external `traefik` Docker network, at
 `http://briefline.localhost` by default. Set `BRIEFLINE_DOMAIN` in `.env` to use another domain, and
-`BRIEFLINE_ENTRYPOINT=websecure` with `BRIEFLINE_SCHEME=https` when Traefik terminates TLS. The database (`data/briefline.db`) and
-the uploaded images (`data/attachments/`) live in the `data/` folder of the repository, so removing the container
-or running `make clean` keeps them. Back up that folder to back up Briefline. Run `make` to list every target.
+`BRIEFLINE_ENTRYPOINT=websecure` with `BRIEFLINE_SCHEME=https` when Traefik terminates TLS. The database lives in a PostgreSQL 17
+container with the `pgdata` volume, and the uploaded images (`data/attachments/`) in the `data/` folder of the
+repository, so stopping the containers or running `make clean` keeps them. Back up both: `pg_dump` for the database,
+the `data/` folder for the images. Run `make` to list every target.
+
+## Accounts and teams
+
+Sign-in starts with the email address. A known address goes on to its password; an unknown one gets a link by email
+(valid one hour, once). The link opens a page to choose a password (at least 10 characters, with a strength check), which also proves the address; then `/welcome` asks for a name, a role and comfort with code
+(configure `SMTP_*`; in development, without it, the link is printed in the server log). Each account has a personal team, and every
+project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
+connections of their own teams. The profile, inbox reading state and agent sessions are per account. A password reset signs the account out everywhere and revokes its agent (OAuth) grants.
+
+### Single sign-on
+
+Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` to add "Sign in with ..."
+to the login pages for any OpenID Connect provider (authorization code flow with PKCE). Register
+`<PM_PUBLIC_URL>/login/oidc/callback` as the redirect URI. A person who signs in is matched by provider and subject.
+Otherwise, if the provider reports a verified email that an existing account uses, the identity is linked to it.
+Anyone else gets a new account with a personal team.
 
 ## Connect an AI agent
 
-Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to the agent's name (and
-`Authorization: Bearer <token>` when `PM_API_TOKEN` is set). Examples use `http://localhost:5173/mcp`; in Docker, use
+Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to `repo:name` (any other value
+is ignored). Authentication is OAuth 2.1: the first use opens your browser to sign in and approve the client, and the
+agent then acts as you, with access to all your teams' projects. Revoke a client under **Settings, Connected apps**.
+`/mcp` and `/api/v1` accept OAuth access tokens only, never the login cookie. Examples use `http://localhost:5173/mcp`; in Docker, use
 `http://briefline.localhost/mcp` (or your `BRIEFLINE_DOMAIN`). The in-app page **API & MCP** (`/docs`) shows the same
 snippets with your server's address filled in.
 
@@ -68,10 +97,9 @@ snippets with your server's address filled in.
 
 ```bash
 claude mcp add --scope user --transport http briefline http://localhost:5173/mcp --header "X-Actor: claude-code"
-# with PM_API_TOKEN set, add: --header "Authorization: Bearer <token>"
 ```
 
-`--scope user` makes the server available in every repository. Restart Claude Code after adding it. Verify with
+`--scope user` makes the server available in every repository. Restart Claude Code, run `/mcp` and choose `briefline` to sign in. Verify with
 `claude mcp list` or `/mcp`. Put the rules in `~/.claude/CLAUDE.md`; in each repository, `CLAUDE.md` contains `@AGENTS.md`.
 
 ### Codex
@@ -81,11 +109,10 @@ Add to `~/.codex/config.toml`:
 ```toml
 [mcp_servers.briefline]
 url = "http://localhost:5173/mcp"
-# with PM_API_TOKEN set (read from the environment): bearer_token_env_var = "PM_API_TOKEN"
 http_headers = { "X-Actor" = "codex" }
 ```
 
-Verify with `codex mcp list` or `/mcp` in the TUI. Put the rules in `~/.codex/AGENTS.md`; each repository's `AGENTS.md`
+Sign in with `codex mcp login briefline`. Verify with `codex mcp list` or `/mcp` in the TUI. Put the rules in `~/.codex/AGENTS.md`; each repository's `AGENTS.md`
 names the project.
 
 ### Cursor
@@ -98,7 +125,6 @@ Add to `~/.cursor/mcp.json` (or `.cursor/mcp.json` for one project):
 		"briefline": {
 			"url": "http://localhost:5173/mcp",
 			"headers": {
-				"Authorization": "Bearer ${env:PM_API_TOKEN}",
 				"X-Actor": "cursor"
 			}
 		}
@@ -106,14 +132,13 @@ Add to `~/.cursor/mcp.json` (or `.cursor/mcp.json` for one project):
 }
 ```
 
-Drop the `Authorization` line when no token is set. Put the rules in Cursor's user rules (Customize, then Rules);
+Cursor signs in on first use. Put the rules in Cursor's user rules (Customize, then Rules);
 Cursor reads `AGENTS.md` in each repository.
 
 ### Gemini CLI
 
 ```bash
 gemini mcp add -s user --transport http --header "X-Actor: gemini-cli" briefline http://localhost:5173/mcp
-# with PM_API_TOKEN set, add: --header "Authorization: Bearer <token>"
 ```
 
 Or in `~/.gemini/settings.json`, under `mcpServers.briefline`: `"httpUrl": "http://localhost:5173/mcp"` and
@@ -124,7 +149,7 @@ Or in `~/.gemini/settings.json`, under `mcpServers.briefline`: `"httpUrl": "http
 ### Other MCP clients
 
 Point any client that supports streamable HTTP at `http://localhost:5173/mcp` with the header `X-Actor: <your-agent-name>`
-(plus `Authorization: Bearer <token>` when a token is set). Put the rules in the client's global instructions file.
+(the client must support MCP OAuth). Put the rules in the client's global instructions file.
 
 ### Protocol notes
 
@@ -261,8 +286,8 @@ created on the fly, and `DELETE /mcp` with the header marks the session ended.
 
 ### User profile
 
-On first launch the dashboard asks for your name, role, comfort with code and preferred language for briefs
-(there is a Profile entry in the sidebar to edit it later). There is one profile per install. Agents get it in the
+After you choose a password at signup, `/welcome` asks for your name, role and comfort with code. The Profile entry in
+the sidebar edits it later, including the preferred language for briefs. Each account has its own profile. Agents get it in the
 MCP `initialize` instructions once set, so they adapt their tone and how technical their briefs are. Over REST,
 `GET /api/v1/profile` (`get_user_profile`) returns `{ profile, guidance }`.
 `update_user_profile` (`PUT /api/v1/profile`) sets it. The Claude-based `translate_spec` also writes briefs for this
@@ -286,24 +311,22 @@ stage (Dev, Test, Deploy), then Done; an epic follows its current stage the same
 remotely the default is used and the sync job records it. Each push is a **sync job**: visible in the sync log, with
 its error, and retryable.
 
-Set `BRIEFLINE_SECRET_KEY` (32 bytes, base64 or hex) before saving API keys:
+`BRIEFLINE_SECRET_KEY` is required in production and encrypts the API keys. Generate it (32 bytes, base64 or hex) with:
 
 ```bash
 openssl rand -base64 32
 ```
 
-Without it keys cannot be saved, and keys already stored cannot be read. Connections without a stored key fall back
-to the provider's environment variable, so setups from before connections existed keep working; the Ticketing menu
-shows "Using environment variable" for them. On upgrade, each project's old settings become a connection (projects with
-the same account share one) and the project-level fields move to the project.
+Without it keys cannot be saved, and keys already stored cannot be read. Each connection keeps its own key and
+belongs to one team; the server never reads provider credentials from its environment.
 
-| Provider  | Connection fields                     | Project fields              | Default status rule (unmapped rows)                      | Key (env fallback)             |
+| Provider  | Connection fields                     | Project fields              | Default status rule (unmapped rows)                      | Key (stored on the connection) |
 | --------- | ------------------------------------- | --------------------------- | -------------------------------------------------------- | ------------------------------ |
-| `github`  | —                                     | default repository          | Done → closed, otherwise open                            | `GITHUB_TOKEN`                 |
-| `jira`    | site URL, account email               | project key, preferred done | status category transition (To Do, In Progress, Done)    | `JIRA_EMAIL`, `JIRA_API_TOKEN` |
-| `linear`  | workspace slug                        | team key                    | first workflow state of type unstarted/started/completed | `LINEAR_API_KEY`               |
-| `plane`   | workspace slug, API URL (self-hosted) | project id                  | first state of group unstarted/started/completed         | `PLANE_API_KEY`                |
-| `webhook` | endpoint URL, ticket URL template     | —                           | POSTs JSON, signed with `x-pm-signature: sha256=…`       | `PM_WEBHOOK_SECRET` (optional) |
+| `github`  | —                                     | default repository          | Done → closed, otherwise open                            | API token                      |
+| `jira`    | site URL, account email               | project key, preferred done | status category transition (To Do, In Progress, Done)    | API token                      |
+| `linear`  | workspace slug                        | team key                    | first workflow state of type unstarted/started/completed | API key                        |
+| `plane`   | workspace slug, API URL (self-hosted) | project id                  | first state of group unstarted/started/completed         | API key                        |
+| `webhook` | endpoint URL, ticket URL template     | —                           | POSTs JSON, signed with `x-pm-signature: sha256=…`       | Signing secret (optional)      |
 | `dry-run` | ticket URL template                   | —                           | Records the update without calling anything              | —                              |
 
 Mappable states come from the system: Plane states, Linear team workflow states, Jira project statuses (a push picks
@@ -338,12 +361,42 @@ lib/shared/    domain (types, zod schemas, progress math), config/tokens, ui (sh
 lib/server/    Backend (server-only): db, modules/<domain>/{repository,service}, api, mcp, http
 ```
 
-**One operations catalog** (`src/lib/server/api/operations.ts`) defines every operation once — name, HTTP route,
+**One operations catalog** (`src/lib/server/api/operations/`) defines every operation once — name, HTTP route,
 zod input, handler. The REST router (`/api/v1/[...path]`), the MCP tools, the OpenAPI document and the dashboard all
 run through it, so validation and business rules are identical for humans and agents. The dashboard calls operations
 through a single form action (`run`, see `shared/lib/run-operation.ts`).
 
 Services emit **domain events**; the activity log and ticket sync subscribe to them.
+
+### Server slices
+
+`src/lib/server/modules` is split into slices. Each slice owns its tables:
+
+| Slice               | Modules                                            | Tables                                                                                                |
+| ------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Identity            | users, teams, profile, `auth/`                     | users, teams, team_members, team_invites, login_sessions, email_tokens, user_identities, user_profile |
+| Planning            | projects, epics, tasks, specs, questions, comments | projects, epics, tasks, specs, spec_versions, epic_questions, question_messages, task_comments        |
+| Ticket sync         | ticketing                                          | ticketing_connections, sync_jobs, ticket_comments, ticket_description_hashes                          |
+| Agents and activity | sessions, activity, presence, inbox                | activity, activity_counter, agent_sessions, session_cursors, agent_presence, inbox, inbox_acks        |
+| Attachments         | attachments                                        | attachments                                                                                           |
+| OAuth               | oauth                                              | oauth_clients, oauth_codes, oauth_tokens                                                              |
+
+Rules:
+
+1. A module reads or writes only its own tables.
+2. A module calls another module only through its `service.ts` or a small exported read port (for Planning,
+   `planning/lookup.ts`), never through another module's `repos.*` or `repository.ts`.
+3. Cross-domain reactions go through the event bus.
+
+Exception: a module may `JOIN` another slice's table read-only as a read model, to show a name or filter by
+visibility in one query. It never writes another slice's table. The current read-model joins:
+
+- `activity/repository.ts` and `inbox/repository.ts` join `tasks`, `epics` and `projects` (Planning).
+- `sessions/session-queries.ts` joins `projects` (Planning) and reads `activity` (same slice).
+- `comments/repository.ts` and `questions/repository.ts` read `users.name` for author names (Identity), as does
+  `core/author.ts` for the `*_user_id` columns of tasks.
+- `projects/repository.ts` joins `ticketing_connections` for the provider name (Ticket sync).
+- `core/viewer.ts` (`projectVisible`, `epicVisible`, `taskVisible`) reads `projects`, `epics` and `tasks` to scope every query to the viewer's teams.
 
 ## Design tokens
 
@@ -378,17 +431,23 @@ Pass it with `<MarkdownViewer source={md} extensions={[jiraKeys]} />` (or `exten
 
 ## Configuration
 
-| Variable                    | Default                         | Purpose                                                                   |
-| --------------------------- | ------------------------------- | ------------------------------------------------------------------------- |
-| `PM_DATABASE_PATH`          | `data/project-manager.db`       | SQLite file                                                               |
-| `BRIEFLINE_ATTACHMENTS_DIR` | `<database folder>/attachments` | Where uploaded images are stored                                          |
-| `PM_API_TOKEN`              | —                               | Requires a bearer token on `/api` and `/mcp`, and a dashboard sign-in     |
-| `PM_PUBLIC_URL`             | —                               | Dashboard URL used in ticket comments                                     |
-| `PM_SEED_DEMO`              | `true`                          | Create the demo project when the database is empty                        |
-| `BRIEFLINE_SECRET_KEY`      | —                               | Encrypts API keys saved on ticketing connections                          |
-| `BRIEFLINE_DEBUG_TICKETING` | —                               | Set to `1` to log every ticketing request (failed ones are always logged) |
-| `ANTHROPIC_API_KEY`         | —                               | Use Claude for human briefs                                               |
-| `PM_BRIEF_MODEL`            | `claude-opus-5-5`               | Claude model for briefs                                                   |
+| Variable                                              | Default                                                   | Purpose                                                                          |
+| ----------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                        | `postgres://briefline:briefline@localhost:5432/briefline` | PostgreSQL connection string; migrations run on start                            |
+| `BRIEFLINE_ATTACHMENTS_DIR`                           | `data/attachments`                                        | Where uploaded images are stored                                                 |
+| `PM_PUBLIC_URL`                                       | — (required in production)                                | Public URL: OAuth issuer, MCP resource, links in mails and ticket comments       |
+| `PM_SEED_DEMO`                                        | `true`                                                    | Demo project for the first account in an empty database (any earlier user: none) |
+| `SMTP_HOST`, `SMTP_PORT`                              | — / `587`                                                 | Mail server for signup and reset links (Brevo: `smtp-relay.brevo.com`, 587)      |
+| `SMTP_USER`, `SMTP_PASS`                              | —                                                         | SMTP login                                                                       |
+| `SMTP_FROM`                                           | —                                                         | Sender address; `SMTP_HOST` and `SMTP_FROM` are required in production           |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | —                                                         | OpenID Connect single sign-on; all three enable it (https issuer in production)  |
+| `OIDC_NAME`                                           | `SSO`                                                     | Label of the button: "Sign in with ..."                                          |
+| `ADDRESS_HEADER`                                      | — (`x-forwarded-for` in the compose file)                 | Header with the client address, so sign-in throttling counts real clients        |
+| `BRIEFLINE_SECRET_KEY`                                | —                                                         | Required in production; seals login cookies and encrypts ticketing API keys      |
+| `BRIEFLINE_DEBUG_TICKETING`                           | —                                                         | Set to `1` to log every ticketing request (failed ones are always logged)        |
+| `BRIEFLINE_ALLOW_PRIVATE_FETCH`                       | — (off)                                                   | Hostnames (comma-separated) or `true`: lets ticketing reach private addresses    |
+| `ANTHROPIC_API_KEY`                                   | —                                                         | Use Claude for human briefs                                                      |
+| `PM_BRIEF_MODEL`                                      | `claude-opus-5-5`                                         | Claude model for briefs                                                          |
 
 Requests with an `Origin` header from another site are refused on `/api` and `/mcp`.
 
