@@ -4,6 +4,7 @@
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import HistoryIcon from '@lucide/svelte/icons/history';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -105,6 +106,12 @@
 			label: 'Sessions',
 			icon: HistoryIcon,
 			match: (p: string) => p.startsWith('/sessions')
+		},
+		{
+			href: resolve('/teams'),
+			label: 'Teams',
+			icon: UsersIcon,
+			match: (p: string) => p.startsWith('/teams')
 		}
 	];
 </script>

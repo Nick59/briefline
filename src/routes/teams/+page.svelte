@@ -5,5 +5,5 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>Teams · Settings · Briefline</title></svelte:head>
+<svelte:head><title>Teams · Briefline</title></svelte:head>
 <TeamsPage teams={data.teams} />

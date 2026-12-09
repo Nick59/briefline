@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
-import { completeSignup, requestSignupLink } from './mail.ts';
+import { completeSignup, requestSignupLink, waitForMailLink } from './mail.ts';
 import { bearerHeaders } from './oauth.ts';
 
 test('an invited person joins a team through the link and loses it when removed', async ({
@@ -15,12 +15,12 @@ test('an invited person joins a team through the link and loses it when removed'
 		password: 'bobs long password'
 	};
 
-	// Ada creates a team with a project and an invite link.
-	await page.goto('/settings/teams');
+	// Ada creates a team with a project and invites Bob by email.
+	await page.goto('/teams');
 	await page.waitForLoadState('networkidle');
 	await page.getByTestId('team').first().click();
 	await expect(page.getByTestId('personal-note')).toBeVisible();
-	await page.goto('/settings/teams');
+	await page.goto('/teams');
 	await page.waitForLoadState('networkidle');
 	await page.getByRole('button', { name: 'New team' }).click();
 	await page.getByLabel('Name').fill(`Acme ${label}`);
@@ -32,9 +32,16 @@ test('an invited person joins a team through the link and loses it when removed'
 		data: { key, name: `Shared ${label}`, teamId }
 	});
 	expect(created.ok()).toBe(true);
-	await page.getByRole('button', { name: 'Create invite link' }).click();
-	const link = await page.getByTestId('invite-link').inputValue();
+	await page.getByLabel('Email').fill(bob.email);
+	await page.getByRole('button', { name: 'Send invite' }).click();
+	await expect(page.getByTestId('invite').filter({ hasText: bob.email })).toBeVisible();
+	const link = await waitForMailLink(bob.email);
 	expect(link).toContain('/invite/');
+
+	// Resending rotates the link: the first one is dead, the mailed second one works.
+	await page.getByTestId('invite').getByRole('button', { name: 'Resend' }).click();
+	await expect.poll(() => waitForMailLink(bob.email)).not.toBe(link);
+	const resent = await waitForMailLink(bob.email);
 
 	// Bob has no account: the link leads through a mailed signup link back to the invite.
 	const context = await browser.newContext({
@@ -42,7 +49,8 @@ test('an invited person joins a team through the link and loses it when removed'
 		storageState: { cookies: [], origins: [] }
 	});
 	const guest = await context.newPage();
-	await guest.goto(link);
+	expect((await guest.goto(link))?.status()).toBe(410);
+	await guest.goto(resent);
 	await expect(guest.getByRole('heading', { name: `Join Acme ${label}` })).toBeVisible();
 	await guest.getByRole('link', { name: 'Continue' }).click();
 	await requestSignupLink(guest, bob.email);
@@ -61,7 +69,7 @@ test('an invited person joins a team through the link and loses it when removed'
 	await page.getByRole('button', { name: 'Delete team' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await expect(page).toHaveURL(new RegExp(`/settings/teams/${teamId}$`));
+	await expect(page).toHaveURL(new RegExp(`/teams/${teamId}$`));
 
 	await page
 		.getByTestId('member')

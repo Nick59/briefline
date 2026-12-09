@@ -11,7 +11,6 @@
 	const tabs = [
 		{ href: resolve('/settings'), label: 'General' },
 		{ href: resolve('/settings/ticketing'), label: 'Ticketing' },
-		{ href: resolve('/settings/teams'), label: 'Teams' },
 		{ href: resolve('/settings/apps'), label: 'Connected apps' },
 		{ href: resolve('/settings/setup'), label: 'Setup' }
 	];

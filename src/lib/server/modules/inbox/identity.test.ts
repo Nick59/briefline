@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { userNameSchema } from '#lib/shared/domain/schemas.ts';
 import { asSystem } from '../../core/viewer.ts';
-import { newUser, testApp } from '../../testing/app.ts';
+import { joinTeam, newUser, testApp } from '../../testing/app.ts';
 
 /** Two users of one team who may share a display name and an agent name. */
 async function twoUsers(first: string, second: string) {
-	const { app, user, as } = await testApp();
+	const { app, user, as, mailer } = await testApp();
 	const other = await as(user, async () => await newUser(app, second, `${second}2@test.dev`));
 	const team = await as(user, () => app.teams.create('Shared'));
-	const token = await as(user, () => app.teams.createInvite(team.id));
-	await as(other, () => app.teams.join(token));
+	await joinTeam(app, mailer, user, team.id, other);
 	const [a, b] = await Promise.all([
 		app.users.viewerOf(user.userId),
 		app.users.viewerOf(other.userId)

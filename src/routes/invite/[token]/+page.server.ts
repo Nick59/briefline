@@ -6,10 +6,15 @@ import { app } from '#lib/server/runtime.ts';
 const gone: () => never = () => error(410, new InviteInvalidError().message);
 
 export const load: PageServerLoad = async ({ params, locals }) => {
-	const team = await app().teams.inviteTeam(params.token);
+	const team = await app().teams.inviteTeam(params.token, locals.viewer?.userId ?? null);
 	if (!team) gone();
 	if (locals.viewer && locals.viewer.teamIds.includes(team.id)) redirect(303, '/');
-	return { team, signedIn: locals.viewer !== null, next: `/invite/${params.token}` };
+	return {
+		team: { name: team.name },
+		invitedEmail: team.invitedEmail,
+		signedIn: locals.viewer !== null,
+		next: `/invite/${params.token}`
+	};
 };
 
 export const actions: Actions = {

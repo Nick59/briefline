@@ -282,6 +282,7 @@ CREATE TABLE "tasks" (
 CREATE TABLE "team_invites" (
 	"token_hash" text PRIMARY KEY NOT NULL,
 	"team_id" text NOT NULL,
+	"email" text NOT NULL,
 	"created_by" text NOT NULL,
 	"expires_at" text NOT NULL,
 	"max_uses" integer,

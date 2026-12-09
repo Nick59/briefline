@@ -60,6 +60,7 @@ export const teamInvites = pgTable(
 		teamId: text('team_id')
 			.notNull()
 			.references(() => teams.id, { onDelete: 'cascade' }),
+		email: text().notNull(),
 		createdBy: text('created_by')
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),

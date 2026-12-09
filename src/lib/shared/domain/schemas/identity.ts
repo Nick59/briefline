@@ -31,4 +31,3 @@ export type UserProfileInput = z.infer<typeof userProfileSchema>;
 export type SignupInput = z.input<typeof signupSchema>;
 
 export const teamNameSchema = text(60).min(1, 'Enter a team name');
-export const inviteMaxUsesSchema = z.number().int().min(1).max(1000).nullable();

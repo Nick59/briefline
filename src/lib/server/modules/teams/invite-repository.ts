@@ -4,6 +4,7 @@ export interface Invite {
 	/** The stored hash doubles as the handle to revoke by: it cannot be turned back into a link. */
 	id: string;
 	teamId: string;
+	email: string;
 	expiresAt: string;
 	maxUses: number | null;
 	uses: number;
@@ -13,6 +14,7 @@ export interface Invite {
 interface InviteRow {
 	token_hash: string;
 	team_id: string;
+	email: string;
 	expires_at: string;
 	max_uses: number | null;
 	uses: number;
@@ -22,6 +24,7 @@ interface InviteRow {
 const toInvite = (row: InviteRow): Invite => ({
 	id: row.token_hash,
 	teamId: row.team_id,
+	email: row.email,
 	expiresAt: row.expires_at,
 	maxUses: row.max_uses,
 	uses: row.uses,
@@ -35,6 +38,7 @@ export class InviteRepository {
 	async insert(invite: {
 		tokenHash: string;
 		teamId: string;
+		email: string;
 		createdBy: string;
 		expiresAt: string;
 		maxUses: number | null;
@@ -42,8 +46,8 @@ export class InviteRepository {
 	}) {
 		await run(
 			this.db,
-			`INSERT INTO team_invites (token_hash, team_id, created_by, expires_at, max_uses, created_at)
-			 VALUES (:tokenHash, :teamId, :createdBy, :expiresAt, :maxUses, :createdAt)`,
+			`INSERT INTO team_invites (token_hash, team_id, email, created_by, expires_at, max_uses, created_at)
+			 VALUES (:tokenHash, :teamId, :email, :createdBy, :expiresAt, :maxUses, :createdAt)`,
 			invite
 		);
 	}
@@ -71,14 +75,31 @@ export class InviteRepository {
 		return changes > 0;
 	}
 
-	/** The team of a link that is still usable. */
+	/** Gives a pending invite a new link and a fresh expiry; the old link stops working. */
+	async rotate(
+		teamId: string,
+		id: string,
+		next: { tokenHash: string; expiresAt: string; createdAt: string },
+		at: string
+	): Promise<boolean> {
+		const { changes } = await run(
+			this.db,
+			`UPDATE team_invites SET token_hash = :tokenHash, expires_at = :expiresAt, created_at = :createdAt
+			 WHERE token_hash = :id AND team_id = :teamId AND revoked_at IS NULL AND expires_at > :at
+			   AND (max_uses IS NULL OR uses < max_uses)`,
+			{ ...next, teamId, id, at }
+		);
+		return changes > 0;
+	}
+
+	/** The team and invited address of a link that is still usable. */
 	async usableTeam(
 		tokenHash: string,
 		at: string
-	): Promise<{ id: string; name: string } | undefined> {
-		return await one<{ id: string; name: string }>(
+	): Promise<{ id: string; name: string; email: string } | undefined> {
+		return await one<{ id: string; name: string; email: string }>(
 			this.db,
-			`SELECT t.id, t.name FROM team_invites i JOIN teams t ON t.id = i.team_id
+			`SELECT t.id, t.name, i.email FROM team_invites i JOIN teams t ON t.id = i.team_id
 			 WHERE i.token_hash = :tokenHash AND i.revoked_at IS NULL AND i.expires_at > :at
 			   AND (i.max_uses IS NULL OR i.uses < i.max_uses)`,
 			{ tokenHash, at }
@@ -97,13 +118,12 @@ export class InviteRepository {
 		return changes > 0;
 	}
 
-	async teamIdOf(tokenHash: string): Promise<string | undefined> {
-		return (
-			await one<{ team_id: string }>(
-				this.db,
-				'SELECT team_id FROM team_invites WHERE token_hash = :tokenHash',
-				{ tokenHash }
-			)
-		)?.team_id;
+	async find(tokenHash: string): Promise<{ teamId: string; email: string } | undefined> {
+		const row = await one<{ team_id: string; email: string }>(
+			this.db,
+			'SELECT team_id, email FROM team_invites WHERE token_hash = :tokenHash',
+			{ tokenHash }
+		);
+		return row && { teamId: row.team_id, email: row.email };
 	}
 }

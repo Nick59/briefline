@@ -21,6 +21,7 @@
 </script>
 
 <AuthCard
+	class="max-w-lg"
 	title="Welcome to Briefline"
 	description="Agents read this to adapt how they write to you: their tone and how technical their briefs are."
 >

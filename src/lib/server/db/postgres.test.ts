@@ -2,7 +2,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createContainer } from '../container.ts';
 import { openDatabase, run, type Db } from './connection.ts';
 import { PresenceRepository } from '../modules/presence/repository.ts';
-import { newUser, TEST_PASSWORD_PARAMS, testAttachmentsDir, testConfig } from '../testing/app.ts';
+import {
+	joinTeam,
+	newUser,
+	TEST_PASSWORD_PARAMS,
+	testAttachmentsDir,
+	testConfig
+} from '../testing/app.ts';
 import { FakeMailer } from '../modules/users/mailer.ts';
 import { runAs, setFallbackViewer } from '../core/viewer.ts';
 
@@ -35,6 +41,7 @@ vi.mock('$app/env/private', () => ({
 describe.skipIf(!url)('node-postgres pool', () => {
 	let db: Db;
 	let app: ReturnType<typeof createContainer>;
+	const mailer = new FakeMailer();
 
 	beforeAll(async () => {
 		// The test drops the whole schema.
@@ -45,7 +52,7 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		await run(db, 'DROP SCHEMA IF EXISTS drizzle CASCADE');
 		await run(db, 'CREATE SCHEMA public');
 		await db.migrate();
-		app = createContainer(db, { config: testConfig(), env: {} });
+		app = createContainer(db, { config: testConfig(), env: {}, mailer });
 		setFallbackViewer(await newUser(app, 'Pg'));
 		await app.projects.create({ key: 'PG', name: 'Postgres' }, 'test');
 		await app.epics.create('PG', { title: 'Epic' }, 'test');
@@ -96,16 +103,17 @@ describe.skipIf(!url)('node-postgres pool', () => {
 		});
 	});
 
-	it('lets only one of many parallel joins take the last use of an invite', async () => {
+	it('uses an invite once when its address joins in parallel', async () => {
 		const owner = (await app.users.viewerOf((await newUser(app, 'Founder')).userId))!;
 		const team = await runAs(owner, () => app.teams.create('Race'));
-		const token = await runAs(owner, () => app.teams.createInvite(team.id, 1));
-		const joiners = await Promise.all(Array.from({ length: 6 }, (_, i) => newUser(app, `J${i}`)));
-		const results = await Promise.allSettled(
-			joiners.map((viewer) => runAs(viewer, () => app.teams.join(token)))
-		);
-		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-		expect((await runAs(owner, () => app.teams.get(team.id))).members).toHaveLength(2);
+		const guest = await newUser(app, 'Guest');
+		await runAs(owner, () => app.teams.inviteByEmail(team.id, 'guest@test.dev', 'https://x.test'));
+		await app.teams.idle();
+		const token = mailer.linkTo('guest@test.dev')!.split('/').pop()!;
+		await Promise.all(Array.from({ length: 6 }, () => runAs(guest, () => app.teams.join(token))));
+		const detail = await runAs(owner, () => app.teams.get(team.id));
+		expect(detail.members).toHaveLength(2);
+		expect(detail.invites).toHaveLength(0);
 	});
 
 	it('does not deadlock when an epic is force-archived while its tasks are edited', async () => {
@@ -143,9 +151,8 @@ describe.skipIf(!url)('node-postgres pool', () => {
 	it('leaves exactly one owner when the owner transfers the team twice in parallel', async () => {
 		const owner = (await app.users.viewerOf((await newUser(app, 'Giver')).userId))!;
 		const team = await runAs(owner, () => app.teams.create('Handover'));
-		const token = await runAs(owner, () => app.teams.createInvite(team.id));
 		const heirs = await Promise.all(['HeirA', 'HeirB'].map((name) => newUser(app, name)));
-		for (const heir of heirs) await runAs(heir, () => app.teams.join(token));
+		for (const heir of heirs) await joinTeam(app, mailer, owner, team.id, heir);
 		const results = await Promise.allSettled(
 			heirs.map((heir) => runAs(owner, () => app.teams.transfer(team.id, heir.userId)))
 		);

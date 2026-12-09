@@ -13,6 +13,6 @@ export const actions: Actions = {
 		} catch (error) {
 			return formFailure(error);
 		}
-		redirect(303, `/settings/teams/${id}`);
+		redirect(303, `/teams/${id}`);
 	}
 };

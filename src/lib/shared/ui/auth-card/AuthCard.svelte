@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { cn } from '#lib/shared/lib/utils.js';
 	import Brand from '#lib/shared/ui/brand/Brand.svelte';
 
 	interface Props {
@@ -7,13 +8,14 @@
 		description?: string;
 		children: Snippet;
 		footer?: Snippet;
+		class?: string;
 	}
 
-	let { title, description, children, footer }: Props = $props();
+	let { title, description, children, footer, class: className }: Props = $props();
 </script>
 
 <div class="grid min-h-dvh place-items-center px-4">
-	<div class="grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6">
+	<div class={cn('grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6', className)}>
 		<div class="space-y-1">
 			<div class="mb-5"><Brand /></div>
 			<h1 class="text-lg font-semibold">{title}</h1>

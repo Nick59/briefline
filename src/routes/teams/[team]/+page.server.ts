@@ -19,13 +19,29 @@ export const actions: Actions = {
 	},
 
 	invite: async ({ params, request, url }) => {
-		const max = String((await request.formData()).get('maxUses') ?? '').trim();
 		try {
-			const token = await app().teams.createInvite(params.team, max ? Number(max) : null);
-			return { ok: true, link: `${baseUrl(url)}/invite/${token}` };
+			await app().teams.inviteByEmail(
+				params.team,
+				String((await request.formData()).get('email') ?? ''),
+				baseUrl(url)
+			);
 		} catch (error) {
 			return formFailure(error);
 		}
+		return { ok: true };
+	},
+
+	resend: async ({ params, request, url }) => {
+		try {
+			await app().teams.resendInvite(
+				params.team,
+				String((await request.formData()).get('invite') ?? ''),
+				baseUrl(url)
+			);
+		} catch (error) {
+			return formFailure(error);
+		}
+		return { ok: true };
 	},
 
 	revoke: async ({ params, request }) => {
@@ -67,7 +83,7 @@ export const actions: Actions = {
 		} catch (error) {
 			return formFailure(error);
 		}
-		redirect(303, '/settings/teams');
+		redirect(303, '/teams');
 	},
 
 	delete: async ({ params }) => {
@@ -76,6 +92,6 @@ export const actions: Actions = {
 		} catch (error) {
 			return formFailure(error);
 		}
-		redirect(303, '/settings/teams');
+		redirect(303, '/teams');
 	}
 };

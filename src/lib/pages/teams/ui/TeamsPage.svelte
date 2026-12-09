@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
-	import { Section } from '#lib/shared/ui/section/index.ts';
+	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
 	import { CreateTeamDialog } from '#lib/features/manage-team/index.ts';
 
@@ -16,8 +16,10 @@
 	let { teams }: { teams: Team[] } = $props();
 </script>
 
-<Section title="Teams" count={teams.length}>
-	{#snippet actions()}<CreateTeamDialog />{/snippet}
+<div class="max-w-5xl space-y-6">
+	<PageHeader title="Teams">
+		{#snippet actions()}<CreateTeamDialog />{/snippet}
+	</PageHeader>
 	{#if teams.every((team) => team.isPersonal)}
 		<p class="mb-3 text-sm text-muted-foreground">
 			Your personal team is just for you. To work with others, create a team and invite them.
@@ -30,7 +32,7 @@
 			{#each teams as team (team.id)}
 				<li data-testid="team">
 					<a
-						href={resolve('/settings/teams/[team]', { team: team.id })}
+						href={resolve('/teams/[team]', { team: team.id })}
 						class="flex items-center justify-between gap-3 p-3 transition-colors hover:bg-muted/50"
 					>
 						<span class="min-w-0 truncate text-sm font-medium">{team.name}</span>
@@ -47,4 +49,4 @@
 			{/each}
 		</ul>
 	{/if}
-</Section>
+</div>

@@ -1,6 +1,4 @@
 <script lang="ts">
-	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
@@ -11,85 +9,69 @@
 
 	interface Invite {
 		id: string;
+		email: string;
 		expiresAt: string;
-		maxUses: number | null;
-		uses: number;
 		createdAt: string;
 	}
 
 	let { invites }: { invites: Invite[] } = $props();
 
-	let maxUses = $state('');
+	let email = $state('');
 	let busy = $state(false);
-	// The server keeps only a hash, so the link exists on this page until it is left.
-	let link = $state<string | null>(null);
 
-	async function create(event: SubmitEvent) {
+	async function send(event: SubmitEvent) {
 		event.preventDefault();
 		busy = true;
-		const outcome = await postAction('invite', { maxUses });
+		const outcome = await postAction('invite', { email }, `Invite sent to ${email}`);
 		busy = false;
-		if (outcome.ok) {
-			link = String(outcome.data.link);
-			maxUses = '';
-		}
-	}
-
-	async function copy() {
-		await navigator.clipboard.writeText(link ?? '');
-		toast.success('Link copied');
+		if (outcome.ok) email = '';
 	}
 </script>
 
 <div class="space-y-4">
-	<form class="flex flex-wrap items-end gap-3" onsubmit={create}>
+	<form class="flex flex-wrap items-end gap-3" onsubmit={send}>
 		<Field
-			label="Limit uses (optional)"
-			for="invite-max"
-			hint="Anyone with the link can join. It expires after 7 days."
+			label="Email"
+			for="invite-email"
+			hint="They get a one-use link that expires after 7 days."
 		>
-			<Input id="invite-max" type="number" min="1" max="1000" bind:value={maxUses} />
+			<Input id="invite-email" type="email" required bind:value={email} />
 		</Field>
-		<Button type="submit" variant="outline" disabled={busy}>Create invite link</Button>
+		<Button type="submit" variant="outline" disabled={busy}>Send invite</Button>
 	</form>
 
-	{#if link}
-		<div class="space-y-1.5 rounded-lg border bg-muted/40 p-3" role="status">
-			<p class="text-xs font-medium">
-				Send this link to the person you invite. Copy it now: it is not shown again.
-			</p>
-			<div class="flex gap-2">
-				<Input readonly value={link} aria-label="Invite link" data-testid="invite-link" />
-				<Button type="button" variant="outline" size="icon" aria-label="Copy link" onclick={copy}
-					><CopyIcon /></Button
-				>
-			</div>
-		</div>
-	{/if}
-
+	<h3 class="text-sm font-medium">Pending invites</h3>
 	{#if invites.length === 0}
-		<EmptyState title="No active invite links" />
+		<EmptyState title="No pending invites" />
 	{:else}
 		<ul class="divide-y rounded-xl border bg-card">
 			{#each invites as invite (invite.id)}
 				<li class="flex items-center justify-between gap-3 p-3" data-testid="invite">
-					<p class="text-sm">
-						Created <RelativeTime value={invite.createdAt} />, expires
-						<RelativeTime value={invite.expiresAt} />
-						<span class="text-muted-foreground">
-							· {invite.uses}{invite.maxUses ? ` of ${invite.maxUses}` : ''} used</span
+					<div class="min-w-0">
+						<p class="truncate text-sm font-medium">{invite.email}</p>
+						<p class="text-xs text-muted-foreground">
+							Sent <RelativeTime value={invite.createdAt} />, expires
+							<RelativeTime value={invite.expiresAt} />
+						</p>
+					</div>
+					<div class="flex gap-2">
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => postAction('resend', { invite: invite.id }, 'Invite resent')}
+							>Resend</Button
 						>
-					</p>
-					<ConfirmAction
-						title="Revoke this link?"
-						description="It stops working right away. People who already joined stay."
-						confirmLabel="Revoke"
-						onconfirm={() => postAction('revoke', { invite: invite.id }, 'Link revoked')}
-					>
-						{#snippet trigger({ props })}
-							<Button {...props} variant="outline" size="sm">Revoke</Button>
-						{/snippet}
-					</ConfirmAction>
+						<ConfirmAction
+							title="Cancel this invite?"
+							description="The link stops working right away."
+							confirmLabel="Cancel invite"
+							onconfirm={() => postAction('revoke', { invite: invite.id }, 'Invite cancelled')}
+						>
+							{#snippet trigger({ props })}
+								<Button {...props} variant="outline" size="sm">Cancel</Button>
+							{/snippet}
+						</ConfirmAction>
+					</div>
 				</li>
 			{/each}
 		</ul>

@@ -51,6 +51,23 @@ export async function newTeammate(app: Container, owner: Viewer, name: string) {
 	return (await app.users.viewerOf(user.userId))!;
 }
 
+/** The owner invites `member` by email and the member follows the mailed link. */
+export async function joinTeam(
+	app: Container,
+	mailer: FakeMailer,
+	owner: Viewer,
+	teamId: string,
+	member: Viewer
+) {
+	const { rows } = await app.db.executor.query('SELECT email FROM users WHERE id = $1', [
+		member.userId
+	]);
+	const email = (rows[0] as { email: string }).email;
+	await runAs(owner, () => app.teams.inviteByEmail(teamId, email, TEST_ORIGIN));
+	await app.teams.idle();
+	await runAs(member, () => app.teams.join(mailer.linkTo(email.toLowerCase())!.split('/').pop()!));
+}
+
 export interface FetchCall {
 	url: string;
 	init: RequestInit;
@@ -86,6 +103,7 @@ export async function testApp(
 		await app.ticketing.idle();
 		await app.ticketPull.idle();
 		await app.users.idle();
+		await app.teams.idle();
 	});
 	const as = <T>(viewer: Viewer, fn: () => T): T => runAs(viewer, fn);
 	return { app, calls, mailer, user, as };

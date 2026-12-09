@@ -183,7 +183,7 @@ export function createContainer(
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
 		secrets,
-		teams: new TeamService(deps, identityRepos, planning, projects, clock),
+		teams: new TeamService(deps, identityRepos, planning, projects, mailer, clock),
 		oauth: new OAuthService(
 			db,
 			oauthRepo,

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Container } from '../container.ts';
 import { liveState } from '../live.ts';
 import { Db } from '../db/connection.ts';
-import { newUser, testApp } from '../testing/app.ts';
+import { joinTeam, newUser, testApp } from '../testing/app.ts';
 
 let current: Container;
 vi.mock('../runtime.ts', () => ({ app: () => current }));
@@ -73,12 +73,11 @@ describe('live event stream', () => {
 	});
 
 	it('stops delivering at once to a member who was removed from the team', async () => {
-		const { app, as, user: owner } = await testApp();
+		const { app, as, mailer, user: owner } = await testApp();
 		relay(app);
 		const member = await newUser(app, 'Member');
 		const team = await as(owner, () => app.teams.create('Crew'));
-		const token = await as(owner, () => app.teams.createInvite(team.id));
-		await as(member, () => app.teams.join(token));
+		await joinTeam(app, mailer, owner, team.id, member);
 		const fresh = (await app.users.viewerOf(member.userId))!;
 		const host = (await app.users.viewerOf(owner.userId))!;
 		const project = await as(host, () =>
@@ -111,11 +110,10 @@ describe('live event stream', () => {
 	});
 
 	it('holds an event queued before the membership refresh until the refresh lands', async () => {
-		const { app, as, user: owner } = await testApp();
+		const { app, as, mailer, user: owner } = await testApp();
 		const member = await newUser(app, 'Member');
 		const team = await as(owner, () => app.teams.create('Crew'));
-		const token = await as(owner, () => app.teams.createInvite(team.id));
-		await as(member, () => app.teams.join(token));
+		await joinTeam(app, mailer, owner, team.id, member);
 		const fresh = (await app.users.viewerOf(member.userId))!;
 		const host = (await app.users.viewerOf(owner.userId))!;
 		const project = await as(host, () =>

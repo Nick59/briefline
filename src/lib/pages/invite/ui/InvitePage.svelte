@@ -6,16 +6,23 @@
 
 	interface Props {
 		team: { name: string };
+		/** Set when the signed-in account is not the one the invite was sent to. */
+		invitedEmail: string | null;
 		signedIn: boolean;
 		next: string;
 	}
 
-	let { team, signedIn, next }: Props = $props();
+	let { team, invitedEmail, signedIn, next }: Props = $props();
 	const query = $derived(`?next=${encodeURIComponent(next)}`);
 </script>
 
 <AuthCard title="Join {team.name}" description="You were invited to this team on Briefline.">
-	{#if signedIn}
+	{#if invitedEmail}
+		<p class="text-sm" role="alert">
+			This invite was sent to another email address ({invitedEmail}). Sign in with that address to
+			join.
+		</p>
+	{:else if signedIn}
 		<form method="POST" action="?/join" use:enhance>
 			<Button type="submit" class="w-full">Join team</Button>
 		</form>
