@@ -68,7 +68,7 @@ container with the `pgdata` volume, and the uploaded images (`data/attachments/`
 repository, so stopping the containers or running `make clean` keeps them. Back up both: `pg_dump` for the database,
 the `data/` folder for the images. Run `make` to list every target.
 
-Each GitHub release also carries `briefline.tar.gz` (the production build, migrations and lockfile) with a `briefline.tar.gz.sha256` checksum, for running without Docker.
+Pushing a `v*` tag publishes the Docker image `ghcr.io/nick59/briefline` and a GitHub release carrying `briefline.tar.gz` (the production build, migrations and lockfile) with its `briefline.tar.gz.sha256` checksum, for running without Docker.
 
 ## Accounts and teams
 

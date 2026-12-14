@@ -1,8 +1,8 @@
 name: release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -23,7 +23,10 @@ jobs:
       - run: pnpm build
       - run: tar czf briefline.tar.gz build/ drizzle/ package.json pnpm-lock.yaml pnpm-workspace.yaml
       - run: sha256sum briefline.tar.gz > briefline.tar.gz.sha256
-      - run: gh release upload "$TAG" briefline.tar.gz briefline.tar.gz.sha256 --clobber
+      - run: |
+          case "$TAG" in *-*) prerelease=--prerelease ;; esac
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes ${prerelease:-}
+          gh release upload "$TAG" briefline.tar.gz briefline.tar.gz.sha256 --clobber
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
