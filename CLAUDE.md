@@ -65,8 +65,10 @@ The server is cut into slices. Each slice owns its tables:
 
 ## Server: database
 
-- The Postgres schema is unreleased. Edit `drizzle/0000_init.sql` and its meta snapshot in place,
-  and never add a `0001+` migration. Keep `db/schema/<slice>.ts` in step with the SQL.
+- Briefline is deployed. Never edit a migration that is already committed in `drizzle/`. For a schema
+  change, edit `db/schema/<slice>.ts`, then run `pnpm exec drizzle-kit generate --name <change>` and
+  commit the new SQL file, its snapshot and the journal.
+- A migration keeps the existing data. Migrations run when the server starts.
 - One Drizzle schema file per slice.
 
 ## Security invariants

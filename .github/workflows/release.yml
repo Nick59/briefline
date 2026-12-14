@@ -1,0 +1,29 @@
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: tar czf briefline.tar.gz build/ drizzle/ package.json pnpm-lock.yaml pnpm-workspace.yaml
+      - run: sha256sum briefline.tar.gz > briefline.tar.gz.sha256
+      - run: gh release upload "$TAG" briefline.tar.gz briefline.tar.gz.sha256 --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

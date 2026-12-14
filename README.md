@@ -68,6 +68,8 @@ container with the `pgdata` volume, and the uploaded images (`data/attachments/`
 repository, so stopping the containers or running `make clean` keeps them. Back up both: `pg_dump` for the database,
 the `data/` folder for the images. Run `make` to list every target.
 
+Each GitHub release also carries `briefline.tar.gz` (the production build, migrations and lockfile) with a `briefline.tar.gz.sha256` checksum, for running without Docker.
+
 ## Accounts and teams
 
 Sign-in starts with the email address. A known address goes on to its password; an unknown one gets a link by email
