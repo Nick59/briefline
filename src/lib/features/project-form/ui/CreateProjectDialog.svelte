@@ -24,10 +24,7 @@
 	let busy = $state(false);
 	let chosenTeam = $state<string | null>(null);
 
-	const teams = $derived(
-		(page.data.teams ?? []) as { id: string; name: string; isPersonal: boolean }[]
-	);
-	// Teams come personal first, so the default is the personal team.
+	const teams = $derived((page.data.teams ?? []) as { id: string; name: string }[]);
 	const team = $derived(chosenTeam ?? teams[0]?.id ?? '');
 
 	const suggestedKey = $derived(suggestProjectKey(name));
@@ -95,10 +92,7 @@
 					<ChoiceSelect
 						id="project-team"
 						bind:value={() => team, (value) => (chosenTeam = value)}
-						options={teams.map((t) => ({
-							value: t.id,
-							label: t.isPersonal ? 'Personal' : t.name
-						}))}
+						options={teams.map((t) => ({ value: t.id, label: t.name }))}
 					/>
 				</Field>
 			{/if}

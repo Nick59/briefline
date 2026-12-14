@@ -8,7 +8,7 @@ export interface TeamGroup<T extends Grouped> {
 	projects: T[];
 }
 
-/** Splits projects by team, in the order of `teams` (personal first) and keeping each team's project order. Teams with no project are left out. */
+/** Splits projects by team, in the order of `teams` and keeping each team's project order. Teams with no project are left out. */
 export function groupByTeam<T extends Grouped>(
 	projects: T[],
 	teams: { id: string; name: string }[]

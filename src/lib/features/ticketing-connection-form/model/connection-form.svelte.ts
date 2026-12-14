@@ -4,7 +4,6 @@ import type { TicketingConnection, TicketProviderInfo } from '#lib/shared/domain
 export interface ConnectionTeam {
 	id: string;
 	name: string;
-	isPersonal: boolean;
 }
 
 export interface ConnectionInputs {
@@ -45,16 +44,12 @@ export class ConnectionForm {
 		return this.#inputs().teams;
 	}
 
-	// Teams come personal first, so the default is the personal team.
 	get team() {
 		return this.chosenTeam ?? this.teams[0]?.id ?? '';
 	}
 
 	get teamOptions() {
-		return this.teams.map((t) => ({
-			value: t.id,
-			label: t.isPersonal ? 'Personal' : t.name
-		}));
+		return this.teams.map((t) => ({ value: t.id, label: t.name }));
 	}
 
 	get providerOptions() {

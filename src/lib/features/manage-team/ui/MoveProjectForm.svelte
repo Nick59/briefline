@@ -12,15 +12,11 @@
 
 	let { teamId }: Props = $props();
 
-	const teams = $derived(
-		(page.data.teams ?? []) as { id: string; name: string; isPersonal: boolean; role: string }[]
-	);
+	const teams = $derived((page.data.teams ?? []) as { id: string; name: string; role: string }[]);
 	const current = $derived(teams.find((t) => t.id === teamId));
 	let picked = $state<string | null>(null);
 	const target = $derived(picked ?? teamId);
-	const options = $derived(
-		teams.map((t) => ({ value: t.id, label: t.isPersonal ? 'Personal' : t.name }))
-	);
+	const options = $derived(teams.map((t) => ({ value: t.id, label: t.name })));
 	const chosen = $derived(options.find((o) => o.value === target));
 
 	async function move() {

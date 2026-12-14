@@ -4,7 +4,6 @@ import {
 	choosePassword,
 	completeSignup,
 	fillRegisterScreen,
-	fillTeamScreen,
 	lastMailLink,
 	register,
 	requestSignupLink,
@@ -25,9 +24,7 @@ test.describe('accounts', () => {
 		await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
 	});
 
-	test('registers through the mailed link and gets a personal team to create projects in', async ({
-		page
-	}, testInfo) => {
+	test('registers through the mailed link and lands on the app', async ({ page }, testInfo) => {
 		const user = {
 			name: 'Grace',
 			email: unique('grace', testInfo.project.name),
@@ -66,8 +63,6 @@ test.describe('accounts', () => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/welcome\?next=%2Fsettings/);
 		await fillRegisterScreen(page, user);
-		await page.waitForURL(/\/welcome\/team\?next=%2Fsettings/);
-		await fillTeamScreen(page, user);
 		await page.waitForURL('/settings');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Hedy');
 		await expect(page.getByRole('dialog')).toHaveCount(0);

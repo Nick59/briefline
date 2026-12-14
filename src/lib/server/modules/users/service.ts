@@ -81,7 +81,7 @@ export class UserService {
 
 	#iso = () => new Date(this.#clock()).toISOString();
 
-	/** An active user and their personal team, created together. */
+	/** An active user and their first team, created together. */
 	async createUser(input: {
 		email: string | null;
 		name: string;
@@ -98,30 +98,29 @@ export class UserService {
 				createdAt: at
 			};
 			await this.repos.users.insert(user);
-			return { user, teamId: await this.#createPersonalTeam(user) };
+			return { user, teamId: await this.#createFirstTeam(user) };
 		});
 	}
 
-	async #createPersonalTeam(user: UserRecord): Promise<string> {
+	async #createFirstTeam(user: UserRecord): Promise<string> {
 		const at = this.#iso();
 		const { teams } = this.repos;
 		const teamId = newId();
 		await teams.insert({
 			id: teamId,
-			name: `${user.name}'s projects`,
-			isPersonal: true,
+			name: 'My team',
 			createdAt: at
 		});
 		await teams.addMember(teamId, user.id, 'owner', at);
 		return teamId;
 	}
 
-	/** Turns a pending account into an active one with its personal team; the first one ever also gets the demo data. */
+	/** Turns a pending account into an active one with its first team; the first one ever also gets the demo data. */
 	async #activate(user: UserRecord, name: string): Promise<void> {
 		const { users } = this.repos;
 		const first = (await users.countActive()) === 0;
 		await users.activate(user.id, name, this.#iso());
-		const teamId = await this.#createPersonalTeam({ ...user, name });
+		const teamId = await this.#createFirstTeam({ ...user, name });
 		await users.deleteTokens(user.id, 'signup');
 		if (first) await this.afterFirstUser?.(teamId);
 	}
@@ -286,16 +285,10 @@ export class UserService {
 	async rename(name: string): Promise<void> {
 		const clean = userNameSchema.parse(name);
 		const viewer = currentViewer();
-		const { users, teams } = this.repos;
-		await users.setName(viewer.userId, clean);
-		// The personal team follows the name unless it was renamed on purpose.
-		const personal = await teams.personalTeamId(viewer.userId);
-		const team = personal ? await teams.find(personal) : undefined;
-		if (team?.name === `${viewer.name}'s projects`)
-			await teams.rename(team.id, `${clean}'s projects`);
+		await this.repos.users.setName(viewer.userId, clean);
 	}
 
-	/** The viewer's own teams, personal one first. */
+	/** The viewer's own teams, owned ones first. */
 	async teams() {
 		return await this.repos.teams.teamsOf(currentViewer().userId);
 	}

@@ -15,7 +15,7 @@ import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { requireProject, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
 import { placeBefore, renumber } from '../planning/ordering.ts';
-import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
+import { requireTeam, type DefaultTeamLookup } from '../../core/lookup.ts';
 
 export class ProjectService {
 	readonly #lookup: PlanningLookup;
@@ -23,7 +23,7 @@ export class ProjectService {
 	constructor(
 		private readonly deps: ServiceDeps,
 		private readonly repos: PlanningRepositories,
-		private readonly personalTeam: PersonalTeamLookup,
+		private readonly defaultTeam: DefaultTeamLookup,
 		private readonly afterDelete: () => void | Promise<void> = () => {}
 	) {
 		this.#lookup = planningLookup(repos);
@@ -62,7 +62,7 @@ export class ProjectService {
 			const timestamp = now();
 			const project: Project = {
 				id: newId(),
-				teamId: await requireTeam(this.personalTeam, data.teamId),
+				teamId: await requireTeam(this.defaultTeam, data.teamId),
 				key: data.key,
 				name: data.name,
 				description: data.description,

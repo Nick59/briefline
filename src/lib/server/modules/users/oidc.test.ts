@@ -213,7 +213,7 @@ describe('UserService.loginWithOidc', () => {
 		expect(await app.users.peekSignup(token)).toBeNull();
 	});
 
-	it('creates a user with a personal team for a new identity', async () => {
+	it('creates a user with a team for a new identity', async () => {
 		const { app } = await setup();
 		const login = await app.users.loginWithOidc(claims());
 		const [user] = await usersNamed(app.db);
@@ -223,7 +223,7 @@ describe('UserService.loginWithOidc', () => {
 			await all(
 				app.db,
 				`SELECT 1 FROM team_members m JOIN teams t ON t.id = m.team_id
-				 WHERE m.user_id = :id AND t.is_personal = 1 AND m.role = 'owner'`,
+				 WHERE m.user_id = :id AND t.name = 'My team' AND m.role = 'owner'`,
 				{ id: user.id }
 			)
 		).toHaveLength(1);

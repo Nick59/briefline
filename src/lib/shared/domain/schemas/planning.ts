@@ -46,7 +46,7 @@ const projectFields = {
 export const createProjectSchema = z.object({
 	teamId: text(100)
 		.optional()
-		.describe("Team that owns the project; defaults to the caller's personal team"),
+		.describe("Team that owns the project; defaults to the caller's first team"),
 	key: projectKey,
 	...projectFields,
 	description: projectFields.description.default('')

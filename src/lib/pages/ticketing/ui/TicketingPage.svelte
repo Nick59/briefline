@@ -2,14 +2,12 @@
 	import CableIcon from '@lucide/svelte/icons/cable';
 	import type {
 		SecretSource,
-		TeamTicketing,
 		TicketingConnection,
 		TicketProviderInfo
 	} from '#lib/shared/domain/types.ts';
 	import type { Tone } from '#lib/shared/config/tokens/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
-	import { TeamTicketingCard } from '#lib/features/configure-ticketing/index.ts';
 	import {
 		ConnectionDialog,
 		TestConnectionButton
@@ -17,14 +15,12 @@
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
 
 	interface Props {
-		personalTeamId: string;
-		ticketing: TeamTicketing;
 		connections: TicketingConnection[];
 		providers: TicketProviderInfo[];
 		secretsAvailable: boolean;
 	}
 
-	let { personalTeamId, ticketing, connections, providers, secretsAvailable }: Props = $props();
+	let { connections, providers, secretsAvailable }: Props = $props();
 
 	const providerOf = (id: string) => providers.find((p) => p.id === id);
 	const secretBadge: Record<
@@ -44,15 +40,6 @@
 		</p>
 		<ConnectionDialog {providers} {secretsAvailable} />
 	</div>
-
-	<TeamTicketingCard
-		teamId={personalTeamId}
-		title="Personal projects sync"
-		owner
-		{ticketing}
-		{providers}
-		{connections}
-	/>
 
 	{#if !secretsAvailable}
 		<p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">

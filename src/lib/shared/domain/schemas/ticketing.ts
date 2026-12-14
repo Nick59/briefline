@@ -49,7 +49,7 @@ const connectionFields = {
 export const createTicketingConnectionSchema = z.object({
 	teamId: text(100)
 		.optional()
-		.describe("Team that owns the connection; defaults to the caller's personal team"),
+		.describe("Team that owns the connection; defaults to the caller's first team"),
 	name: connectionFields.name,
 	provider: text(40).min(1).describe('Provider id from list_ticket_providers'),
 	settings: connectionFields.settings.default({}),

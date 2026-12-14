@@ -17,11 +17,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 		};
 	const profile = await app().profile.get();
 	const teams = await app().users.teams();
-	const toRegister = registerRedirect(
-		url,
-		profile !== null,
-		teams.some((team) => team.role === 'owner' && !team.isPersonal)
-	);
+	const toRegister = registerRedirect(url, profile !== null);
 	if (toRegister) redirect(303, toRegister);
 	const projects = await app().projects.list();
 	const projectParam = 'project' in params ? params.project : undefined;

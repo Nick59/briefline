@@ -9,7 +9,6 @@
 
 	interface Props {
 		teamId: string;
-		title?: string;
 		/** Only the owner of the team changes it; everyone else reads a summary. */
 		owner: boolean;
 		ticketing: TeamTicketing;
@@ -17,7 +16,7 @@
 		connections: TicketingConnection[];
 	}
 
-	let { teamId, title = 'Ticketing', owner, ticketing, providers, connections }: Props = $props();
+	let { teamId, owner, ticketing, providers, connections }: Props = $props();
 
 	const teamConnections = $derived(connections.filter((c) => c.teamId === teamId));
 	const connection = $derived(teamConnections.find((c) => c.id === ticketing.connectionId));
@@ -32,7 +31,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{title}</Card.Title>
+		<Card.Title>Ticketing</Card.Title>
 		<Card.Description>
 			Every project of this team syncs its tickets with one external project.
 		</Card.Description>

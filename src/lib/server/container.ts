@@ -121,7 +121,7 @@ export function createContainer(
 	};
 	const deps: ServiceDeps = { db, events: new EventBus(db) };
 	const planning = planningLookup(planningRepos);
-	const personalTeam = (userId: string) => identityRepos.teams.personalTeamId(userId);
+	const defaultTeam = async (userId: string) => (await identityRepos.teams.teamsOf(userId))[0]?.id;
 
 	const briefs = new BriefService(
 		config.anthropicApiKey
@@ -163,13 +163,13 @@ export function createContainer(
 	const comments = new CommentService(deps, planningRepos);
 	const epics = new EpicService(deps, planningRepos, tasks, specs);
 	const secrets = createSecretBox(env[SECRET_KEY_ENV]);
-	const projects = new ProjectService(deps, planningRepos, personalTeam, () =>
+	const projects = new ProjectService(deps, planningRepos, defaultTeam, () =>
 		attachments.sweepOrphans()
 	);
 	const connections = new TicketingConnectionService(
 		deps,
 		ticketingRepos,
-		personalTeam,
+		defaultTeam,
 		registry,
 		secrets,
 		{

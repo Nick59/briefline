@@ -27,7 +27,7 @@ export async function useTestUser(app: Container, name = 'Tester') {
 	return user;
 }
 
-/** An account with its personal team, ready to act as. */
+/** An account with its first team, ready to act as. */
 export async function newUser(
 	app: Container,
 	name: string,

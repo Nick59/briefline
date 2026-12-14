@@ -130,9 +130,9 @@ describe('team ownership rules', () => {
 		await join(bob);
 		await as(ada, () => app.teams.rename(team.id, 'Acme Inc'));
 		const teams = await as(ada, () => app.teams.list());
-		expect(teams.map((t) => [t.name, t.role, t.memberCount])).toEqual([
-			["Tester's projects", 'owner', 1],
-			['Acme Inc', 'owner', 2]
+		expect(teams.map((t) => [t.name, t.role, t.memberCount]).sort()).toEqual([
+			['Acme Inc', 'owner', 2],
+			['My team', 'owner', 1]
 		]);
 	});
 
@@ -154,46 +154,62 @@ describe('team ownership rules', () => {
 	});
 });
 
-describe('personal teams', () => {
-	it('refuse invites, removals, leaving, transfer, deletion and renaming', async () => {
-		const { app, ada, bob, as } = await setup();
-		const personal = (await as(ada, () => app.teams.list())).find((t) => t.isPersonal)!;
+describe('the account team', () => {
+	it('is the one team a new account owns, named My team', async () => {
+		const { app, bob, as } = await setup();
+		expect(await as(bob, () => app.teams.list())).toEqual([
+			{ id: expect.any(String), name: 'My team', role: 'owner', memberCount: 1 }
+		]);
+	});
+
+	it('can be renamed and invited to', async () => {
+		const { app, bob, as } = await setup();
+		const [mine] = await as(bob, () => app.teams.list());
+		await as(bob, () => app.teams.rename(mine.id, 'Bob HQ'));
+		await as(bob, () => app.teams.inviteByEmail(mine.id, 'carol@test.dev', TEST_ORIGIN));
+		const detail = await as(bob, () => app.teams.get(mine.id));
+		expect(detail.team.name).toBe('Bob HQ');
+		expect(detail.invites).toHaveLength(1);
+	});
+
+	it('cannot be deleted or transferred while it is the only team owned', async () => {
+		const { app, ada, bob, mailer, as } = await setup();
+		const [mine] = await as(bob, () => app.teams.list());
+		await joinTeam(app, mailer, bob, mine.id, ada);
 		await rejects(
-			as(ada, () => app.teams.inviteByEmail(personal.id, 'carol@test.dev', TEST_ORIGIN)),
+			as(bob, () => app.teams.delete(mine.id)),
 			409
 		);
 		await rejects(
-			as(ada, () => app.teams.resendInvite(personal.id, 'any', TEST_ORIGIN)),
-			404
-		);
-		await rejects(
-			as(ada, () => app.teams.revokeInvite(personal.id, 'any')),
-			404
-		);
-		await rejects(
-			as(ada, () => app.teams.removeMember(personal.id, bob.userId)),
+			as(bob, () => app.teams.transfer(mine.id, ada.userId)),
 			409
 		);
-		await rejects(
-			as(ada, () => app.teams.leave(personal.id)),
-			409
-		);
-		await rejects(
-			as(ada, () => app.teams.transfer(personal.id, bob.userId)),
-			409
-		);
-		await rejects(
-			as(ada, () => app.teams.delete(personal.id)),
-			409
-		);
-		await rejects(
-			as(ada, () => app.teams.rename(personal.id, 'x')),
-			409
-		);
-		await rejects(
-			as(ada, () => app.teams.get(personal.id)),
-			404
-		);
+	});
+
+	it('can be deleted once another team is owned', async () => {
+		const { app, bob, as } = await setup();
+		const [mine] = await as(bob, () => app.teams.list());
+		await as(bob, () => app.teams.create('Second'));
+		await as(bob, () => app.teams.delete(mine.id));
+		expect((await as(bob, () => app.teams.list())).map((t) => t.name)).toEqual(['Second']);
+	});
+
+	it('can be transferred once another team is owned', async () => {
+		const { app, ada, bob, mailer, as } = await setup();
+		const [mine] = await as(bob, () => app.teams.list());
+		await joinTeam(app, mailer, bob, mine.id, ada);
+		await as(bob, () => app.teams.create('Second'));
+		await as(bob, () => app.teams.transfer(mine.id, ada.userId));
+		const teams = await as(bob, () => app.teams.list());
+		expect(teams.find((t) => t.id === mine.id)?.role).toBe('member');
+	});
+
+	it('receives a project created without a team, even when the user also belongs to another team', async () => {
+		const { app, bob, as, join } = await setup();
+		const [mine] = await as(bob, () => app.teams.list());
+		await join(bob);
+		const project = await as(bob, () => app.projects.create({ key: 'BB', name: 'Beta' }, 'Tester'));
+		expect(project.teamId).toBe(mine.id);
 	});
 });
 
@@ -342,9 +358,11 @@ describe('moving a project between teams', () => {
 	async function withProject() {
 		const ctx = await setup();
 		const { app, ada, team, as } = ctx;
-		const personal = (await as(ada, () => app.teams.list())).find((t) => t.isPersonal)!;
-		await as(ada, () => app.projects.create({ key: 'AA', name: 'Alpha' }, 'Tester'));
-		return { ...ctx, personal, team };
+		const mine = (await as(ada, () => app.teams.list())).find((t) => t.name === 'My team')!;
+		await as(ada, () =>
+			app.projects.create({ key: 'AA', name: 'Alpha', teamId: mine.id }, 'Tester')
+		);
+		return { ...ctx, mine, team };
 	}
 
 	it('moves it, with its epics, for the owner of the source team', async () => {

@@ -297,7 +297,6 @@ CREATE TABLE "team_members" (
 CREATE TABLE "teams" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
-	"is_personal" integer DEFAULT 0 NOT NULL,
 	"created_at" text NOT NULL
 );
 --> statement-breakpoint

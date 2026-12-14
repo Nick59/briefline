@@ -14,7 +14,7 @@ import type { SecretBox } from '../../crypto/secrets.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireTeam, type PersonalTeamLookup } from '../../core/lookup.ts';
+import { requireTeam, type DefaultTeamLookup } from '../../core/lookup.ts';
 import { viewerTeams } from '../../core/viewer.ts';
 import { transaction } from '../../db/connection.ts';
 import type { TicketingRepositories } from './repositories.ts';
@@ -46,7 +46,7 @@ export class TicketingConnectionService {
 	constructor(
 		private readonly deps: ServiceDeps,
 		private readonly repos: Pick<TicketingRepositories, 'connections' | 'teamTicketing'>,
-		private readonly personalTeam: PersonalTeamLookup,
+		private readonly defaultTeam: DefaultTeamLookup,
 		private readonly registry: TicketProviderRegistry,
 		private readonly secrets: SecretBox,
 		private readonly options: ConnectionOptions
@@ -73,7 +73,7 @@ export class TicketingConnectionService {
 		const timestamp = now();
 		const connection: StoredConnection = {
 			id: newId(),
-			teamId: await requireTeam(this.personalTeam, data.teamId),
+			teamId: await requireTeam(this.defaultTeam, data.teamId),
 			name: data.name,
 			provider: provider.id,
 			settings: validateFields(provider, 'connection', data.settings),

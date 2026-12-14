@@ -35,16 +35,16 @@ describe('team ticketing', () => {
 		expect(await app.teamTicketing.get(team.id)).toMatchObject({ connectionId: null });
 	});
 
-	it('is configurable for the personal team', async () => {
+	it('is configurable for the account team', async () => {
 		const { app, user } = await setup();
-		const personal = user.teamIds[0];
+		const own = user.teamIds[0];
 		const connection = await app.connections.create({
-			teamId: personal,
+			teamId: own,
 			name: 'Mine',
 			provider: 'dry-run'
 		});
-		await app.teamTicketing.configure(personal, { connectionId: connection.id });
-		expect((await app.teamTicketing.get(personal)).connectionId).toBe(connection.id);
+		await app.teamTicketing.configure(own, { connectionId: connection.id });
+		expect((await app.teamTicketing.get(own)).connectionId).toBe(connection.id);
 	});
 
 	it('lets a member read it and refuses a member who is not the owner to change it', async () => {
@@ -64,13 +64,13 @@ describe('team ticketing', () => {
 
 	it('refuses a connection of another team', async () => {
 		const { app, user, team } = await setup();
-		const personal = await app.connections.create({
+		const own = await app.connections.create({
 			teamId: user.teamIds[0],
 			name: 'Mine',
 			provider: 'dry-run'
 		});
 		await expect(
-			app.teamTicketing.configure(team.id, { connectionId: personal.id })
+			app.teamTicketing.configure(team.id, { connectionId: own.id })
 		).rejects.toMatchObject({ status: 400 });
 	});
 

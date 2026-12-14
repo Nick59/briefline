@@ -200,7 +200,7 @@ The endpoint must return the same intent when called twice with the same \`cartI
 `;
 
 /** Creates a demo project the first time the app starts with an empty database. */
-/** Fills a team with the demo project. The first account to sign up gets it in their personal team. */
+/** Fills a team with the demo project. The first account to sign up gets it in their first team. */
 export async function seedDemo(app: Container, teamId: string) {
 	const actor = 'seed';
 	const createDemoEpic: typeof app.epics.create = async (project, input, actor) => {

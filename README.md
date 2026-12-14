@@ -72,7 +72,7 @@ the `data/` folder for the images. Run `make` to list every target.
 
 Sign-in starts with the email address. A known address goes on to its password; an unknown one gets a link by email
 (valid one hour, once). The link opens a page to choose a password (at least 10 characters, with a strength check), which also proves the address; then `/welcome` asks for a name, a role and comfort with code
-(configure `SMTP_*`; in development, without it, the link is printed in the server log). Each account has a personal team, and every
+(configure `SMTP_*`; in development, without it, the link is printed in the server log). Each account starts with one team, "My team", and every
 project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. A password reset signs the account out everywhere and revokes its agent (OAuth) grants.
 
@@ -82,7 +82,7 @@ Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` to add "Sign in wit
 to the login pages for any OpenID Connect provider (authorization code flow with PKCE). Register
 `<PM_PUBLIC_URL>/login/oidc/callback` as the redirect URI. A person who signs in is matched by provider and subject.
 Otherwise, if the provider reports a verified email that an existing account uses, the identity is linked to it.
-Anyone else gets a new account with a personal team.
+Anyone else gets a new account with its own team.
 
 ## Connect an AI agent
 

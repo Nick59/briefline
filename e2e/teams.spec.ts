@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
-import { completeSignup, fillTeamScreen, requestSignupLink, waitForMailLink } from './mail.ts';
+import { completeSignup, requestSignupLink, waitForMailLink } from './mail.ts';
 import { bearerHeaders } from './oauth.ts';
 
 test('an invited person joins a team through the link and loses it when removed', async ({
@@ -54,8 +54,7 @@ test('an invited person joins a team through the link and loses it when removed'
 	await completeSignup(guest, bob);
 	await guest.waitForURL(/\/invite\//);
 	await guest.getByRole('button', { name: 'Join team' }).click();
-	await guest.waitForURL(/\/welcome\/team/);
-	await fillTeamScreen(guest, bob);
+	await guest.waitForURL('/');
 	expect((await guest.goto(`/projects/${key}`))?.status()).toBe(200);
 	await expect(guest.getByRole('heading', { name: `Shared ${label}` })).toBeVisible();
 

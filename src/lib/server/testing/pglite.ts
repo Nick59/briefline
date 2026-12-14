@@ -64,14 +64,14 @@ export async function testDb(): Promise<Db> {
 	return slot.db;
 }
 
-/** A user with a personal team, for tests that insert rows with raw SQL; the test then acts as that user. Returns the team id. */
+/** A user with a team, for tests that insert rows with raw SQL; the test then acts as that user. Returns the team id. */
 export async function insertTeam(db: Db, id = 'team1'): Promise<string> {
 	await db.executor.query(
 		`INSERT INTO users (id, name, created_at) VALUES ('u-${id}', 'Raw', 't')`,
 		[]
 	);
 	await db.executor.query(
-		`INSERT INTO teams (id, name, is_personal, created_at) VALUES ('${id}', 'Raw', 1, 't')`,
+		`INSERT INTO teams (id, name, created_at) VALUES ('${id}', 'Raw', 't')`,
 		[]
 	);
 	setFallbackViewer({ userId: `u-${id}`, name: 'Raw', teamIds: [id] });

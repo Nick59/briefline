@@ -59,18 +59,9 @@ export async function fillRegisterScreen(page: Page, user: { name: string }): Pr
 	await page.waitForURL((url) => url.pathname !== '/welcome');
 }
 
-/** Names the team the person must own before anything else. */
-export async function fillTeamScreen(page: Page, user: { name: string }): Promise<void> {
-	await page.getByLabel('Team name').fill(`${user.name} team`);
-	await page.getByRole('button', { name: 'Create team' }).click();
-	await page.waitForURL((url) => url.pathname !== '/welcome/team');
-}
-
-/** Skips the team step when the sign-up continues to an invite, which the gate lets through. */
 export async function completeSignup(page: Page, user: NewUser): Promise<void> {
 	await choosePassword(page, user);
 	await fillRegisterScreen(page, user);
-	if (new URL(page.url()).pathname === '/welcome/team') await fillTeamScreen(page, user);
 }
 
 export async function signIn(page: Page, user: { email: string; password: string }) {

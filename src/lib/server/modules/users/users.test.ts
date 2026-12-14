@@ -133,7 +133,7 @@ describe('completeSignup', () => {
 		expect((await app.users.viewerFor(done.token))?.name).toBe('Grace.Hopper');
 	});
 
-	it('creates the user with a personal team and a session', async () => {
+	it('creates the user with a team and a session', async () => {
 		const { app, signup } = await setup();
 		const done = await signup();
 		expect((await app.users.viewerFor(done.token))?.name).toBe('ada');
@@ -143,13 +143,13 @@ describe('completeSignup', () => {
 		))!;
 		expect(user.email).toBe(input.email);
 		expect(user.password_hash).toMatch(/^scrypt\$/);
-		const teams = await all<{ is_personal: number; role: string }>(
+		const teams = await all<{ name: string; role: string }>(
 			app.db,
-			`SELECT t.is_personal, m.role FROM teams t JOIN team_members m ON m.team_id = t.id
+			`SELECT t.name, m.role FROM teams t JOIN team_members m ON m.team_id = t.id
 			 WHERE m.user_id = :id`,
 			{ id: user.id }
 		);
-		expect(teams).toEqual([{ is_personal: 1, role: 'owner' }]);
+		expect(teams).toEqual([{ name: 'My team', role: 'owner' }]);
 	});
 
 	it('takes the email from the link only, whatever the payload carries', async () => {
@@ -245,7 +245,7 @@ describe('completeSignup', () => {
 		await expect(app.users.completeSignup(token, input, base)).resolves.toBeDefined();
 	});
 
-	it('seeds the demo once, into the personal team of the first account', async () => {
+	it('seeds the demo once, into the team of the first account', async () => {
 		const { app, signup } = await setup(true);
 		await signup();
 		await signup({ email: 'bob@example.com' });
@@ -470,12 +470,12 @@ describe('users and viewers', () => {
 		const data = await signup();
 		const { userId } = await app.users.login(data, base);
 		const viewer = await app.users.viewerOf(userId);
-		const personal = await one<{ id: string }>(
+		const mine = await one<{ id: string }>(
 			app.db,
 			'SELECT team_id AS id FROM team_members WHERE user_id = :userId',
 			{ userId }
 		);
-		expect(viewer).toEqual({ userId, name: 'ada', teamIds: [personal!.id] });
+		expect(viewer).toEqual({ userId, name: 'ada', teamIds: [mine!.id] });
 		expect(await app.users.viewerOf('missing')).toBeNull();
 	});
 
