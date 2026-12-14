@@ -333,10 +333,9 @@ test.describe('modals', () => {
 		await expectFits(page, testInfo, 'spec-new');
 		await page.keyboard.press('Escape');
 
-		await page
-			.getByRole('link', { name: /Responsive fixture/ })
-			.first()
-			.click();
+		const fixture = page.getByRole('link', { name: /Responsive fixture/ }).first();
+		await fixture.click();
+		await expect(fixture).toHaveAttribute('aria-current', 'true');
 		await page.getByRole('button', { name: 'Edit spec' }).click();
 		await expect(dialog(page).getByRole('tab', { name: 'Write' })).toBeVisible();
 		await expectFits(page, testInfo, 'spec-edit');
