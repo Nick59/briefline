@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { authorLabel } from '#lib/shared/domain/actors.ts';
 	import { displayKey, displayKeyTitle } from '#lib/shared/domain/display-key.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -120,7 +121,7 @@
 				<HandIcon class="mt-0.5 size-4 shrink-0" />
 				<p>
 					<span class="font-medium"
-						>Blocked by {task.blockedBy}
+						>Blocked by {authorLabel(task.blockedBy)}
 						{relativeTime(task.blockedAt)}{task.blockReason ? ':' : '.'}</span
 					>
 					{task.blockReason ?? ''}

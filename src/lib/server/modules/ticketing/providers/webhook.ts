@@ -40,9 +40,7 @@ export const webhookProvider: TicketProvider = {
 			placeholder: 'https://tracker/browse/{key}'
 		}
 	],
-	envVars: ['PM_WEBHOOK_SECRET'],
 	secretLabel: 'Signing secret (optional)',
-	secretEnvVar: 'PM_WEBHOOK_SECRET',
 	supportsStates: false,
 	ticketUrl(ref, settings) {
 		return settings.ticketUrlTemplate
@@ -91,5 +89,5 @@ async function send(ctx: TicketContext, event: string, data: object) {
 		{ method: 'POST', headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) },
 		{ json: false }
 	);
-	await expectOk(response, 'Webhook', ctx);
+	expectOk(response, 'Webhook');
 }

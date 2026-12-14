@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { operations } from './operations.ts';
+import { operations } from './operations/index.ts';
 import { pathParams } from './operation.ts';
 
 type JsonSchema = Record<string, unknown> & {
@@ -84,13 +84,26 @@ export function buildOpenApi(origin: string) {
 				'Projects contain epics; epics contain tasks; tasks move through dev, test and deploy stages. The same operations are exposed as MCP tools at /mcp.'
 		},
 		servers: [{ url: origin }],
-		security: [{ bearer: [] }],
+		security: [{ oauth2: ['mcp'] }, { bearer: [] }],
 		components: {
 			securitySchemes: {
+				oauth2: {
+					type: 'oauth2',
+					description:
+						'Calls act as the person who approved the client. Clients register at /oauth/register.',
+					flows: {
+						authorizationCode: {
+							authorizationUrl: `${origin}/oauth/authorize`,
+							tokenUrl: `${origin}/oauth/token`,
+							refreshUrl: `${origin}/oauth/token`,
+							scopes: { mcp: 'Full access to all the teams of the signed-in person' }
+						}
+					}
+				},
 				bearer: {
 					type: 'http',
 					scheme: 'bearer',
-					description: 'Required only when PM_API_TOKEN is set'
+					description: `An OAuth access token issued for ${origin}/mcp`
 				}
 			},
 			responses: {

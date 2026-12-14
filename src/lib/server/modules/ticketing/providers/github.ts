@@ -56,7 +56,7 @@ async function call(ctx: ProviderContext, path: string, method: string, body?: u
 			[404, 405, 501].includes(response.status))
 	)
 		return response;
-	await expectOk(response, `GitHub ${method} ${path}`, ctx);
+	expectOk(response, `GitHub ${method} ${path}`);
 	return response;
 }
 
@@ -75,9 +75,7 @@ export const githubProvider: TicketProvider = {
 			placeholder: 'owner/repo'
 		}
 	],
-	envVars: ['GITHUB_TOKEN'],
 	secretLabel: 'Personal access token',
-	secretEnvVar: 'GITHUB_TOKEN',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		try {

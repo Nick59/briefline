@@ -1,3 +1,4 @@
+import { currentAuthor } from '../../core/author.ts';
 import {
 	addEpicQuestionsSchema,
 	answerQuestionSchema,
@@ -8,10 +9,11 @@ import {
 } from '#lib/shared/domain/schemas.ts';
 import type { Epic, EpicQuestion, QuestionMessage } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
+import type { PlanningRepositories } from '../planning/repositories.ts';
 import { NotFoundError } from '../../core/errors.ts';
 import type { DomainEvent } from '../../core/events.ts';
 import { newId, now } from '../../core/ids.ts';
-import { requireEpic } from '../../core/lookup.ts';
+import { requireEpic, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
 import { transaction } from '../../db/connection.ts';
 
 type QuestionEvent = Extract<DomainEvent, { type: `question.${string}` }>['type'];
@@ -24,21 +26,34 @@ const summarize = (markdown: string) => {
 };
 
 export class QuestionService {
-	constructor(private readonly deps: ServiceDeps) {}
+	readonly #lookup: PlanningLookup;
 
-	get(id: string): EpicQuestion {
-		const question = this.deps.repos.questions.find(id);
+	constructor(
+		private readonly deps: ServiceDeps,
+		private readonly repos: PlanningRepositories
+	) {
+		this.#lookup = planningLookup(repos);
+	}
+
+	async get(id: string, lock = false): Promise<EpicQuestion> {
+		const question = await this.repos.questions.find(id, lock);
 		if (!question) throw new NotFoundError('Question', id);
 		return question;
 	}
 
-	add(epicIdOrKey: string, input: AddEpicQuestionsInput, actor: string): EpicQuestion[] {
+	async add(
+		epicIdOrKey: string,
+		input: AddEpicQuestionsInput,
+		actor: string
+	): Promise<EpicQuestion[]> {
 		const data = addEpicQuestionsSchema.parse(input);
-		const { db, repos } = this.deps;
-		const epic = requireEpic(repos, epicIdOrKey);
-		const created = transaction(db, () => {
-			let position = repos.questions.nextPosition(epic.id);
-			return data.questions.map((item): EpicQuestion => {
+		const { db } = this.deps;
+		const { repos } = this;
+		return await transaction(db, async () => {
+			const epic = await requireEpic(this.#lookup, epicIdOrKey, true);
+			let position = await repos.questions.nextPosition(epic.id);
+			const created: EpicQuestion[] = [];
+			for (const item of data.questions) {
 				const question: EpicQuestion = {
 					id: newId(),
 					epicId: epic.id,
@@ -48,103 +63,120 @@ export class QuestionService {
 					options: item.options ?? [],
 					status: 'open',
 					answer: null,
-					askedBy: actor,
+					askedBy: currentAuthor(actor),
 					answeredBy: null,
 					createdAt: now(),
 					answeredAt: null,
 					messages: []
 				};
-				repos.questions.insert(question);
-				return question;
-			});
+				await repos.questions.insert(question);
+				created.push(question);
+			}
+			await this.#emit('question.added', epic, created[0], actor, created);
+			return created;
 		});
-		this.#emit('question.added', epic, created[0], actor, created);
-		return created;
 	}
 
-	update(id: string, input: UpdateQuestionInput, actor: string): EpicQuestion {
+	async update(id: string, input: UpdateQuestionInput, actor: string): Promise<EpicQuestion> {
 		const data = updateQuestionSchema.parse(input);
-		const current = this.get(id);
-		const question: EpicQuestion = {
-			...current,
-			question: data.question ?? current.question,
-			context: data.context === undefined ? current.context : data.context || null,
-			options: data.options ?? current.options
-		};
-		this.deps.repos.questions.update(question);
-		this.#emit('question.updated', this.#epic(question), question, actor);
-		return question;
+		return await transaction(this.deps.db, async () => {
+			const current = await this.get(id, true);
+			const question: EpicQuestion = {
+				...current,
+				question: data.question ?? current.question,
+				context: data.context === undefined ? current.context : data.context || null,
+				options: data.options ?? current.options
+			};
+			await this.repos.questions.update(question);
+			await this.#emit('question.updated', await this.#epic(question), question, actor);
+			return question;
+		});
 	}
 
 	/** Adds to the thread without touching its status, so a resolved thread can still gain knowledge. */
-	reply(id: string, input: { body: string }, actor: string): QuestionMessage {
+	async reply(id: string, input: { body: string }, actor: string): Promise<QuestionMessage> {
 		const { body } = replyToQuestionSchema.parse(input);
-		const question = this.get(id);
-		const message: QuestionMessage = {
-			id: newId(),
-			questionId: question.id,
-			author: actor,
-			body,
-			createdAt: now()
-		};
-		this.deps.repos.questions.insertMessage(message);
-		this.#emit('question.replied', this.#epic(question), question, actor, undefined, body);
-		return message;
+		return await transaction(this.deps.db, async () => {
+			const question = await this.get(id, true);
+			const message: QuestionMessage = {
+				id: newId(),
+				questionId: question.id,
+				author: currentAuthor(actor),
+				body,
+				createdAt: now()
+			};
+			await this.repos.questions.insertMessage(message);
+			await this.#emit(
+				'question.replied',
+				await this.#epic(question),
+				question,
+				actor,
+				undefined,
+				body
+			);
+			return message;
+		});
 	}
 
-	answer(id: string, input: { answer: string }, actor: string): EpicQuestion {
+	async answer(id: string, input: { answer: string }, actor: string): Promise<EpicQuestion> {
 		const { answer } = answerQuestionSchema.parse(input);
-		return this.#resolve(id, 'answered', answer, 'question.answered', actor);
+		return await this.#resolve(id, 'answered', answer, 'question.answered', actor);
 	}
 
-	ignore(id: string, actor: string): EpicQuestion {
-		return this.#resolve(id, 'ignored', null, 'question.ignored', actor);
+	async ignore(id: string, actor: string): Promise<EpicQuestion> {
+		return await this.#resolve(id, 'ignored', null, 'question.ignored', actor);
 	}
 
-	reopen(id: string, actor: string): EpicQuestion {
-		const current = this.get(id);
-		const question: EpicQuestion = {
-			...current,
-			status: 'open',
-			answer: null,
-			answeredBy: null,
-			answeredAt: null
-		};
-		this.deps.repos.questions.update(question);
-		this.#emit('question.reopened', this.#epic(question), question, actor);
-		return question;
+	async reopen(id: string, actor: string): Promise<EpicQuestion> {
+		return await transaction(this.deps.db, async () => {
+			const current = await this.get(id, true);
+			const question: EpicQuestion = {
+				...current,
+				status: 'open',
+				answer: null,
+				answeredBy: null,
+				answeredAt: null
+			};
+			await this.repos.questions.update(question);
+			await this.#emit('question.reopened', await this.#epic(question), question, actor);
+			return question;
+		});
 	}
 
-	delete(id: string, actor: string) {
-		const question = this.get(id);
-		this.deps.repos.questions.delete(id);
-		this.#emit('question.deleted', this.#epic(question), question, actor);
+	async delete(id: string, actor: string) {
+		return await transaction(this.deps.db, async () => {
+			const question = await this.get(id, true);
+			await this.repos.questions.delete(id);
+			await this.#emit('question.deleted', await this.#epic(question), question, actor);
+		});
 	}
 
-	#resolve(
+	async #resolve(
 		id: string,
 		status: 'answered' | 'ignored',
 		answer: string | null,
 		event: QuestionEvent,
 		actor: string
-	): EpicQuestion {
-		const question: EpicQuestion = {
-			...this.get(id),
-			status,
-			answer,
-			answeredBy: actor,
-			answeredAt: now()
-		};
-		this.deps.repos.questions.update(question);
-		this.#emit(event, this.#epic(question), question, actor);
-		return question;
+	): Promise<EpicQuestion> {
+		return await transaction(this.deps.db, async () => {
+			const question: EpicQuestion = {
+				...(await this.get(id, true)),
+				status,
+				answer,
+				answeredBy: currentAuthor(actor),
+				answeredAt: now()
+			};
+			await this.repos.questions.update(question);
+			await this.#emit(event, await this.#epic(question), question, actor);
+			return question;
+		});
 	}
 
-	#epic(question: EpicQuestion): Epic {
-		return requireEpic(this.deps.repos, question.epicId);
+	async #epic(question: EpicQuestion): Promise<Epic> {
+		return await requireEpic(this.#lookup, question.epicId);
 	}
 
-	#emit(
+	async #emit(
 		type: QuestionEvent,
 		epic: Epic,
 		question: EpicQuestion,
@@ -152,7 +184,7 @@ export class QuestionService {
 		added?: EpicQuestion[],
 		body?: string
 	) {
-		this.deps.events.emit({
+		await this.deps.events.emit({
 			type,
 			projectId: epic.projectId,
 			epicId: epic.id,

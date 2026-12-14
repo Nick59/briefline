@@ -19,28 +19,28 @@ const queryShape = z.object({
 });
 
 /** Reads one page of activity for a scope (task, epic, project or everything) from query params. */
-export function readActivityPage(
+export async function readActivityPage(
 	services: Pick<Container, 'activity'>,
 	params: URLSearchParams
-): PageView<Activity> {
+): Promise<PageView<Activity>> {
 	const parsed = queryShape.safeParse(Object.fromEntries(params));
 	if (!parsed.success) throw new DomainError(parsed.error.issues[0]!.message, 400, 'invalid_query');
 	const { size, project, epic, task, session, who, actor } = parsed.data;
-	const fetchPage = (paging: { limit: number; offset: number }): Page<Activity> =>
+	const fetchPage = async (paging: { limit: number; offset: number }): Promise<Page<Activity>> =>
 		session
-			? services.activity.forSession(session, paging)
+			? await services.activity.forSession(session, paging)
 			: task
-				? services.activity.forTask(task, paging)
+				? await services.activity.forTask(task, paging)
 				: epic
-					? services.activity.forEpic(epic, paging)
-					: services.activity.list({ project, who, actor, ...paging });
+					? await services.activity.forEpic(epic, paging)
+					: await services.activity.list({ project, who, actor, ...paging });
 
 	let page = parsed.data.page;
-	let result = fetchPage({ limit: size, offset: (page - 1) * size });
+	let result = await fetchPage({ limit: size, offset: (page - 1) * size });
 	const pageCount = Math.max(1, Math.ceil(result.total / size));
 	if (page > pageCount) {
 		page = pageCount;
-		result = fetchPage({ limit: size, offset: (page - 1) * size });
+		result = await fetchPage({ limit: size, offset: (page - 1) * size });
 	}
 	return { ...result, page, pageCount, pageSize: size };
 }

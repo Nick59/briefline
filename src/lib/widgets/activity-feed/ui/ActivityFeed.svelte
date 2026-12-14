@@ -5,6 +5,7 @@
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.ts';
 	import { ActivityItem } from '#lib/entities/activity/index.ts';
+	import { fetchActivityPage } from '../model/fetch-page.ts';
 
 	interface Props {
 		/** The first page, from the page load. */
@@ -52,16 +53,7 @@
 		if (!quiet) failed = null;
 		busy = true;
 		try {
-			const params = new URLSearchParams({
-				...query,
-				page: String(target),
-				size: String(pageSize)
-			});
-			const response = await fetch(`/activity/page?${params}`, {
-				headers: { accept: 'application/json' }
-			});
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			const next = (await response.json()) as PageView<Activity>;
+			const next = await fetchActivityPage(query, target, pageSize);
 			if (id !== request) return;
 			const moved = next.page !== view.page;
 			fetched = next;

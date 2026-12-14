@@ -32,7 +32,7 @@
 		{#snippet actions()}<CreateProjectDialog />{/snippet}
 	</PageHeader>
 
-	<div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+	<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<Section title="All projects" count={projects.length}>
 			{#if projects.length === 0}
 				<EmptyState

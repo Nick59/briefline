@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { operations } from '#lib/server/api/operations.ts';
+import { operations } from '#lib/server/api/operations/index.ts';
 
 export const GET: RequestHandler = ({ url }) =>
 	Response.json({

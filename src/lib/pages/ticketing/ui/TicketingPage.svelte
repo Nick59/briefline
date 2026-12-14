@@ -28,7 +28,6 @@
 		{ tone: Tone; label: (p?: TicketProviderInfo) => string }
 	> = {
 		stored: { tone: 'success', label: () => 'API key stored (encrypted)' },
-		env: { tone: 'neutral', label: (p) => `Using environment variable ${p?.secretEnvVar ?? ''}` },
 		none: { tone: 'warning', label: () => 'No API key' }
 	};
 </script>
@@ -36,8 +35,8 @@
 <div class="max-w-3xl space-y-8">
 	<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
 		<p class="text-sm text-muted-foreground">
-			Connections to GitHub, Jira, Linear, Plane and other systems. Each project selects one in its
-			settings and maps its statuses to the states of the external project.
+			Connections to GitHub, Jira, Linear, Plane and other systems. Each team selects one for all
+			its projects and maps their statuses to the states of the external project.
 		</p>
 		<ConnectionDialog {providers} {secretsAvailable} />
 	</div>
@@ -47,14 +46,14 @@
 			<code class="font-mono text-xs">BRIEFLINE_SECRET_KEY</code> is not set, so API keys cannot be
 			saved. Generate one with <code class="font-mono text-xs">openssl rand -base64 32</code>, put
 			it in <code class="font-mono text-xs">.env</code> at the project root (or in the environment), and
-			restart the server. Or keep using the provider environment variables.
+			restart the server.
 		</p>
 	{/if}
 
 	{#if connections.length === 0}
 		<EmptyState
 			title="No connections yet"
-			description="Create a connection, then select it in a project's settings to keep external tickets in step."
+			description="Create a connection, then select it in the settings of its team to keep external tickets in step."
 		>
 			{#snippet icon()}<CableIcon />{/snippet}
 			{#snippet action()}<ConnectionDialog {providers} {secretsAvailable} />{/snippet}
@@ -91,7 +90,7 @@
 								operation="delete_ticketing_connection"
 								input={{ connection: connection.id }}
 								what="connection {connection.name}"
-								consequence="Projects can no longer use it. A connection that projects still use cannot be deleted."
+								consequence="Teams can no longer use it. A connection that a team still syncs through cannot be deleted."
 							/>
 						</div>
 					</div>

@@ -19,10 +19,13 @@ export const codeBlocks: MarkdownExtension = {
 			button.type = 'button';
 			button.className = 'md-copy';
 			button.textContent = 'Copy';
-			button.addEventListener('click', async () => {
-				await navigator.clipboard.writeText(figure.querySelector('code')?.textContent ?? '');
-				button.textContent = 'Copied';
-				setTimeout(() => (button.textContent = 'Copy'), 1500);
+			button.addEventListener('click', () => {
+				void navigator.clipboard
+					.writeText(figure.querySelector('code')?.textContent ?? '')
+					.then(() => {
+						button.textContent = 'Copied';
+						setTimeout(() => (button.textContent = 'Copy'), 1500);
+					});
 			});
 			figure.append(button);
 			buttons.push(button);

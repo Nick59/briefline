@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.js';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Textarea } from '#lib/shared/ui/primitives/textarea/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
+	import { ChoiceSelect } from '#lib/shared/ui/choice-select/index.ts';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import { suggestProjectKey } from '../model/suggest-key.ts';
 	import type { Project } from '#lib/shared/domain/types.ts';
@@ -20,6 +22,10 @@
 	let keyTouched = $state(false);
 	let description = $state('');
 	let busy = $state(false);
+	let chosenTeam = $state<string | null>(null);
+
+	const teams = $derived((page.data.teams ?? []) as { id: string; name: string }[]);
+	const team = $derived(chosenTeam ?? teams[0]?.id ?? '');
 
 	const suggestedKey = $derived(suggestProjectKey(name));
 	const effectiveKey = $derived(keyTouched ? key : name ? suggestedKey : '');
@@ -29,7 +35,7 @@
 		busy = true;
 		const outcome = await runOperation<Project>(
 			'create_project',
-			{ name, key: effectiveKey, description },
+			{ name, key: effectiveKey, description, teamId: team || undefined },
 			{ success: 'Project created', refresh: false }
 		);
 		busy = false;
@@ -81,6 +87,15 @@
 					/>
 				</Field>
 			</div>
+			{#if teams.length > 1}
+				<Field label="Team" for="project-team">
+					<ChoiceSelect
+						id="project-team"
+						bind:value={() => team, (value) => (chosenTeam = value)}
+						options={teams.map((t) => ({ value: t.id, label: t.name }))}
+					/>
+				</Field>
+			{/if}
 			<Field label="Description" for="project-description">
 				<Textarea
 					id="project-description"

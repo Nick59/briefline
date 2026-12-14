@@ -1,6 +1,7 @@
 import type { SyncJobStatus } from '#lib/shared/domain/constants.ts';
 import type { SyncJob } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db, type Params } from '../../db/connection.ts';
+import { projectVisible } from '../../core/viewer.ts';
 
 interface SyncJobRow {
 	id: string;
@@ -44,8 +45,8 @@ export interface SyncJobFilter {
 export class SyncJobRepository {
 	constructor(private readonly db: Db) {}
 
-	insert(job: SyncJob) {
-		run(
+	async insert(job: SyncJob): Promise<void> {
+		await run(
 			this.db,
 			`INSERT INTO sync_jobs (id, project_id, epic_id, task_id, provider, operation, payload, status, attempts, last_error, message,
 			 created_at, updated_at) VALUES (:id, :projectId, :epicId, :taskId, :provider, :operation, :payload, :status,
@@ -68,8 +69,8 @@ export class SyncJobRepository {
 		);
 	}
 
-	update(job: SyncJob) {
-		run(
+	async update(job: SyncJob): Promise<void> {
+		await run(
 			this.db,
 			`UPDATE sync_jobs SET status = :status, attempts = :attempts, last_error = :lastError, message = :message, updated_at = :updatedAt
 			 WHERE id = :id`,
@@ -84,13 +85,17 @@ export class SyncJobRepository {
 		);
 	}
 
-	find(id: string): SyncJob | undefined {
-		const row = one<SyncJobRow>(this.db, 'SELECT * FROM sync_jobs WHERE id = :id', { id });
+	async find(id: string): Promise<SyncJob | undefined> {
+		const row = await one<SyncJobRow>(
+			this.db,
+			`SELECT * FROM sync_jobs WHERE id = :id AND ${projectVisible('project_id')}`,
+			{ id }
+		);
 		return row && toJob(row);
 	}
 
-	list(filter: SyncJobFilter): SyncJob[] {
-		const where: string[] = [];
+	async list(filter: SyncJobFilter): Promise<SyncJob[]> {
+		const where: string[] = [projectVisible('project_id')];
 		const params: Params = { limit: Math.min(filter.limit ?? 50, 500) };
 		for (const [column, key] of [
 			['project_id', 'projectId'],
@@ -104,10 +109,12 @@ export class SyncJobRepository {
 			}
 		}
 		const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-		return all<SyncJobRow>(
-			this.db,
-			`SELECT * FROM sync_jobs ${clause} ORDER BY created_at DESC, rowid DESC LIMIT :limit`,
-			params
+		return (
+			await all<SyncJobRow>(
+				this.db,
+				`SELECT * FROM sync_jobs ${clause} ORDER BY created_at DESC, ord DESC LIMIT :limit`,
+				params
+			)
 		).map(toJob);
 	}
 }

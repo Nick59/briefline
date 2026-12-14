@@ -7,8 +7,8 @@
 		imageCommand,
 		imageUploadExtension,
 		type ImageTarget
-	} from '#lib/features/attachment-upload/index.ts';
-	import { FormatToolbar } from '#lib/features/markdown-format/index.ts';
+	} from '#lib/shared/ui/attachment-upload/index.ts';
+	import { FormatToolbar } from '#lib/shared/ui/markdown-format/index.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.js';

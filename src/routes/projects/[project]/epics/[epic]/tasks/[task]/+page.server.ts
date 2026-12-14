@@ -5,9 +5,9 @@ import { orHttpError } from '#lib/server/http/load.ts';
 import { firstPage } from '#lib/server/http/pagination.ts';
 import { operationActions } from '#lib/server/http/operation-actions.ts';
 
-export const load: PageServerLoad = ({ params, url }) => {
+export const load: PageServerLoad = async ({ params, url }) => {
 	const services = app();
-	const task = orHttpError(() => services.tasks.detail(params.task));
+	const task = await orHttpError(() => services.tasks.detail(params.task));
 	if (
 		task.epic.key !== params.epic.toUpperCase() ||
 		task.project.key !== params.project.toUpperCase()
@@ -24,16 +24,18 @@ export const load: PageServerLoad = ({ params, url }) => {
 			`/projects/${task.project.key}/epics/${task.epic.key}/tasks/${task.key}${url.search}`
 		);
 	}
-	const project = services.projects.get(task.project.id);
+	const project = await services.projects.get(task.project.id);
 	const requested = url.searchParams.get('spec');
 	const specId = task.specs.find((s) => s.id === requested)?.id ?? task.specs[0]?.id;
 
 	return {
 		project,
 		task,
-		selectedSpec: specId ? services.specs.get(specId) : null,
-		activity: firstPage((paging) => services.activity.forTask(task.id, paging)),
-		ticketUrl: task.externalRef ? services.ticketing.ticketUrl(project, task.externalRef) : null
+		selectedSpec: specId ? await services.specs.get(specId) : null,
+		activity: await firstPage((paging) => services.activity.forTask(task.id, paging)),
+		ticketUrl: task.externalRef
+			? await services.ticketing.ticketUrl(project, task.externalRef)
+			: null
 	};
 };
 

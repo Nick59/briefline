@@ -35,7 +35,7 @@ async function graphql<T>(
 		body: JSON.stringify({ query, variables }),
 		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
-	await expectOk(response, 'Linear request', ctx);
+	expectOk(response, 'Linear request');
 	const result = (await response.json()) as {
 		data?: T;
 		errors?: { message: string; extensions?: { code?: string } }[];
@@ -90,9 +90,7 @@ export const linearProvider: TicketProvider = {
 			help: 'Needed to load the workflow states for status mapping.'
 		}
 	],
-	envVars: ['LINEAR_API_KEY'],
 	secretLabel: 'API key',
-	secretEnvVar: 'LINEAR_API_KEY',
 	supportsStates: true,
 	ticketUrl(ref, settings) {
 		return settings.workspace ? `https://linear.app/${settings.workspace}/issue/${ref.key}` : null;

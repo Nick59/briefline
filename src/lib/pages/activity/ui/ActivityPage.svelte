@@ -29,7 +29,7 @@
 		const url = new URL(current.url.href);
 		if (target <= 1) url.searchParams.delete('page');
 		else url.searchParams.set('page', String(target));
-		replaceState(resolve(`${url.pathname}${url.search}` as '/activity'), current.state);
+		void replaceState(resolve(`${url.pathname}${url.search}` as '/activity'), current.state);
 	}
 
 	const whoLabels: Record<ActivityWho, string> = {

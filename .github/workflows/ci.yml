@@ -5,6 +5,20 @@ on: push
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: briefline
+          POSTGRES_PASSWORD: briefline
+          POSTGRES_DB: briefline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U briefline -d briefline_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,5 +30,39 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm lint:svelte
       - run: pnpm check
       - run: pnpm test
+        env:
+          TEST_DATABASE_URL: postgres://briefline:briefline@localhost:5432/briefline_test
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: briefline
+          POSTGRES_PASSWORD: briefline
+          POSTGRES_DB: briefline
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U briefline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          E2E_DATABASE_URL: postgres://briefline:briefline@localhost:5432/briefline_e2e

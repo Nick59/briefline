@@ -25,9 +25,7 @@ export class TicketProviderRegistry {
 				label,
 				description,
 				settings,
-				envVars,
 				secretLabel,
-				secretEnvVar,
 				supportsStates,
 				listProjects,
 				fetchTicket
@@ -36,9 +34,7 @@ export class TicketProviderRegistry {
 				label,
 				description,
 				settings,
-				envVars,
 				secretLabel,
-				secretEnvVar,
 				supportsStates,
 				supportsProjects: Boolean(listProjects),
 				supportsPull: Boolean(fetchTicket)

@@ -6,6 +6,7 @@ const live = (over: Partial<LiveEvent>): LiveEvent => ({
 	type: 'spec.created',
 	transport: 'mcp',
 	actor: 'claude-code',
+	source: null,
 	taskId: 't1',
 	epicId: 'e1',
 	key: 'SHOP-10',

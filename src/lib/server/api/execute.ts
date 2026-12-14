@@ -25,7 +25,7 @@ export async function execute(
 	ctx: OperationContext
 ): Promise<unknown> {
 	try {
-		app.presence.touch(ctx.actor, ctx.transport ?? 'api');
+		await app.presence.touch(ctx.actor, ctx.transport ?? 'api');
 		const input = op.input.parse(rawInput ?? {});
 		const refusal = ctx.transport === 'mcp' ? op.mcp?.check?.(input) : null;
 		if (refusal) throw new ApiFailure(400, { error: { code: 'invalid_input', message: refusal } });
@@ -53,12 +53,13 @@ export function toFailure(error: unknown): ApiFailure {
 	return new ApiFailure(500, { error: { code: 'internal', message: 'Unexpected server error' } });
 }
 
-const ACTOR_PATTERN = /^[\w.@:/ -]{1,60}$/;
+// An agent is `repo:name`; the colon keeps the header from ever naming a person.
+const AGENT_ACTOR = /^[\w.-]{1,100}:[\w.-]{1,40}$/;
 
 /** Agents identify themselves with the X-Actor header so the activity log shows who changed what. */
 export function actorFrom(headers: Headers, fallback: string): string {
 	const actor = headers.get('x-actor')?.trim();
-	return actor && ACTOR_PATTERN.test(actor) ? actor : fallback;
+	return actor && AGENT_ACTOR.test(actor) ? actor : fallback;
 }
 
 export { ANONYMOUS_ACTORS };

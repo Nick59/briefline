@@ -58,7 +58,7 @@
 		}
 		const url = new URL(page.url.href);
 		url.searchParams.delete('question');
-		replaceState(resolve(`${url.pathname}${url.search}` as '/'), page.state);
+		void replaceState(resolve(`${url.pathname}${url.search}` as '/'), page.state);
 	}
 	afterNavigate(openLinkedQuestion);
 	const taskKeys = $derived(new Map(epic.tasks.map((t) => [t.id, displayKey(t)])));

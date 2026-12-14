@@ -1,7 +1,8 @@
 export interface LiveEvent {
 	type: string;
 	transport: 'mcp' | null;
-	actor: string;
+	actor: string | null;
+	source: string | null;
 	taskId: string | null;
 	epicId: string | null;
 	/** What to show: the external ticket key when linked, else the internal key. */
