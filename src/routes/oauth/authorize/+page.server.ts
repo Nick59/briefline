@@ -25,16 +25,26 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 const decide =
-	(answer: 'approve' | 'deny'): Actions[string] =>
+	(answer: 'approve' | 'deny' | 'link'): Actions[string] =>
 	async ({ request, url }) => {
 		const form = await request.formData();
 		// The hidden fields are only a transport: the request is validated again like a fresh one.
 		const check = await app().oauth.checkAuthorize((name) => form.get(name), baseUrl(url));
 		if (check.kind === 'redirect') redirect(302, check.url, { external: true });
 		if (check.kind === 'error') return { problem: check.message };
+		if (answer === 'link') {
+			// A code shown on screen is only safe for a loopback client the user runs themselves.
+			if (!isLoopback(check.request.redirectUri))
+				return { problem: 'A link can only be shown for an application on your own computer.' };
+			return { callbackUrl: await app().oauth.approve(check) };
+		}
 		const target =
 			answer === 'approve' ? await app().oauth.approve(check) : app().oauth.deny(check.request);
 		redirect(302, target, { external: true });
 	};
 
-export const actions: Actions = { approve: decide('approve'), deny: decide('deny') };
+export const actions: Actions = {
+	approve: decide('approve'),
+	deny: decide('deny'),
+	approveLink: decide('link')
+};

@@ -462,7 +462,7 @@ describe('authorization code', () => {
 		return app.oauth.token(formOf(values), TEST_ORIGIN, 'ip');
 	};
 
-	it('works inside its 60 seconds, and not after', async () => {
+	it('works inside its 10 minutes, and not after', async () => {
 		time.now = Date.parse('2026-03-01T10:00:00Z');
 		expect((await attempt(() => {}, CODE_TTL_MS - 1000)).access_token).toBeTruthy();
 		time.now = Date.parse('2026-03-01T10:00:00Z');

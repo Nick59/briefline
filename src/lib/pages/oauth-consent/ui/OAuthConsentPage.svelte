@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { AuthCard } from '#lib/shared/ui/auth-card/index.ts';
+	import CallbackLinkCard from './CallbackLinkCard.svelte';
 
 	interface Props {
 		data:
@@ -20,13 +21,15 @@
 						resource: string;
 					};
 			  };
-		form?: { problem?: string } | null;
+		form?: { problem?: string; callbackUrl?: string } | null;
 	}
 
 	let { data, form }: Props = $props();
 </script>
 
-{#if data.problem !== null}
+{#if form?.callbackUrl}
+	<CallbackLinkCard callbackUrl={form.callbackUrl} />
+{:else if data.problem !== null}
 	<AuthCard title="Cannot connect this application" description={data.problem}>
 		<p class="text-sm text-muted-foreground">Go back to the application and start again.</p>
 	</AuthCard>
@@ -73,6 +76,15 @@
 			<input type="hidden" name="resource" value={data.request.resource} />
 			<Button type="submit" variant="outline" formaction="?/deny">Deny</Button>
 			<Button type="submit" formaction="?/approve">Approve</Button>
+			{#if data.localhostOnly}
+				<Button type="submit" variant="secondary" class="col-span-2" formaction="?/approveLink">
+					Get a link to paste instead
+				</Button>
+				<p class="col-span-2 text-xs text-muted-foreground">
+					For an application on another machine (SSH, container) that this redirect cannot reach. It
+					also grants access.
+				</p>
+			{/if}
 		</form>
 	</AuthCard>
 {/if}

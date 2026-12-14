@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { BASE_URL } from './env.ts';
 import { completeSignup, requestSignupLink } from './mail.ts';
-import { approve, authorizeUrl, exchange, pkce, registerClient, type Tokens } from './oauth.ts';
+import {
+	REDIRECT_URI,
+	approve,
+	authorizeUrl,
+	exchange,
+	pkce,
+	registerClient,
+	type Tokens
+} from './oauth.ts';
 
 const initialize = {
 	jsonrpc: '2.0',
@@ -138,4 +146,45 @@ test('a registration stores nothing until a user approves it, and a tampered cli
 	});
 	expect(stored.status()).toBe(200);
 	await api.dispose();
+});
+
+test('a loopback client that cannot be reached gets a link to paste, and its code works', async ({
+	page
+}) => {
+	const clientId = await registerClient('E2E pasted link');
+	const { verifier, challenge } = pkce();
+	await page.goto(authorizeUrl(clientId, challenge));
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('button', { name: 'Get a link to paste instead' }).click();
+	const field = page.getByLabel('Callback link');
+	await expect(field).toBeVisible();
+	const link = new URL(await field.inputValue());
+	expect(link.href.startsWith(REDIRECT_URI)).toBe(true);
+	expect(link.searchParams.get('state')).toBe('e2e-state');
+	const tokens = await exchange(clientId, link.searchParams.get('code')!, verifier);
+	expect(tokens.access_token).toBeTruthy();
+});
+
+test('a link is never shown for a redirect address that is not on this computer', async ({
+	page
+}) => {
+	const api = page.context().request;
+	const registration = await api.post('/oauth/register', {
+		data: { client_name: 'E2E remote redirect', redirect_uris: ['https://app.example/callback'] }
+	});
+	const { client_id: clientId } = (await registration.json()) as { client_id: string };
+	const response = await api.post('/oauth/authorize?/approveLink', {
+		headers: { origin: BASE_URL, 'x-sveltekit-action': 'true' },
+		form: {
+			response_type: 'code',
+			client_id: clientId,
+			redirect_uri: 'https://app.example/callback',
+			state: 'e2e-state',
+			code_challenge: pkce().challenge,
+			code_challenge_method: 'S256'
+		}
+	});
+	const body = await response.text();
+	expect(body).toContain('only be shown for an application on your own computer');
+	expect(body).not.toContain('callbackUrl');
 });
