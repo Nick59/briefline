@@ -1,5 +1,10 @@
 import type { Node } from '@xyflow/svelte';
-import { DEFAULT_STAMPS, type StampColor } from '#lib/shared/domain/constants.ts';
+import {
+	DEFAULT_STAMPS,
+	STAMP_COLORS,
+	STAMP_LABEL_MAX,
+	type StampColor
+} from '#lib/shared/domain/constants.ts';
 import type { BoardItem } from '#lib/shared/domain/types.ts';
 
 export interface ItemEdit {
@@ -30,12 +35,38 @@ export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNod
 
 export const NEW_NOTE = 'New note';
 
-/** Distinct stamps of a board, latest first; the defaults while it has none. */
-export function recentStamps(items: BoardItem[]): StampSpec[] {
-	const seen = new Map<string, StampSpec>(DEFAULT_STAMPS.map((s) => [`${s.color}:${s.label}`, s]));
+export const STAMP_MIME = 'application/x-briefline-stamp';
+
+export const stampKey = (s: StampSpec) => `${s.color}:${s.label}`;
+
+/** Defaults first, then the stamps on the board in first-use order, then the saved ones. */
+export function recentStamps(items: BoardItem[], saved: StampSpec[] = []): StampSpec[] {
+	const seen = new Map<string, StampSpec>(DEFAULT_STAMPS.map((s) => [stampKey(s), s]));
+	const add = (stamp: StampSpec) => seen.has(stampKey(stamp)) || seen.set(stampKey(stamp), stamp);
 	for (const { kind, text, color } of items) {
-		const key = `${color}:${text}`;
-		if (kind === 'stamp' && text && color && !seen.has(key)) seen.set(key, { label: text, color });
+		if (kind === 'stamp' && text && color) add({ label: text, color });
 	}
+	saved.forEach(add);
 	return [...seen.values()];
+}
+
+/** Reads a stored or dropped stamp list, keeping the valid entries and dropping the rest. */
+export function parseStamps(raw: string | null): StampSpec[] {
+	try {
+		const parsed: unknown = JSON.parse(raw ?? '[]');
+		if (!Array.isArray(parsed)) return [];
+		return parsed.filter(isStamp);
+	} catch {
+		return [];
+	}
+}
+
+export function isStamp(value: unknown): value is StampSpec {
+	const s = value as Partial<StampSpec> | null;
+	return (
+		typeof s?.label === 'string' &&
+		s.label.length > 0 &&
+		s.label.length <= STAMP_LABEL_MAX &&
+		STAMP_COLORS.includes(s.color as StampColor)
+	);
 }

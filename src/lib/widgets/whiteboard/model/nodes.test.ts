@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_STAMPS } from '#lib/shared/domain/constants.ts';
 import type { BoardItem } from '#lib/shared/domain/types.ts';
-import { recentStamps, toNodes } from './nodes.ts';
+import { parseStamps, recentStamps, toNodes } from './nodes.ts';
 
 const stamp = (id: string, text: string, color: BoardItem['color']): BoardItem => ({
 	id,
@@ -46,5 +46,36 @@ describe('recentStamps', () => {
 			{ label: 'A', color: 'red' },
 			{ label: 'B', color: 'blue' }
 		]);
+	});
+
+	it('appends saved stamps last and drops duplicates of defaults and board stamps', () => {
+		const saved = [
+			{ label: 'Mine', color: 'red' as const },
+			DEFAULT_STAMPS[0],
+			{ label: 'A', color: 'red' as const }
+		];
+		expect(recentStamps([stamp('1', 'A', 'red')], saved)).toEqual([
+			...DEFAULT_STAMPS,
+			{ label: 'A', color: 'red' },
+			{ label: 'Mine', color: 'red' }
+		]);
+	});
+});
+
+describe('parseStamps', () => {
+	it('falls back to an empty list on missing or bad JSON', () => {
+		expect(parseStamps(null)).toEqual([]);
+		expect(parseStamps('{oops')).toEqual([]);
+		expect(parseStamps('{"a":1}')).toEqual([]);
+	});
+
+	it('keeps only valid stamps', () => {
+		const raw = JSON.stringify([
+			{ label: 'Ok', color: 'blue' },
+			{ label: '', color: 'blue' },
+			{ label: 'X', color: 'nope' },
+			3
+		]);
+		expect(parseStamps(raw)).toEqual([{ label: 'Ok', color: 'blue' }]);
 	});
 });

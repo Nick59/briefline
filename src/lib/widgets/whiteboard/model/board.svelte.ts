@@ -1,8 +1,12 @@
 import { runOperation } from '#lib/shared/lib/run-operation.ts';
 import type { Board } from '#lib/shared/domain/types.ts';
-import { recentStamps, type ItemEdit, type StampSpec } from './nodes.ts';
+import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
+import { parseStamps, recentStamps, stampKey, type ItemEdit, type StampSpec } from './nodes.ts';
 
 export const PERSONAL = 'personal';
+
+// shortcut: saved stamps live in this browser only, move them to the server if teammates must share them
+const savedKey = (board: string) => `briefline.board-stamps.${board}`;
 
 /** Current boards by id, the selected board, and the calls that change them. */
 export class BoardModel {
@@ -14,17 +18,43 @@ export class BoardModel {
 	/** The current version, which the preview always shows. */
 	items = $derived(this.board?.items ?? []);
 	shown = $derived(this.viewing?.items ?? this.items);
-	/** Kept here so it survives tab and version switches while the page lives. */
-	toolbarCollapsed = $state(false);
+	#saved = $state.raw<Record<string, StampSpec[]>>({});
+	savedStamps = $derived(this.#saved[this.selected] ?? []);
 	readOnly = $derived(this.viewing !== null);
-	stamps = $derived(recentStamps(this.shown));
+	stamps = $derived(recentStamps(this.shown, this.savedStamps));
+	/** Saved stamps that are neither a default nor on the board. */
+	removable = $derived.by(() => {
+		const kept = recentStamps(this.shown).map(stampKey);
+		return this.savedStamps.filter((s) => !kept.includes(stampKey(s)));
+	});
 
 	constructor(personal: Board) {
 		this.boards = { [PERSONAL]: personal };
+		this.#loadSaved(PERSONAL);
+	}
+
+	saveStamp(stamp: StampSpec) {
+		if (this.savedStamps.some((s) => stampKey(s) === stampKey(stamp))) return;
+		this.#storeSaved([...this.savedStamps, stamp]);
+	}
+
+	forgetStamp(stamp: StampSpec) {
+		this.#storeSaved(this.savedStamps.filter((s) => stampKey(s) !== stampKey(stamp)));
+	}
+
+	#loadSaved(board: string) {
+		if (board in this.#saved) return;
+		this.#saved = { ...this.#saved, [board]: parseStamps(readStored(savedKey(board))) };
+	}
+
+	#storeSaved(next: StampSpec[]) {
+		this.#saved = { ...this.#saved, [this.selected]: next };
+		writeStored(savedKey(this.selected), JSON.stringify(next));
 	}
 
 	async select(board: string) {
 		this.selected = board;
+		this.#loadSaved(board);
 		this.viewing = null;
 		if (!(board in this.boards)) await this.reload(board);
 	}
@@ -58,8 +88,8 @@ export class BoardModel {
 		return this.#change('add_board_note', { text });
 	}
 
-	addStamp({ label, color }: StampSpec) {
-		return this.#change('add_board_stamp', { label, color });
+	addStamp({ label, color }: StampSpec, at?: { x: number; y: number }) {
+		return this.#change('add_board_stamp', { label, color, ...at });
 	}
 
 	move(item: string, x: number, y: number) {

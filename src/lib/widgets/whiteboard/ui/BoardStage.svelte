@@ -1,0 +1,85 @@
+<script lang="ts">
+	import PinIcon from '@lucide/svelte/icons/pin';
+	import { useSvelteFlow } from '@xyflow/svelte';
+	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
+	import type { BoardModel } from '../model/board.svelte.ts';
+	import { isStamp, STAMP_MIME, type StampSpec } from '../model/nodes.ts';
+	import BoardToolbar from './BoardToolbar.svelte';
+	import Whiteboard from './Whiteboard.svelte';
+
+	interface Props {
+		board: BoardModel;
+	}
+
+	let { board }: Props = $props();
+
+	const { screenToFlowPosition } = useSvelteFlow();
+	let canvas: HTMLElement | undefined;
+
+	const flowPoint = (clientX: number, clientY: number) => {
+		const { x, y } = screenToFlowPosition({ x: clientX, y: clientY });
+		return { x: Math.round(x), y: Math.round(y) };
+	};
+
+	function placeAtCentre(stamp: StampSpec) {
+		const box = canvas?.getBoundingClientRect();
+		if (!box) return;
+		const at = flowPoint(box.left + box.width / 2, box.top + box.height / 2);
+		void board.addStamp(stamp, at);
+	}
+
+	function dragover(event: DragEvent) {
+		if (!event.dataTransfer?.types.includes(STAMP_MIME)) return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = 'copy';
+	}
+
+	function drop(event: DragEvent) {
+		const raw = event.dataTransfer?.getData(STAMP_MIME);
+		if (!raw) return;
+		event.preventDefault();
+		try {
+			const stamp: unknown = JSON.parse(raw);
+			if (isStamp(stamp)) void board.addStamp(stamp, flowPoint(event.clientX, event.clientY));
+		} catch {
+			/* Not one of our stamps. */
+		}
+	}
+</script>
+
+<div
+	{@attach (el) => void (canvas = el)}
+	role="presentation"
+	class="relative min-w-0 flex-1"
+	ondragover={dragover}
+	ondrop={drop}
+>
+	{#key `${board.selected}:${board.viewing?.version}`}
+		<Whiteboard
+			items={board.shown}
+			editable={!board.readOnly}
+			onmove={(id, x, y) => board.move(id, x, y)}
+			onedit={(id, text) => board.edit(id, text)}
+			onremove={(id) => board.remove(id)}
+		/>
+	{/key}
+	{#if board.shown.length === 0}
+		<div class="pointer-events-none absolute inset-0 grid place-items-center">
+			<EmptyState title="Nothing here yet" description="Pin a task or add a note">
+				{#snippet icon()}<PinIcon />{/snippet}
+			</EmptyState>
+		</div>
+	{/if}
+	{#if !board.readOnly}
+		<BoardToolbar
+			class="absolute top-1/2 right-3 z-10 -translate-y-1/2"
+			stamps={board.stamps}
+			removable={board.removable}
+			onpin={(task) => board.pin(task)}
+			onnote={(text) => board.addNote(text)}
+			onstamp={placeAtCentre}
+			onsave={(stamp) => board.saveStamp(stamp)}
+			onforget={(stamp) => board.forgetStamp(stamp)}
+		/>
+	{/if}
+</div>

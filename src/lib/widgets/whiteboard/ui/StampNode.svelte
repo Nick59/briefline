@@ -19,7 +19,6 @@
 			class="nodrag absolute -top-3 -right-3 flex rounded-full bg-card opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100"
 		>
 			<StampPopover
-				submitLabel="Save"
 				initial={{ label, color }}
 				onsubmit={(stamp) => data.onedit?.(data.item.id, { text: stamp.label, color: stamp.color })}
 			>
