@@ -32,9 +32,10 @@ export const NEW_NOTE = 'New note';
 
 /** Distinct stamps of a board, latest first; the defaults while it has none. */
 export function recentStamps(items: BoardItem[]): StampSpec[] {
-	const seen = new Map<string, StampSpec>();
-	for (const { kind, text, color } of items.toReversed()) {
-		if (kind === 'stamp' && text && color) seen.set(`${color}:${text}`, { label: text, color });
+	const seen = new Map<string, StampSpec>(DEFAULT_STAMPS.map((s) => [`${s.color}:${s.label}`, s]));
+	for (const { kind, text, color } of items) {
+		const key = `${color}:${text}`;
+		if (kind === 'stamp' && text && color && !seen.has(key)) seen.set(key, { label: text, color });
 	}
-	return seen.size > 0 ? [...seen.values()] : DEFAULT_STAMPS;
+	return [...seen.values()];
 }

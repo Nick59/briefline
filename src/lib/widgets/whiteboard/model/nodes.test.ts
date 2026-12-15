@@ -34,16 +34,16 @@ describe('recentStamps', () => {
 		expect(recentStamps([])).toEqual(DEFAULT_STAMPS);
 	});
 
-	it('lists each distinct label and color pair once, latest first', () => {
+	it('keeps the defaults first, then each new pair once in first-use order', () => {
 		const items = [
 			stamp('1', 'A', 'red'),
 			stamp('2', 'B', 'blue'),
-			stamp('3', 'A', 'green'),
-			stamp('4', 'A', 'red')
+			stamp('3', 'A', 'red'),
+			stamp('4', DEFAULT_STAMPS[0].label, DEFAULT_STAMPS[0].color)
 		];
 		expect(recentStamps(items)).toEqual([
+			...DEFAULT_STAMPS,
 			{ label: 'A', color: 'red' },
-			{ label: 'A', color: 'green' },
 			{ label: 'B', color: 'blue' }
 		]);
 	});
