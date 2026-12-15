@@ -1,7 +1,7 @@
 <script lang="ts">
 	import FolderKanbanIcon from '@lucide/svelte/icons/folder-kanban';
 	import { resolve } from '$app/paths';
-	import type { Activity, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
+	import type { Activity, BoardItem, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
@@ -10,9 +10,16 @@
 	import { CreateProjectDialog } from '#lib/features/project-form/index.ts';
 	import { PROJECT_ZONE, useProjectOrder } from '#lib/features/reorder-projects/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
+	import { BoardPreview } from '#lib/widgets/whiteboard/index.ts';
 
-	let { projects, activity }: { projects: ProjectSummary[]; activity: PageView<Activity> } =
-		$props();
+	interface Props {
+		projects: ProjectSummary[];
+		activity: PageView<Activity>;
+		board: BoardItem[];
+		teams: { id: string; name: string }[];
+	}
+
+	let { projects, activity, board, teams }: Props = $props();
 
 	const order = useProjectOrder(() => projects);
 	const { sortable } = order;
@@ -31,6 +38,8 @@
 		{/snippet}
 		{#snippet actions()}<CreateProjectDialog />{/snippet}
 	</PageHeader>
+
+	<BoardPreview items={board} {teams} />
 
 	<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<Section title="All projects" count={projects.length}>

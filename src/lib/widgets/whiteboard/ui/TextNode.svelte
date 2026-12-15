@@ -1,0 +1,62 @@
+<script lang="ts">
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import XIcon from '@lucide/svelte/icons/x';
+	import type { NodeProps } from '@xyflow/svelte';
+	import { untrack } from 'svelte';
+	import { Button } from '#lib/shared/ui/primitives/button/index.ts';
+	import { Textarea } from '#lib/shared/ui/primitives/textarea/index.ts';
+	import { MarkdownViewer } from '#lib/shared/ui/markdown/index.ts';
+	import { BOARD_TEXT_MAX } from '#lib/shared/domain/schemas.ts';
+	import type { BoardNodeData } from '../model/nodes.ts';
+
+	let { data }: NodeProps & { data: BoardNodeData } = $props();
+	const text = $derived(data.item.text ?? '');
+	let editing = $state(false);
+	let draft = $state(untrack(() => data.item.text ?? ''));
+
+	function startEdit() {
+		draft = text;
+		editing = true;
+	}
+
+	function save() {
+		editing = false;
+		const next = draft.trim();
+		if (next && next !== text) data.onedit?.(data.item.id, next);
+	}
+</script>
+
+<div
+	class="group relative w-56 rounded-md border bg-card p-3 text-sm text-card-foreground shadow-sm"
+>
+	{#if editing}
+		<Textarea
+			bind:value={draft}
+			class="nodrag nowheel min-h-24"
+			maxlength={BOARD_TEXT_MAX}
+			aria-label="Note text"
+			autofocus
+			onblur={save}
+			onkeydown={(event) => event.key === 'Escape' && (editing = false)}
+		/>
+	{:else}
+		<MarkdownViewer source={text} class="text-sm" />
+	{/if}
+	{#if data.editable && !editing}
+		<div
+			class="nodrag absolute top-1 right-1 flex opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+		>
+			<Button variant="ghost" size="icon-xs" aria-label="Edit note" onclick={startEdit}>
+				<PencilIcon />
+			</Button>
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-label="Remove note"
+				onclick={() => data.onremove?.(data.item.id)}
+			>
+				<XIcon />
+			</Button>
+		</div>
+	{/if}
+</div>

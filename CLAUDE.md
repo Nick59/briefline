@@ -24,6 +24,7 @@ The server is cut into slices. Each slice owns its tables:
 | Planning  | projects, epics, tasks, specs, questions, comments, planning | projects, epics, tasks, specs, spec_versions, epic_questions, question_messages, task_comments        |
 | Ticketing | ticketing                                                    | ticketing_connections, sync_jobs, ticket_comments, ticket_description_hashes                          |
 | Agents    | sessions, activity, presence, inbox, agents                  | activity, activity_counter, agent_sessions, session_cursors, agent_presence, inbox, inbox_acks        |
+| Boards    | boards                                                       | board_items                                                                                           |
 | OAuth     | oauth                                                        | oauth_clients, oauth_codes, oauth_tokens                                                              |
 | Others    | attachments (attachments), briefs, guide, search (no tables) |                                                                                                       |
 

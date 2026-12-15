@@ -5,7 +5,10 @@ import { operationActions } from '#lib/server/http/operation-actions.ts';
 
 export const load: PageServerLoad = async () => {
 	const services = app();
-	return { activity: await firstPage((paging) => services.activity.recent(paging)) };
+	return {
+		activity: await firstPage((paging) => services.activity.recent(paging)),
+		board: await services.boards.get()
+	};
 };
 
 export const actions = operationActions;
