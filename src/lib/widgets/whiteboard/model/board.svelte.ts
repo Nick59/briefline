@@ -14,6 +14,8 @@ export class BoardModel {
 	/** The current version, which the preview always shows. */
 	items = $derived(this.board?.items ?? []);
 	shown = $derived(this.viewing?.items ?? this.items);
+	/** Kept here so it survives tab and version switches while the page lives. */
+	toolbarCollapsed = $state(false);
 	readOnly = $derived(this.viewing !== null);
 	stamps = $derived(recentStamps(this.shown));
 

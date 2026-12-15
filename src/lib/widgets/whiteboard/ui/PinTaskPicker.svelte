@@ -42,7 +42,7 @@
 	}
 </script>
 
-<div class="relative w-full">
+<div class="w-full">
 	<Input
 		bind:value={query}
 		oninput={search}
@@ -50,9 +50,7 @@
 		aria-label="Search a task to pin"
 	/>
 	{#if hits.length > 0}
-		<ul
-			class="absolute top-full left-0 z-20 mt-1 w-full rounded-md border bg-popover p-1 shadow-md"
-		>
+		<ul class="mt-2 max-h-60 overflow-y-auto">
 			{#each hits as hit (hit.key)}
 				<li>
 					<Button

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import type { ComponentProps, Snippet } from 'svelte';
 	import { stampTone } from '#lib/shared/config/tokens/index.ts';
 	import { STAMP_COLORS, STAMP_LABEL_MAX, type StampColor } from '#lib/shared/domain/constants.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
@@ -15,9 +15,11 @@
 		submitLabel: 'Place' | 'Save';
 		initial?: StampSpec;
 		onsubmit: (stamp: StampSpec) => void;
+		footer?: Snippet<[{ close: () => void }]>;
+		contentProps?: ComponentProps<typeof Popover.Content>;
 	}
 
-	let { trigger, submitLabel, initial, onsubmit }: Props = $props();
+	let { trigger, submitLabel, initial, onsubmit, footer, contentProps }: Props = $props();
 
 	const id = $props.id();
 	let open = $state(false);
@@ -46,7 +48,7 @@
 	<Popover.Trigger>
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</Popover.Trigger>
-	<Popover.Content class="nodrag space-y-3">
+	<Popover.Content class="nodrag nowheel nopan space-y-3" {...contentProps}>
 		<form class="space-y-3" onsubmit={submit}>
 			<Field label="Label" for="{id}-label">
 				<Input id="{id}-label" bind:value={label} maxlength={STAMP_LABEL_MAX} autocomplete="off" />
@@ -71,5 +73,6 @@
 				<Button type="submit" size="sm" disabled={!trimmed}>{submitLabel}</Button>
 			</div>
 		</form>
+		{@render footer?.({ close: () => (open = false) })}
 	</Popover.Content>
 </Popover.Root>

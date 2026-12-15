@@ -49,16 +49,18 @@
 						</EmptyState>
 					</div>
 				{/if}
+				{#if !board.readOnly}
+					<BoardToolbar
+						class="absolute top-1/2 right-3 z-10 -translate-y-1/2"
+						stamps={board.stamps}
+						collapsed={board.toolbarCollapsed}
+						ontoggle={() => (board.toolbarCollapsed = !board.toolbarCollapsed)}
+						onpin={(task) => board.pin(task)}
+						onnote={(text) => board.addNote(text)}
+						onstamp={(stamp) => board.addStamp(stamp)}
+					/>
+				{/if}
 			</div>
-			{#if !board.readOnly}
-				<BoardToolbar
-					class="w-48 shrink-0 overflow-y-auto border-l p-2"
-					stamps={board.stamps}
-					onpin={(task) => board.pin(task)}
-					onnote={(text) => board.addNote(text)}
-					onstamp={(stamp) => board.addStamp(stamp)}
-				/>
-			{/if}
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,51 +1,66 @@
 <script lang="ts">
-	import PlusIcon from '@lucide/svelte/icons/plus';
+	import PanelRightCloseIcon from '@lucide/svelte/icons/panel-right-close';
+	import PanelRightOpenIcon from '@lucide/svelte/icons/panel-right-open';
+	import PinIcon from '@lucide/svelte/icons/pin';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 	import { cn } from '#lib/shared/lib/utils.ts';
-	import { Button } from '#lib/shared/ui/primitives/button/index.ts';
+	import * as Popover from '#lib/shared/ui/primitives/popover/index.ts';
+	import * as Tooltip from '#lib/shared/ui/primitives/tooltip/index.ts';
 	import { NEW_NOTE, type StampSpec } from '../model/nodes.ts';
 	import PinTaskPicker from './PinTaskPicker.svelte';
-	import StampPill from './StampPill.svelte';
-	import StampPopover from './StampPopover.svelte';
+	import StampMenu from './StampMenu.svelte';
+	import ToolbarButton from './ToolbarButton.svelte';
 
 	interface Props {
 		stamps: StampSpec[];
+		collapsed: boolean;
+		ontoggle: () => void;
 		onpin: (task: string) => void;
 		onnote: (text: string) => void;
 		onstamp: (stamp: StampSpec) => void;
 		class?: string;
 	}
 
-	let { stamps, onpin, onnote, onstamp, class: className }: Props = $props();
+	let { stamps, collapsed, ontoggle, onpin, onnote, onstamp, class: className }: Props = $props();
+
+	let pinOpen = $state(false);
 </script>
 
-<div class={cn('flex flex-col gap-3', className)}>
-	<Button variant="outline" class="justify-start" onclick={() => onnote(NEW_NOTE)}>
-		<StickyNoteIcon /> Add note
-	</Button>
-	<PinTaskPicker {onpin} />
-	<section class="space-y-2" aria-label="Stamps">
-		<h3 class="text-xs font-medium text-muted-foreground">Stamp</h3>
-		<StampPopover submitLabel="Place" onsubmit={onstamp}>
-			{#snippet trigger({ props })}
-				<Button {...props} variant="outline" class="w-full justify-start"
-					><PlusIcon /> New stamp</Button
-				>
-			{/snippet}
-		</StampPopover>
-		<ul class="flex flex-col items-start gap-1.5">
-			{#each stamps as stamp (`${stamp.color}:${stamp.label}`)}
-				<li class="max-w-full">
-					<button
-						type="button"
-						class="max-w-full rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-						aria-label="Place the {stamp.label} stamp"
-						onclick={() => onstamp(stamp)}
-					>
-						<StampPill label={stamp.label} color={stamp.color} />
-					</button>
-				</li>
-			{/each}
-		</ul>
-	</section>
-</div>
+<Tooltip.Provider delayDuration={300}>
+	<div
+		role="toolbar"
+		aria-label="Whiteboard tools"
+		aria-orientation="vertical"
+		class={cn(
+			'flex flex-col gap-1 rounded-lg border bg-card p-1 shadow-md transition-opacity motion-reduce:transition-none',
+			className
+		)}
+	>
+		{#if !collapsed}
+			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={() => onnote(NEW_NOTE)} />
+			<Popover.Root bind:open={pinOpen}>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<ToolbarButton {...props} label="Pin task" icon={PinIcon} />
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content side="left" align="center" class="nodrag nowheel nopan w-80">
+					<PinTaskPicker
+						onpin={(task) => {
+							onpin(task);
+							pinOpen = false;
+						}}
+					/>
+				</Popover.Content>
+			</Popover.Root>
+			<StampMenu {stamps} {onstamp} />
+			<div class="h-px bg-border"></div>
+		{/if}
+		<ToolbarButton
+			label={collapsed ? 'Show toolbar' : 'Hide toolbar'}
+			icon={collapsed ? PanelRightOpenIcon : PanelRightCloseIcon}
+			aria-expanded={!collapsed}
+			onclick={ontoggle}
+		/>
+	</div>
+</Tooltip.Provider>
