@@ -22,13 +22,12 @@
 	import { StatusBadge } from '#lib/entities/work-status/index.ts';
 	import { PriorityBadge } from '#lib/entities/task/index.ts';
 	import { ExternalTicketBadge } from '#lib/entities/epic/index.ts';
-	import { BlockTaskButton } from '#lib/features/block-task/index.ts';
-	import { CancelTaskButton } from '#lib/features/cancel-task/index.ts';
 	import { StageStatusControl } from '#lib/features/change-task-status/index.ts';
 	import { TaskComments } from '#lib/features/task-comments/index.ts';
 	import { TaskFormDialog } from '#lib/features/task-form/index.ts';
 	import { LinkTicketDialog } from '#lib/features/link-ticket/index.ts';
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
+	import TaskActions from './TaskActions.svelte';
 	import { Crumbs } from '#lib/widgets/app-shell/index.ts';
 	import { SpecPanel } from '#lib/widgets/spec-panel/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
@@ -102,8 +101,7 @@
 							><PencilIcon />Edit</Button
 						>{/snippet}
 				</TaskFormDialog>
-				<BlockTaskButton {task} />
-				<CancelTaskButton {task} />
+				<TaskActions {task} teamId={project.teamId} />
 				<DeleteButton
 					operation="delete_task"
 					input={{ task: task.id }}
