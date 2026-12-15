@@ -38,5 +38,5 @@
 	proOptions={{ hideAttribution: true }}
 	onnodedragstop={({ targetNode }) =>
 		targetNode && onmove?.(targetNode.id, targetNode.position.x, targetNode.position.y)}
-	class={cn('bg-muted/30 motion-reduce:[&_*]:transition-none', className)}
+	class={cn('[--xy-background-color:var(--muted)] motion-reduce:[&_*]:transition-none', className)}
 />
