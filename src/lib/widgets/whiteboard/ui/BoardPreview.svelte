@@ -36,7 +36,8 @@
 		<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
 	{/snippet}
 	<div class="relative h-72 overflow-hidden rounded-lg border">
-		{#key board.selected}
+		<!-- Svelte Flow fits the view only on mount, so remount to frame new and moved items -->
+		{#key board.items}
 			<Whiteboard items={board.items} />
 		{/key}
 		{#if board.items.length === 0}<div class="absolute inset-0 grid place-items-center">
