@@ -101,4 +101,61 @@ describe('boards', () => {
 		await run('remove_board_item', { item: pinned.id });
 		expect((await run('get_board', {})).items).toHaveLength(1);
 	});
+
+	it('adds a badge and refuses an unknown code', async () => {
+		const { app } = await setup();
+		expect(await app.boards.addBadge({ badge: 'blocked', x: 1, y: 2 })).toMatchObject({
+			kind: 'badge',
+			text: 'blocked',
+			x: 1,
+			y: 2,
+			task: null
+		});
+		await expect(app.boards.addBadge({ badge: 'nope' as never })).rejects.toThrow();
+		const badge = await app.boards.addBadge({ badge: 'tests' });
+		await expect(app.boards.update(badge.id, { text: 'x' })).rejects.toMatchObject({ status: 400 });
+		expect(await app.boards.update(badge.id, { x: 9 })).toMatchObject({ x: 9 });
+	});
+
+	it('cleans into an empty version and keeps the old items readable', async () => {
+		const { app } = await setup();
+		const old = await app.boards.addNote({ text: 'old' });
+		const fresh = await app.boards.clean();
+		expect(fresh).toMatchObject({ version: 2, current: 2, items: [] });
+		expect(fresh.versions.map((v) => v.number)).toEqual([1, 2]);
+		expect(fresh.versions[0].createdAt).toBeNull();
+		expect(fresh.versions[1].createdAt).toEqual(expect.any(String));
+		const v1 = await app.boards.get('personal', 1);
+		expect(v1).toMatchObject({ version: 1, current: 2 });
+		expect(v1.items.map((i) => i.id)).toEqual([old.id]);
+		await expect(app.boards.get('personal', 3)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('refuses writes to an old version', async () => {
+		const { app } = await setup();
+		const old = await app.boards.addNote({ text: 'old' });
+		await app.boards.clean();
+		await expect(app.boards.update(old.id, { x: 1 })).rejects.toMatchObject({ status: 409 });
+		await expect(app.boards.remove(old.id)).rejects.toMatchObject({ status: 409 });
+		const added = await app.boards.addBadge({ badge: 'tests' });
+		expect((await app.boards.get()).items.map((i) => i.id)).toEqual([added.id]);
+	});
+
+	it('pins the same task in v1 and in v2', async () => {
+		const { app } = await setup();
+		const first = await app.boards.pinTask('AA-1');
+		await app.boards.clean();
+		const second = await app.boards.pinTask('AA-1');
+		expect(second.id).not.toBe(first.id);
+		expect(await app.boards.pinTask('AA-1')).toEqual(second);
+		expect((await app.boards.get('personal', 1)).items.map((i) => i.id)).toEqual([first.id]);
+	});
+
+	it('refuses a non-member cleaning a team board', async () => {
+		const { app, bob, as, team } = await setup();
+		await as(bob, async () => {
+			await expect(app.boards.clean(team)).rejects.toMatchObject({ status: 404 });
+		});
+		expect((await app.boards.get(team)).current).toBe(1);
+	});
 });

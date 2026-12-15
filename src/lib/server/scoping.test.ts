@@ -89,6 +89,8 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	get_board: [{ board: f.alice.teamIds[0] }, 'not_found'],
 	pin_task: [{ task: 'AA-1' }, 'not_found'],
 	add_board_note: [{ text: 'x', board: f.alice.teamIds[0] }, 'not_found'],
+	add_board_badge: [{ badge: 'blocked', board: f.alice.teamIds[0] }, 'not_found'],
+	clean_board: [{ board: f.alice.teamIds[0] }, 'not_found'],
 	update_board_item: [{ item: 'missing', x: 1 }, 'not_found'],
 	remove_board_item: [{ item: 'missing' }, 'not_found'],
 	register_agent: [{ repo: 'a/b' }, 'neutral'],

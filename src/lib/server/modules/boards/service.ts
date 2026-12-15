@@ -1,13 +1,15 @@
 import {
+	boardBadgeSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema,
+	type BoardBadgeInput,
 	type BoardItemPatch,
 	type BoardNoteInput,
 	type BoardPosition
 } from '#lib/shared/domain/schemas.ts';
 import type { Board, BoardItem } from '#lib/shared/domain/types.ts';
-import { InvalidInputError, NotFoundError } from '../../core/errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { currentViewer } from '../../core/viewer.ts';
 import { requireTask, type PlanningLookup } from '../planning/lookup.ts';
@@ -23,8 +25,24 @@ export class BoardService {
 		private readonly planning: PlanningLookup
 	) {}
 
-	async get(board = PERSONAL): Promise<Board> {
-		return { board, items: await this.repos.items.list(this.#owner(board)) };
+	async get(board = PERSONAL, version?: number): Promise<Board> {
+		const owner = this.#owner(board);
+		const current = await this.repos.items.currentVersion(owner);
+		const shown = version ?? current;
+		if (shown > current) throw new NotFoundError('Board version', String(shown));
+		const [versions, items] = await Promise.all([
+			this.repos.items.versions(owner),
+			this.repos.items.list(owner, shown)
+		]);
+		return { board, version: shown, current, versions, items };
+	}
+
+	/** Starts an empty version; the old items stay readable under their own version. */
+	async clean(board = PERSONAL): Promise<Board> {
+		const owner = this.#owner(board);
+		const current = await this.repos.items.currentVersion(owner);
+		await this.repos.items.addVersion(owner, newId(), current + 1, now());
+		return this.get(board);
 	}
 
 	/** Pinning a task that is already on the board returns the existing item. */
@@ -42,11 +60,15 @@ export class BoardService {
 			if (project?.teamId !== owner.teamId)
 				throw new InvalidInputError('The task does not belong to this team');
 		}
-		const existing = await this.repos.items.findPinned(owner, task.id);
+		const version = await this.repos.items.currentVersion(owner);
+		const existing = await this.repos.items.findPinned(owner, version, task.id);
 		if (existing) return existing;
 		const id = await this.#insert({ owner, kind: 'task', taskId: task.id }, at);
 		// A concurrent pin of the same task wins the unique index; return its item.
-		return (await this.repos.items.get(id)) ?? (await this.repos.items.findPinned(owner, task.id))!;
+		return (
+			(await this.repos.items.get(id)) ??
+			(await this.repos.items.findPinned(owner, version, task.id))!
+		);
 	}
 
 	async addNote(input: BoardNoteInput, board = PERSONAL): Promise<BoardItem> {
@@ -55,9 +77,15 @@ export class BoardService {
 		return (await this.#item(id))!;
 	}
 
+	async addBadge(input: BoardBadgeInput, board = PERSONAL): Promise<BoardItem> {
+		const { badge, ...at } = boardBadgeSchema.parse(input);
+		const id = await this.#insert({ owner: this.#owner(board), kind: 'badge', text: badge }, at);
+		return (await this.#item(id))!;
+	}
+
 	async update(id: string, input: BoardItemPatch): Promise<BoardItem> {
 		const patch = boardItemPatchSchema.parse(input);
-		const item = await this.#own(id);
+		const item = await this.#editable(id);
 		if (patch.text !== undefined && item.kind !== 'text')
 			throw new InvalidInputError('Only a note has text');
 		await this.repos.items.update(id, patch, now());
@@ -65,7 +93,7 @@ export class BoardService {
 	}
 
 	async remove(id: string): Promise<void> {
-		await this.#own(id);
+		await this.#editable(id);
 		await this.repos.items.delete(id);
 	}
 
@@ -87,6 +115,13 @@ export class BoardService {
 		return item;
 	}
 
+	async #editable(id: string) {
+		const item = await this.#own(id);
+		if (item.version !== (await this.repos.items.currentVersion(item.owner)))
+			throw new ConflictError('Older board versions are read-only');
+		return item;
+	}
+
 	#isMember(teamId: string) {
 		return currentViewer().teamIds.includes(teamId);
 	}
@@ -98,13 +133,14 @@ export class BoardService {
 	}
 
 	async #insert(
-		item: { owner: BoardOwner; kind: 'task' | 'text'; taskId?: string; text?: string },
+		item: { owner: BoardOwner; kind: BoardItem['kind']; taskId?: string; text?: string },
 		at: BoardPosition
 	): Promise<string> {
-		const last = (await this.repos.items.list(item.owner)).at(-1);
+		const version = await this.repos.items.currentVersion(item.owner);
+		const last = (await this.repos.items.list(item.owner, version)).at(-1);
 		const id = newId();
 		await this.repos.items.insert(
-			{ id, ...item },
+			{ id, version, ...item },
 			at.x ?? (last ? last.x + CASCADE_OFFSET : 0),
 			at.y ?? (last ? last.y + CASCADE_OFFSET : 0),
 			now()

@@ -92,3 +92,12 @@ export const PRESENCE_OFFLINE_MS = 20 * 60_000;
 export const PRESENCE_VISIBLE_MS = 24 * 60 * 60 * 1000;
 /** Longest wait between database writes, and between presence events, for an agent that stays online. */
 export const PRESENCE_THROTTLE_MS = 30_000;
+
+export const BOARD_BADGES = ['blocked', 'info_needed', 'tests'] as const;
+export type BoardBadge = (typeof BOARD_BADGES)[number];
+
+export const BOARD_BADGE_LABELS: Record<BoardBadge, string> = {
+	blocked: 'Blocked',
+	info_needed: 'Info needed',
+	tests: 'Tests'
+};

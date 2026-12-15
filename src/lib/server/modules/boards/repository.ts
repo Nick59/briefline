@@ -7,16 +7,18 @@ export type BoardOwner = { userId: string } | { teamId: string };
 export interface ItemRow {
 	id: string;
 	owner: BoardOwner;
-	kind: 'task' | 'text';
+	kind: BoardItem['kind'];
 	taskId: string | null;
+	version: number;
 }
 
 interface Row {
 	id: string;
 	user_id: string | null;
 	team_id: string | null;
-	kind: 'task' | 'text';
+	kind: BoardItem['kind'];
 	task_id: string | null;
+	version: number;
 	text: string | null;
 	x: number;
 	y: number;
@@ -33,14 +35,14 @@ const ownerColumn = (owner: BoardOwner) => ('userId' in owner ? 'user_id' : 'tea
 const ownerId = (owner: BoardOwner) => ('userId' in owner ? owner.userId : owner.teamId);
 
 // Pinned tasks of a team the viewer has left are hidden rather than shown to them.
-const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.text, b.x, b.y,
+const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.x, b.y,
 	t.key AS task_key, t.title AS task_title, p.key AS project_key, e.key AS epic_key,
 	t.dev_status, t.test_status, t.deploy_status
 	FROM board_items b
 	LEFT JOIN tasks t ON t.id = b.task_id
 	LEFT JOIN epics e ON e.id = t.epic_id
 	LEFT JOIN projects p ON p.id = e.project_id`;
-const VISIBLE = `(b.kind = 'text' OR ${inTeams('p.team_id')})`;
+const VISIBLE = `(b.kind <> 'task' OR ${inTeams('p.team_id')})`;
 
 const toItem = (row: Row): BoardItem => ({
 	id: row.id,
@@ -62,20 +64,26 @@ const toItem = (row: Row): BoardItem => ({
 export class BoardRepository {
 	constructor(private readonly db: Db) {}
 
-	async list(owner: BoardOwner): Promise<BoardItem[]> {
+	async list(owner: BoardOwner, version: number): Promise<BoardItem[]> {
 		const rows = await all<Row>(
 			this.db,
-			`${SELECT} WHERE b.${ownerColumn(owner)} = :owner AND ${VISIBLE} ORDER BY b.created_at, b.id`,
-			{ owner: ownerId(owner) }
+			`${SELECT} WHERE b.${ownerColumn(owner)} = :owner AND b.version = :version AND ${VISIBLE}
+			 ORDER BY b.created_at, b.id`,
+			{ owner: ownerId(owner), version }
 		);
 		return rows.map(toItem);
 	}
 
-	async findPinned(owner: BoardOwner, taskId: string): Promise<BoardItem | undefined> {
+	async findPinned(
+		owner: BoardOwner,
+		version: number,
+		taskId: string
+	): Promise<BoardItem | undefined> {
 		const row = await one<Row>(
 			this.db,
-			`${SELECT} WHERE b.${ownerColumn(owner)} = :owner AND b.task_id = :taskId AND ${VISIBLE}`,
-			{ owner: ownerId(owner), taskId }
+			`${SELECT} WHERE b.${ownerColumn(owner)} = :owner AND b.version = :version AND b.task_id = :taskId
+			 AND ${VISIBLE}`,
+			{ owner: ownerId(owner), version, taskId }
 		);
 		return row && toItem(row);
 	}
@@ -93,27 +101,36 @@ export class BoardRepository {
 				id: row.id,
 				owner: row.user_id ? { userId: row.user_id } : { teamId: row.team_id! },
 				kind: row.kind,
-				taskId: row.task_id
+				taskId: row.task_id,
+				version: row.version
 			}
 		);
 	}
 
 	/** Returns false when the task is already pinned to this board. */
 	async insert(
-		item: { id: string; owner: BoardOwner; kind: 'task' | 'text'; taskId?: string; text?: string },
+		item: {
+			id: string;
+			owner: BoardOwner;
+			kind: BoardItem['kind'];
+			version: number;
+			taskId?: string;
+			text?: string;
+		},
 		x: number,
 		y: number,
 		at: string
 	): Promise<boolean> {
 		const { changes } = await run(
 			this.db,
-			`INSERT INTO board_items (id, ${ownerColumn(item.owner)}, kind, task_id, text, x, y, created_at, updated_at)
-			 VALUES (:id, :owner, :kind, :taskId, :text, :x, :y, :at, :at)
+			`INSERT INTO board_items (id, ${ownerColumn(item.owner)}, kind, version, task_id, text, x, y, created_at, updated_at)
+			 VALUES (:id, :owner, :kind, :version, :taskId, :text, :x, :y, :at, :at)
 			 ON CONFLICT DO NOTHING`,
 			{
 				id: item.id,
 				owner: ownerId(item.owner),
 				kind: item.kind,
+				version: item.version,
 				taskId: item.taskId ?? null,
 				text: item.text ?? null,
 				x,
@@ -139,5 +156,37 @@ export class BoardRepository {
 
 	async delete(id: string): Promise<void> {
 		await run(this.db, 'DELETE FROM board_items WHERE id = :id', { id });
+	}
+
+	/** The highest version of the board; version 1 has no row. */
+	async currentVersion(owner: BoardOwner): Promise<number> {
+		const row = await one<{ current: number | null }>(
+			this.db,
+			`SELECT MAX(number) AS current FROM board_versions WHERE ${ownerColumn(owner)} = :owner`,
+			{ owner: ownerId(owner) }
+		);
+		return row?.current ?? 1;
+	}
+
+	async versions(owner: BoardOwner): Promise<{ number: number; createdAt: string | null }[]> {
+		const rows = await all<{ number: number; created_at: string }>(
+			this.db,
+			`SELECT number, created_at FROM board_versions WHERE ${ownerColumn(owner)} = :owner ORDER BY number`,
+			{ owner: ownerId(owner) }
+		);
+		return [
+			{ number: 1, createdAt: null },
+			...rows.map((r) => ({ number: r.number, createdAt: r.created_at }))
+		];
+	}
+
+	/** A concurrent clean of the same version loses the unique index and changes nothing. */
+	async addVersion(owner: BoardOwner, id: string, number: number, at: string): Promise<void> {
+		await run(
+			this.db,
+			`INSERT INTO board_versions (id, ${ownerColumn(owner)}, number, created_at)
+			 VALUES (:id, :owner, :number, :at) ON CONFLICT DO NOTHING`,
+			{ id, owner: ownerId(owner), number, at }
+		);
 	}
 }

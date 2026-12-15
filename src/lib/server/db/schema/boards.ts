@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { check, doublePrecision, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+	check,
+	doublePrecision,
+	index,
+	integer,
+	pgTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/pg-core';
 import { teams, users } from './identity.ts';
 import { tasks } from './planning.ts';
 
@@ -12,6 +20,7 @@ export const boardItems = pgTable(
 		kind: text().notNull(),
 		taskId: text('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
 		text: text(),
+		version: integer().notNull().default(1),
 		x: doublePrecision().notNull(),
 		y: doublePrecision().notNull(),
 		createdAt: text('created_at').notNull(),
@@ -19,17 +28,33 @@ export const boardItems = pgTable(
 	},
 	(t) => [
 		uniqueIndex('board_items_user_task')
-			.on(t.userId, t.taskId)
+			.on(t.userId, t.version, t.taskId)
 			.where(sql`${t.userId} IS NOT NULL AND ${t.taskId} IS NOT NULL`),
 		uniqueIndex('board_items_team_task')
-			.on(t.teamId, t.taskId)
+			.on(t.teamId, t.version, t.taskId)
 			.where(sql`${t.teamId} IS NOT NULL AND ${t.taskId} IS NOT NULL`),
 		index('board_items_task').on(t.taskId),
 		check('board_items_owner_check', sql`(${t.userId} IS NULL) <> (${t.teamId} IS NULL)`),
-		check('board_items_kind_check', sql`${t.kind} IN ('task', 'text')`),
+		check('board_items_kind_check', sql`${t.kind} IN ('task', 'text', 'badge')`),
 		check(
 			'board_items_task_check',
-			sql`(${t.kind} = 'task') = (${t.taskId} IS NOT NULL) AND (${t.kind} = 'text') = (${t.text} IS NOT NULL)`
+			sql`(${t.kind} = 'task') = (${t.taskId} IS NOT NULL) AND (${t.kind} IN ('text', 'badge')) = (${t.text} IS NOT NULL)`
 		)
+	]
+);
+
+export const boardVersions = pgTable(
+	'board_versions',
+	{
+		id: text().primaryKey(),
+		userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+		teamId: text('team_id').references(() => teams.id, { onDelete: 'cascade' }),
+		number: integer().notNull(),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('board_versions_user_number').on(t.userId, t.number),
+		uniqueIndex('board_versions_team_number').on(t.teamId, t.number),
+		check('board_versions_owner_check', sql`(${t.userId} IS NULL) <> (${t.teamId} IS NULL)`)
 	]
 );

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+	boardBadgeSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema
@@ -10,6 +11,12 @@ import { defineOperation, type Operation } from '../operation.ts';
 
 const item = z.string().min(1).describe('Board item id');
 const board = boardRef.optional();
+const version = z.coerce
+	.number()
+	.int()
+	.min(1)
+	.optional()
+	.describe('Older version; default current');
 
 export const boardsOperations: Operation[] = [
 	defineOperation({
@@ -19,9 +26,9 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Read a whiteboard',
 		description:
-			"Returns `{ board, items }` for your whiteboard or a team's. Items are pinned tasks (key, title, stages) and text notes, at `x`, `y`.",
-		input: z.object({ board }),
-		run: (app, { board }) => app.boards.get(board)
+			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's. Items are pinned tasks (key, title, stages), text notes and badges, at `x`, `y`.",
+		input: z.object({ board, version }),
+		run: (app, { board, version }) => app.boards.get(board, version)
 	}),
 	defineOperation({
 		name: 'pin_task',
@@ -48,13 +55,34 @@ export const boardsOperations: Operation[] = [
 		run: (app, { board, ...note }) => app.boards.addNote(note, board)
 	}),
 	defineOperation({
+		name: 'add_board_badge',
+		method: 'POST',
+		path: '/board/badges',
+		tag: 'Boards',
+		summary: 'Add a badge to a whiteboard',
+		description: 'Adds a badge (`blocked`, `info_needed`, `tests`) to your board or a team board.',
+		input: boardBadgeSchema.extend({ board }),
+		successStatus: 201,
+		run: (app, { board, ...badge }) => app.boards.addBadge(badge, board)
+	}),
+	defineOperation({
+		name: 'clean_board',
+		method: 'POST',
+		path: '/board/clean',
+		tag: 'Boards',
+		summary: 'Start an empty whiteboard version',
+		description: 'Starts a new empty version. The old one is kept, read-only.',
+		input: z.object({ board }),
+		mcp: { excluded: true },
+		run: (app, { board }) => app.boards.clean(board)
+	}),
+	defineOperation({
 		name: 'update_board_item',
 		method: 'PATCH',
 		path: '/board/items/{item}',
 		tag: 'Boards',
 		summary: 'Move a board item or edit a note',
-		description:
-			"Moves an item (`x`, `y`) or edits a note's `text`. Only items on your board or your teams' boards.",
+		description: "Moves an item (`x`, `y`) or edits a note's `text`. Current version only.",
 		input: boardItemPatchSchema.extend({ item }),
 		run: (app, { item, ...patch }) => app.boards.update(item, patch)
 	}),
