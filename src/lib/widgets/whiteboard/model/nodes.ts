@@ -1,9 +1,20 @@
 import type { Node } from '@xyflow/svelte';
+import { DEFAULT_STAMPS, type StampColor } from '#lib/shared/domain/constants.ts';
 import type { BoardItem } from '#lib/shared/domain/types.ts';
+
+export interface ItemEdit {
+	text?: string;
+	color?: StampColor;
+}
+
+export interface StampSpec {
+	label: string;
+	color: StampColor;
+}
 
 export interface NodeActions {
 	editable: boolean;
-	onedit?: (id: string, text: string) => void;
+	onedit?: (id: string, patch: ItemEdit) => void;
 	onremove?: (id: string) => void;
 }
 
@@ -18,3 +29,12 @@ export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNod
 	}));
 
 export const NEW_NOTE = 'New note';
+
+/** Distinct stamps of a board, latest first; the defaults while it has none. */
+export function recentStamps(items: BoardItem[]): StampSpec[] {
+	const seen = new Map<string, StampSpec>();
+	for (const { kind, text, color } of items.toReversed()) {
+		if (kind === 'stamp' && text && color) seen.set(`${color}:${text}`, { label: text, color });
+	}
+	return seen.size > 0 ? [...seen.values()] : DEFAULT_STAMPS;
+}

@@ -1,13 +1,14 @@
 import {
-	boardBadgeSchema,
+	boardStampSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema,
-	type BoardBadgeInput,
+	type BoardStampInput,
 	type BoardItemPatch,
 	type BoardNoteInput,
 	type BoardPosition
 } from '#lib/shared/domain/schemas.ts';
+import type { StampColor } from '#lib/shared/domain/constants.ts';
 import type { Board, BoardItem } from '#lib/shared/domain/types.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
@@ -77,17 +78,22 @@ export class BoardService {
 		return (await this.#item(id))!;
 	}
 
-	async addBadge(input: BoardBadgeInput, board = PERSONAL): Promise<BoardItem> {
-		const { badge, ...at } = boardBadgeSchema.parse(input);
-		const id = await this.#insert({ owner: this.#owner(board), kind: 'badge', text: badge }, at);
+	async addStamp(input: BoardStampInput, board = PERSONAL): Promise<BoardItem> {
+		const { label, color, ...at } = boardStampSchema.parse(input);
+		const id = await this.#insert(
+			{ owner: this.#owner(board), kind: 'stamp', text: label, color },
+			at
+		);
 		return (await this.#item(id))!;
 	}
 
 	async update(id: string, input: BoardItemPatch): Promise<BoardItem> {
 		const patch = boardItemPatchSchema.parse(input);
 		const item = await this.#editable(id);
-		if (patch.text !== undefined && item.kind !== 'text')
-			throw new InvalidInputError('Only a note has text');
+		if (patch.text !== undefined && item.kind === 'task')
+			throw new InvalidInputError('A pinned task has no text');
+		if (patch.color !== undefined && item.kind !== 'stamp')
+			throw new InvalidInputError('Only a stamp has a color');
 		await this.repos.items.update(id, patch, now());
 		return (await this.#item(id))!;
 	}
@@ -133,7 +139,13 @@ export class BoardService {
 	}
 
 	async #insert(
-		item: { owner: BoardOwner; kind: BoardItem['kind']; taskId?: string; text?: string },
+		item: {
+			owner: BoardOwner;
+			kind: BoardItem['kind'];
+			taskId?: string;
+			text?: string;
+			color?: StampColor;
+		},
 		at: BoardPosition
 	): Promise<string> {
 		const version = await this.repos.items.currentVersion(item.owner);

@@ -1,4 +1,4 @@
-import type { BoardBadge, Priority, Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
+import type { Priority, StampColor, Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
 import { taskCurrentStage, taskOverallStatus } from '#lib/shared/domain/progress.ts';
 import type { StageStatuses } from '#lib/shared/domain/types.ts';
 
@@ -42,10 +42,40 @@ export const priorityTone: Record<Priority, Tone> = {
 	urgent: 'priority-urgent'
 };
 
-export const boardBadgeTone: Record<BoardBadge, Tone> = {
-	blocked: 'danger',
-	info_needed: 'warning',
-	tests: 'stage-test'
+/** Stamp colors have no semantic token, so they use Tailwind's own palette. */
+export const stampTone: Record<StampColor, { pill: string; swatch: string }> = {
+	gray: {
+		pill: 'border-gray-300 bg-gray-100 text-gray-800 dark:border-gray-600 dark:bg-gray-500/25 dark:text-gray-100',
+		swatch: 'bg-gray-500'
+	},
+	red: {
+		pill: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/50 dark:bg-red-500/20 dark:text-red-200',
+		swatch: 'bg-red-500'
+	},
+	orange: {
+		pill: 'border-orange-300 bg-orange-100 text-orange-800 dark:border-orange-500/50 dark:bg-orange-500/20 dark:text-orange-200',
+		swatch: 'bg-orange-500'
+	},
+	amber: {
+		pill: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-200',
+		swatch: 'bg-amber-500'
+	},
+	green: {
+		pill: 'border-green-300 bg-green-100 text-green-800 dark:border-green-500/50 dark:bg-green-500/20 dark:text-green-200',
+		swatch: 'bg-green-500'
+	},
+	teal: {
+		pill: 'border-teal-300 bg-teal-100 text-teal-800 dark:border-teal-500/50 dark:bg-teal-500/20 dark:text-teal-200',
+		swatch: 'bg-teal-500'
+	},
+	blue: {
+		pill: 'border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-500/50 dark:bg-blue-500/20 dark:text-blue-200',
+		swatch: 'bg-blue-500'
+	},
+	violet: {
+		pill: 'border-violet-300 bg-violet-100 text-violet-800 dark:border-violet-500/50 dark:bg-violet-500/20 dark:text-violet-200',
+		swatch: 'bg-violet-500'
+	}
 };
 
 /** CSS custom property for a tone, for inline styles such as SVG strokes. */

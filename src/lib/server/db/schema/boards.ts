@@ -20,6 +20,7 @@ export const boardItems = pgTable(
 		kind: text().notNull(),
 		taskId: text('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
 		text: text(),
+		color: text(),
 		version: integer().notNull().default(1),
 		x: doublePrecision().notNull(),
 		y: doublePrecision().notNull(),
@@ -35,10 +36,14 @@ export const boardItems = pgTable(
 			.where(sql`${t.teamId} IS NOT NULL AND ${t.taskId} IS NOT NULL`),
 		index('board_items_task').on(t.taskId),
 		check('board_items_owner_check', sql`(${t.userId} IS NULL) <> (${t.teamId} IS NULL)`),
-		check('board_items_kind_check', sql`${t.kind} IN ('task', 'text', 'badge')`),
+		check('board_items_kind_check', sql`${t.kind} IN ('task', 'text', 'stamp')`),
 		check(
 			'board_items_task_check',
-			sql`(${t.kind} = 'task') = (${t.taskId} IS NOT NULL) AND (${t.kind} IN ('text', 'badge')) = (${t.text} IS NOT NULL)`
+			sql`(${t.kind} = 'task') = (${t.taskId} IS NOT NULL) AND (${t.kind} IN ('text', 'stamp')) = (${t.text} IS NOT NULL)`
+		),
+		check(
+			'board_items_color_check',
+			sql`(${t.kind} = 'stamp') = (${t.color} IS NOT NULL) AND (${t.color} IS NULL OR ${t.color} IN ('gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet'))`
 		)
 	]
 );

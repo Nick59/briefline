@@ -102,19 +102,37 @@ describe('boards', () => {
 		expect((await run('get_board', {})).items).toHaveLength(1);
 	});
 
-	it('adds a badge and refuses an unknown code', async () => {
+	it('adds a stamp and refuses a bad color, an empty label and a long label', async () => {
 		const { app } = await setup();
-		expect(await app.boards.addBadge({ badge: 'blocked', x: 1, y: 2 })).toMatchObject({
-			kind: 'badge',
-			text: 'blocked',
+		expect(
+			await app.boards.addStamp({ label: ' Blocked ', color: 'red', x: 1, y: 2 })
+		).toMatchObject({
+			kind: 'stamp',
+			text: 'Blocked',
+			color: 'red',
 			x: 1,
 			y: 2,
 			task: null
 		});
-		await expect(app.boards.addBadge({ badge: 'nope' as never })).rejects.toThrow();
-		const badge = await app.boards.addBadge({ badge: 'tests' });
-		await expect(app.boards.update(badge.id, { text: 'x' })).rejects.toMatchObject({ status: 400 });
-		expect(await app.boards.update(badge.id, { x: 9 })).toMatchObject({ x: 9 });
+		await expect(app.boards.addStamp({ label: 'x', color: 'pink' as never })).rejects.toThrow();
+		await expect(app.boards.addStamp({ label: '  ', color: 'red' })).rejects.toThrow();
+		await expect(app.boards.addStamp({ label: 'a'.repeat(33), color: 'red' })).rejects.toThrow();
+		await app.boards.addStamp({ label: 'a'.repeat(32), color: 'red' });
+	});
+
+	it('updates a stamp label and color and refuses a color on a note', async () => {
+		const { app } = await setup();
+		const stamp = await app.boards.addStamp({ label: 'Tests', color: 'blue' });
+		expect(await app.boards.update(stamp.id, { text: 'Done', color: 'green' })).toMatchObject({
+			text: 'Done',
+			color: 'green'
+		});
+		await expect(app.boards.update(stamp.id, { color: 'nope' as never })).rejects.toThrow();
+		const note = await app.boards.addNote({ text: 'hi' });
+		await expect(app.boards.update(note.id, { color: 'red' })).rejects.toMatchObject({
+			status: 400
+		});
+		expect(note.color).toBeNull();
 	});
 
 	it('cleans into an empty version and keeps the old items readable', async () => {
@@ -137,7 +155,7 @@ describe('boards', () => {
 		await app.boards.clean();
 		await expect(app.boards.update(old.id, { x: 1 })).rejects.toMatchObject({ status: 409 });
 		await expect(app.boards.remove(old.id)).rejects.toMatchObject({ status: 409 });
-		const added = await app.boards.addBadge({ badge: 'tests' });
+		const added = await app.boards.addStamp({ label: 'Tests', color: 'blue' });
 		expect((await app.boards.get()).items.map((i) => i.id)).toEqual([added.id]);
 	});
 

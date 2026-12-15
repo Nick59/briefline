@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOARD_BADGES } from '../constants.ts';
+import { STAMP_COLORS, STAMP_LABEL_MAX } from '../constants.ts';
 
 export const BOARD_TEXT_MAX = 2000;
 
@@ -13,14 +13,19 @@ export const boardNoteSchema = z.object({
 	y: coordinate.optional()
 });
 
-export const boardBadgeSchema = z.object({
-	badge: z.enum(BOARD_BADGES),
+const stampLabel = z.string().trim().min(1).max(STAMP_LABEL_MAX);
+const stampColor = z.enum(STAMP_COLORS);
+
+export const boardStampSchema = z.object({
+	label: stampLabel,
+	color: stampColor,
 	x: coordinate.optional(),
 	y: coordinate.optional()
 });
 
 export const boardItemPatchSchema = z.object({
 	text: z.string().trim().min(1).max(BOARD_TEXT_MAX).optional(),
+	color: stampColor.optional(),
 	x: coordinate.optional(),
 	y: coordinate.optional()
 });
@@ -28,6 +33,6 @@ export const boardItemPatchSchema = z.object({
 export const boardPositionSchema = z.object({ x: coordinate.optional(), y: coordinate.optional() });
 
 export type BoardNoteInput = z.infer<typeof boardNoteSchema>;
-export type BoardBadgeInput = z.infer<typeof boardBadgeSchema>;
+export type BoardStampInput = z.infer<typeof boardStampSchema>;
 export type BoardItemPatch = z.infer<typeof boardItemPatchSchema>;
 export type BoardPosition = z.infer<typeof boardPositionSchema>;

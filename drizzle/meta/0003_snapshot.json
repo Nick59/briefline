@@ -1,5 +1,5 @@
 {
-  "id": "86a0584c-f753-460f-8385-5e8986d8c91e",
+  "id": "b4f10ac1-9498-496c-883e-904a923a1948",
   "prevId": "063848e4-1f96-479a-9948-8281f9d8aa1a",
   "version": "7",
   "dialect": "postgresql",
@@ -624,6 +624,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -780,11 +786,15 @@
         },
         "board_items_kind_check": {
           "name": "board_items_kind_check",
-          "value": "\"board_items\".\"kind\" IN ('task', 'text', 'badge')"
+          "value": "\"board_items\".\"kind\" IN ('task', 'text', 'stamp')"
         },
         "board_items_task_check": {
           "name": "board_items_task_check",
-          "value": "(\"board_items\".\"kind\" = 'task') = (\"board_items\".\"task_id\" IS NOT NULL) AND (\"board_items\".\"kind\" IN ('text', 'badge')) = (\"board_items\".\"text\" IS NOT NULL)"
+          "value": "(\"board_items\".\"kind\" = 'task') = (\"board_items\".\"task_id\" IS NOT NULL) AND (\"board_items\".\"kind\" IN ('text', 'stamp')) = (\"board_items\".\"text\" IS NOT NULL)"
+        },
+        "board_items_color_check": {
+          "name": "board_items_color_check",
+          "value": "(\"board_items\".\"kind\" = 'stamp') = (\"board_items\".\"color\" IS NOT NULL) AND (\"board_items\".\"color\" IS NULL OR \"board_items\".\"color\" IN ('gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet'))"
         }
       },
       "isRLSEnabled": false

@@ -1,12 +1,15 @@
+import type { StampColor } from '../constants.ts';
 import type { StageStatuses } from './planning.ts';
 
 export interface BoardItem {
 	id: string;
-	kind: 'task' | 'text' | 'badge';
+	kind: 'task' | 'text' | 'stamp';
 	x: number;
 	y: number;
-	/** The note on text items, the badge code on badge items. */
+	/** The note on text items, the label on stamp items. */
 	text: string | null;
+	/** Set on stamp items. */
+	color: StampColor | null;
 	/** Set on task items. */
 	task: {
 		key: string;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-	boardBadgeSchema,
+	boardStampSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema
@@ -26,7 +26,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Read a whiteboard',
 		description:
-			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's. Items are pinned tasks (key, title, stages), text notes and badges, at `x`, `y`.",
+			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's. Items are pinned tasks (key, title, stages), text notes and stamps (`text` label, `color`), at `x`, `y`.",
 		input: z.object({ board, version }),
 		run: (app, { board, version }) => app.boards.get(board, version)
 	}),
@@ -55,15 +55,15 @@ export const boardsOperations: Operation[] = [
 		run: (app, { board, ...note }) => app.boards.addNote(note, board)
 	}),
 	defineOperation({
-		name: 'add_board_badge',
+		name: 'add_board_stamp',
 		method: 'POST',
-		path: '/board/badges',
+		path: '/board/stamps',
 		tag: 'Boards',
-		summary: 'Add a badge to a whiteboard',
-		description: 'Adds a badge (`blocked`, `info_needed`, `tests`) to your board or a team board.',
-		input: boardBadgeSchema.extend({ board }),
+		summary: 'Add a stamp to a whiteboard',
+		description: 'Adds a colored label stamp to a board.',
+		input: boardStampSchema.extend({ board }),
 		successStatus: 201,
-		run: (app, { board, ...badge }) => app.boards.addBadge(badge, board)
+		run: (app, { board, ...stamp }) => app.boards.addStamp(stamp, board)
 	}),
 	defineOperation({
 		name: 'clean_board',
@@ -81,8 +81,9 @@ export const boardsOperations: Operation[] = [
 		method: 'PATCH',
 		path: '/board/items/{item}',
 		tag: 'Boards',
-		summary: 'Move a board item or edit a note',
-		description: "Moves an item (`x`, `y`) or edits a note's `text`. Current version only.",
+		summary: 'Move or edit a board item',
+		description:
+			'Moves an item (`x`, `y`) or edits a note or stamp (`text`, `color`). Current version only.',
 		input: boardItemPatchSchema.extend({ item }),
 		run: (app, { item, ...patch }) => app.boards.update(item, patch)
 	}),

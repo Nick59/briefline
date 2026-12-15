@@ -23,39 +23,41 @@
 			<Dialog.Title>Whiteboard</Dialog.Title>
 			<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
 		</Dialog.Header>
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			{#if board.board}
-				<BoardVersionBar
-					board={board.board}
-					shown={board.viewing?.version ?? board.board.current}
-					onview={(version) => board.view(version)}
-					onclean={() => board.clean()}
-				/>
-			{/if}
+		{#if board.board}
+			<BoardVersionBar
+				board={board.board}
+				shown={board.viewing?.version ?? board.board.current}
+				onview={(version) => board.view(version)}
+				onclean={() => board.clean()}
+			/>
+		{/if}
+		<div class="flex min-h-0 flex-1 overflow-hidden rounded-lg border">
+			<div class="relative min-w-0 flex-1">
+				{#key `${board.selected}:${board.viewing?.version}`}
+					<Whiteboard
+						items={board.shown}
+						editable={!board.readOnly}
+						onmove={(id, x, y) => board.move(id, x, y)}
+						onedit={(id, text) => board.edit(id, text)}
+						onremove={(id) => board.remove(id)}
+					/>
+				{/key}
+				{#if board.shown.length === 0}
+					<div class="pointer-events-none absolute inset-0 grid place-items-center">
+						<EmptyState title="Nothing here yet" description="Pin a task or add a note">
+							{#snippet icon()}<PinIcon />{/snippet}
+						</EmptyState>
+					</div>
+				{/if}
+			</div>
 			{#if !board.readOnly}
 				<BoardToolbar
+					class="w-48 shrink-0 overflow-y-auto border-l p-2"
+					stamps={board.stamps}
 					onpin={(task) => board.pin(task)}
 					onnote={(text) => board.addNote(text)}
-					onbadge={(badge) => board.addBadge(badge)}
+					onstamp={(stamp) => board.addStamp(stamp)}
 				/>
-			{/if}
-		</div>
-		<div class="relative min-h-0 flex-1 overflow-hidden rounded-lg border">
-			{#key `${board.selected}:${board.viewing?.version}`}
-				<Whiteboard
-					items={board.shown}
-					editable={!board.readOnly}
-					onmove={(id, x, y) => board.move(id, x, y)}
-					onedit={(id, text) => board.edit(id, text)}
-					onremove={(id) => board.remove(id)}
-				/>
-			{/key}
-			{#if board.shown.length === 0}
-				<div class="pointer-events-none absolute inset-0 grid place-items-center">
-					<EmptyState title="Nothing here yet" description="Pin a task or add a note">
-						{#snippet icon()}<PinIcon />{/snippet}
-					</EmptyState>
-				</div>
 			{/if}
 		</div>
 	</Dialog.Content>

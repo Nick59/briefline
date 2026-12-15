@@ -3,8 +3,8 @@
 	import '@xyflow/svelte/dist/style.css';
 	import type { BoardItem } from '#lib/shared/domain/types.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
-	import { toNodes } from '../model/nodes.ts';
-	import BadgeNode from './BadgeNode.svelte';
+	import { toNodes, type ItemEdit } from '../model/nodes.ts';
+	import StampNode from './StampNode.svelte';
 	import TaskNode from './TaskNode.svelte';
 	import TextNode from './TextNode.svelte';
 
@@ -12,14 +12,14 @@
 		items: BoardItem[];
 		editable?: boolean;
 		onmove?: (id: string, x: number, y: number) => void;
-		onedit?: (id: string, text: string) => void;
+		onedit?: (id: string, patch: ItemEdit) => void;
 		onremove?: (id: string) => void;
 		class?: string;
 	}
 
 	let { items, editable = false, onmove, onedit, onremove, class: className }: Props = $props();
 
-	const nodeTypes = { task: TaskNode, text: TextNode, badge: BadgeNode };
+	const nodeTypes = { task: TaskNode, text: TextNode, stamp: StampNode };
 	let nodes = $derived.by(() => toNodes(items, { editable, onedit, onremove }));
 </script>
 

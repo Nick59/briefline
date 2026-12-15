@@ -1,6 +1,6 @@
 import { runOperation } from '#lib/shared/lib/run-operation.ts';
-import type { BoardBadge } from '#lib/shared/domain/constants.ts';
 import type { Board } from '#lib/shared/domain/types.ts';
+import { recentStamps, type ItemEdit, type StampSpec } from './nodes.ts';
 
 export const PERSONAL = 'personal';
 
@@ -15,6 +15,7 @@ export class BoardModel {
 	items = $derived(this.board?.items ?? []);
 	shown = $derived(this.viewing?.items ?? this.items);
 	readOnly = $derived(this.viewing !== null);
+	stamps = $derived(recentStamps(this.shown));
 
 	constructor(personal: Board) {
 		this.boards = { [PERSONAL]: personal };
@@ -55,16 +56,16 @@ export class BoardModel {
 		return this.#change('add_board_note', { text });
 	}
 
-	addBadge(badge: BoardBadge) {
-		return this.#change('add_board_badge', { badge });
+	addStamp({ label, color }: StampSpec) {
+		return this.#change('add_board_stamp', { label, color });
 	}
 
 	move(item: string, x: number, y: number) {
 		return this.#change('update_board_item', { item, x, y }, false);
 	}
 
-	edit(item: string, text: string) {
-		return this.#change('update_board_item', { item, text }, false);
+	edit(item: string, patch: ItemEdit) {
+		return this.#change('update_board_item', { item, ...patch }, false);
 	}
 
 	remove(item: string) {

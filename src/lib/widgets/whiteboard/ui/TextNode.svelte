@@ -22,7 +22,7 @@
 	function save() {
 		editing = false;
 		const next = draft.trim();
-		if (next && next !== text) data.onedit?.(data.item.id, next);
+		if (next && next !== text) data.onedit?.(data.item.id, { text: next });
 	}
 </script>
 
