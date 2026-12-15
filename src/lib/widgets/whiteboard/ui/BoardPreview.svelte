@@ -9,6 +9,7 @@
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import type { BoardItem } from '#lib/shared/domain/types.ts';
 	import { BoardModel } from '../model/board.svelte.ts';
+	import { NEW_NOTE } from '../model/nodes.ts';
 	import BoardTabs from './BoardTabs.svelte';
 	import PinTaskPicker from './PinTaskPicker.svelte';
 	import Whiteboard from './Whiteboard.svelte';
@@ -66,7 +67,7 @@
 		</Dialog.Header>
 		<div class="flex items-center justify-end gap-2">
 			<PinTaskPicker onpin={(key) => board.pin(key)} />
-			<Button variant="outline" onclick={() => board.addNote('New note')}>
+			<Button variant="outline" onclick={() => board.addNote(NEW_NOTE)}>
 				<StickyNoteIcon /> Add note
 			</Button>
 		</div>

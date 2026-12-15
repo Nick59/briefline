@@ -16,3 +16,5 @@ export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNod
 		position: { x: item.x, y: item.y },
 		data: { item, ...actions }
 	}));
+
+export const NEW_NOTE = 'New note';
