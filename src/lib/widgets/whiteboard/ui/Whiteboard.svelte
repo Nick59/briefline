@@ -4,6 +4,7 @@
 	import type { BoardItem } from '#lib/shared/domain/types.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import { toNodes } from '../model/nodes.ts';
+	import BadgeNode from './BadgeNode.svelte';
 	import TaskNode from './TaskNode.svelte';
 	import TextNode from './TextNode.svelte';
 
@@ -18,7 +19,7 @@
 
 	let { items, editable = false, onmove, onedit, onremove, class: className }: Props = $props();
 
-	const nodeTypes = { task: TaskNode, text: TextNode };
+	const nodeTypes = { task: TaskNode, text: TextNode, badge: BadgeNode };
 	let nodes = $derived.by(() => toNodes(items, { editable, onedit, onremove }));
 </script>
 

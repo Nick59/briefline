@@ -1,7 +1,7 @@
 <script lang="ts">
 	import FolderKanbanIcon from '@lucide/svelte/icons/folder-kanban';
 	import { resolve } from '$app/paths';
-	import type { Activity, BoardItem, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
+	import type { Activity, Board, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
@@ -15,7 +15,7 @@
 	interface Props {
 		projects: ProjectSummary[];
 		activity: PageView<Activity>;
-		board: BoardItem[];
+		board: Board;
 		teams: { id: string; name: string }[];
 	}
 
@@ -39,7 +39,7 @@
 		{#snippet actions()}<CreateProjectDialog />{/snippet}
 	</PageHeader>
 
-	<BoardPreview items={board} {teams} />
+	<BoardPreview {board} {teams} />
 
 	<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<Section title="All projects" count={projects.length}>

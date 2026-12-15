@@ -1,51 +1,81 @@
 import { runOperation } from '#lib/shared/lib/run-operation.ts';
-import type { Board, BoardItem } from '#lib/shared/domain/types.ts';
+import type { BoardBadge } from '#lib/shared/domain/constants.ts';
+import type { Board } from '#lib/shared/domain/types.ts';
 
 export const PERSONAL = 'personal';
 
-/** Items per board, the selected board, and the calls that change them. */
+/** Current boards by id, the selected board, and the calls that change them. */
 export class BoardModel {
 	selected = $state(PERSONAL);
-	boards = $state.raw<Record<string, BoardItem[]>>({});
-	items = $derived(this.boards[this.selected] ?? []);
+	boards = $state.raw<Record<string, Board>>({});
+	/** An older version being read, or null while the current one is shown. */
+	viewing = $state<Board | null>(null);
+	board = $derived(this.boards[this.selected]);
+	/** The current version, which the preview always shows. */
+	items = $derived(this.board?.items ?? []);
+	shown = $derived(this.viewing?.items ?? this.items);
+	readOnly = $derived(this.viewing !== null);
 
-	constructor(personal: BoardItem[]) {
+	constructor(personal: Board) {
 		this.boards = { [PERSONAL]: personal };
 	}
 
 	async select(board: string) {
 		this.selected = board;
+		this.viewing = null;
 		if (!(board in this.boards)) await this.reload(board);
 	}
 
 	async reload(board = this.selected) {
 		const result = await runOperation<Board>('get_board', { board }, { refresh: false });
-		if (result.ok) this.boards = { ...this.boards, [board]: result.result.items };
+		if (result.ok) this.boards = { ...this.boards, [board]: result.result };
+	}
+
+	async view(version: number) {
+		if (version === this.board?.current) {
+			this.viewing = null;
+			return;
+		}
+		const board = this.selected;
+		const result = await runOperation<Board>('get_board', { board, version }, { refresh: false });
+		if (result.ok && board === this.selected) this.viewing = result.result;
+	}
+
+	async clean() {
+		const ok = await this.#change('clean_board', {});
+		if (ok) this.viewing = null;
+		return ok;
 	}
 
 	pin(task: string) {
-		return this.#change('pin_task', { task, board: this.selected });
+		return this.#change('pin_task', { task });
 	}
 
 	addNote(text: string) {
-		return this.#change('add_board_note', { text, board: this.selected });
+		return this.#change('add_board_note', { text });
+	}
+
+	addBadge(badge: BoardBadge) {
+		return this.#change('add_board_badge', { badge });
 	}
 
 	move(item: string, x: number, y: number) {
-		return this.#change('update_board_item', { item, x, y });
+		return this.#change('update_board_item', { item, x, y }, false);
 	}
 
 	edit(item: string, text: string) {
-		return this.#change('update_board_item', { item, text });
+		return this.#change('update_board_item', { item, text }, false);
 	}
 
 	remove(item: string) {
-		return this.#change('remove_board_item', { item });
+		return this.#change('remove_board_item', { item }, false);
 	}
 
-	async #change(op: string, input: Record<string, unknown>) {
+	async #change(op: string, input: Record<string, unknown>, withBoard = true) {
 		const board = this.selected;
-		const result = await runOperation(op, input, { refresh: false });
+		const result = await runOperation(op, withBoard ? { ...input, board } : input, {
+			refresh: false
+		});
 		await this.reload(board);
 		return result.ok;
 	}

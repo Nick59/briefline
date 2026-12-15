@@ -1,4 +1,4 @@
-import type { Priority, Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
+import type { BoardBadge, Priority, Stage, WorkStatus } from '#lib/shared/domain/constants.ts';
 import { taskCurrentStage, taskOverallStatus } from '#lib/shared/domain/progress.ts';
 import type { StageStatuses } from '#lib/shared/domain/types.ts';
 
@@ -40,6 +40,12 @@ export const priorityTone: Record<Priority, Tone> = {
 	medium: 'priority-medium',
 	high: 'priority-high',
 	urgent: 'priority-urgent'
+};
+
+export const boardBadgeTone: Record<BoardBadge, Tone> = {
+	blocked: 'danger',
+	info_needed: 'warning',
+	tests: 'stage-test'
 };
 
 /** CSS custom property for a tone, for inline styles such as SVG strokes. */

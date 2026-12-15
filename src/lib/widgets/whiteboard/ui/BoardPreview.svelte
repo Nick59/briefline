@@ -1,28 +1,24 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
-	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 	import PinIcon from '@lucide/svelte/icons/pin';
-	import * as Dialog from '#lib/shared/ui/primitives/dialog/index.ts';
-	import { Button } from '#lib/shared/ui/primitives/button/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
-	import type { BoardItem } from '#lib/shared/domain/types.ts';
+	import type { Board } from '#lib/shared/domain/types.ts';
 	import { BoardModel } from '../model/board.svelte.ts';
-	import { NEW_NOTE } from '../model/nodes.ts';
 	import BoardTabs from './BoardTabs.svelte';
-	import PinTaskPicker from './PinTaskPicker.svelte';
+	import BoardDialog from './BoardDialog.svelte';
 	import Whiteboard from './Whiteboard.svelte';
 
 	interface Props {
 		/** The personal board, from the page load. */
-		items: BoardItem[];
+		board: Board;
 		teams: { id: string; name: string }[];
 	}
 
-	let { items, teams }: Props = $props();
+	let { board: initial, teams }: Props = $props();
 
-	const board = new BoardModel(untrack(() => items));
+	const board = new BoardModel(untrack(() => initial));
 	let open = $state(false);
 </script>
 
@@ -59,33 +55,4 @@
 	</div>
 </Section>
 
-<Dialog.Root bind:open>
-	<Dialog.Content class="flex h-[80vh] flex-col sm:max-w-6xl">
-		<Dialog.Header class="flex-row items-center justify-between gap-4 pr-8">
-			<Dialog.Title>Whiteboard</Dialog.Title>
-			<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
-		</Dialog.Header>
-		<div class="flex items-center justify-end gap-2">
-			<PinTaskPicker onpin={(key) => board.pin(key)} />
-			<Button variant="outline" onclick={() => board.addNote(NEW_NOTE)}>
-				<StickyNoteIcon /> Add note
-			</Button>
-		</div>
-		<div class="relative min-h-0 flex-1 overflow-hidden rounded-lg border">
-			{#key board.selected}
-				<Whiteboard
-					items={board.items}
-					editable
-					onmove={(id, x, y) => board.move(id, x, y)}
-					onedit={(id, text) => board.edit(id, text)}
-					onremove={(id) => board.remove(id)}
-				/>
-			{/key}
-			{#if board.items.length === 0}
-				<div class="pointer-events-none absolute inset-0 grid place-items-center">
-					{@render empty()}
-				</div>
-			{/if}
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+<BoardDialog {board} {teams} bind:open />
