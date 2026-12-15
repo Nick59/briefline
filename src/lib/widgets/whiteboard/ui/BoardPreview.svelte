@@ -45,14 +45,15 @@
 			</div>{/if}
 		<button
 			type="button"
-			class="absolute inset-0 cursor-pointer focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+			class="group absolute inset-0 grid cursor-zoom-in place-items-center transition-colors hover:bg-background/40 focus-visible:bg-background/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none"
 			aria-label="Open the whiteboard to edit it"
 			onclick={() => (open = true)}
 		>
-			<MaximizeIcon
-				class="absolute top-2 right-2 size-4 text-muted-foreground"
-				aria-hidden="true"
-			/>
+			<span
+				class="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-medium text-card-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+			>
+				<MaximizeIcon class="size-4" aria-hidden="true" />Expand
+			</span>
 		</button>
 	</div>
 </Section>
