@@ -28,9 +28,8 @@
 
 <Tooltip.Provider delayDuration={300}>
 	<div
-		role="toolbar"
+		role="group"
 		aria-label="Whiteboard tools"
-		aria-orientation="vertical"
 		class={cn(
 			'flex flex-col gap-1 rounded-lg border bg-card p-1 shadow-md transition-opacity motion-reduce:transition-none',
 			className
