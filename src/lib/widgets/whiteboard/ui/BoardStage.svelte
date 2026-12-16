@@ -3,8 +3,9 @@
 	import { useSvelteFlow } from '@xyflow/svelte';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import type { BoardModel } from '../model/board.svelte.ts';
-	import { isStamp, STAMP_MIME, type StampSpec } from '../model/nodes.ts';
+	import { isStamp, STAMP_MIME } from '../model/nodes.ts';
 	import BoardToolbar from './BoardToolbar.svelte';
+	import NoteDialog from './NoteDialog.svelte';
 	import PinTaskPicker from './PinTaskPicker.svelte';
 	import Whiteboard from './Whiteboard.svelte';
 
@@ -17,17 +18,16 @@
 	const { screenToFlowPosition } = useSvelteFlow();
 	let canvas: HTMLElement | undefined;
 	let searching = $state(false);
+	let writing = $state(false);
 
 	const flowPoint = (clientX: number, clientY: number) => {
 		const { x, y } = screenToFlowPosition({ x: clientX, y: clientY });
 		return { x: Math.round(x), y: Math.round(y) };
 	};
 
-	function placeAtCentre(stamp: StampSpec) {
+	function centre() {
 		const box = canvas?.getBoundingClientRect();
-		if (!box) return;
-		const at = flowPoint(box.left + box.width / 2, box.top + box.height / 2);
-		void board.addStamp(stamp, at);
+		return box && flowPoint(box.left + box.width / 2, box.top + box.height / 2);
 	}
 
 	function dragover(event: DragEvent) {
@@ -93,10 +93,12 @@
 			removable={board.removable}
 			{searching}
 			onsearch={() => (searching = !searching)}
-			onnote={(text) => board.addNote(text)}
-			onstamp={placeAtCentre}
+			onnote={() => (writing = true)}
+			onstamp={(stamp) => board.addStamp(stamp, centre())}
 			onsave={(stamp) => board.saveStamp(stamp)}
 			onforget={(stamp) => board.forgetStamp(stamp)}
 		/>
 	{/if}
 </div>
+
+<NoteDialog bind:open={writing} onadd={(text) => board.addNote(text, centre())} />

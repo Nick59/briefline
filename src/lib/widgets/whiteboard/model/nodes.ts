@@ -33,8 +33,6 @@ export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNod
 		data: { item, ...actions }
 	}));
 
-export const NEW_NOTE = 'New note';
-
 export const STAMP_MIME = 'application/x-briefline-stamp';
 
 export const stampKey = (s: StampSpec) => `${s.color}:${s.label}`;

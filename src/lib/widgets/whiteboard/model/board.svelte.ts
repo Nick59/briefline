@@ -84,8 +84,8 @@ export class BoardModel {
 		return this.#change('pin_task', { task });
 	}
 
-	addNote(text: string) {
-		return this.#change('add_board_note', { text });
+	addNote(text: string, at?: { x: number; y: number }) {
+		return this.#change('add_board_note', { text, ...at });
 	}
 
 	addStamp({ label, color }: StampSpec, at?: { x: number; y: number }) {

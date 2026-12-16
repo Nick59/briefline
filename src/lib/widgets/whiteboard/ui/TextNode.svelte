@@ -7,7 +7,7 @@
 	import { Textarea } from '#lib/shared/ui/primitives/textarea/index.ts';
 	import { MarkdownViewer } from '#lib/shared/ui/markdown/index.ts';
 	import { BOARD_TEXT_MAX } from '#lib/shared/domain/schemas.ts';
-	import { NEW_NOTE, type BoardNodeData } from '../model/nodes.ts';
+	import type { BoardNodeData } from '../model/nodes.ts';
 
 	let { data }: NodeProps & { data: BoardNodeData } = $props();
 	const text = $derived(data.item.text ?? '');
@@ -15,7 +15,7 @@
 	let draft = $state(untrack(() => data.item.text ?? ''));
 
 	function startEdit() {
-		draft = text === NEW_NOTE ? '' : text;
+		draft = text;
 		editing = true;
 	}
 
@@ -34,7 +34,6 @@
 			bind:value={draft}
 			class="nodrag nowheel min-h-24"
 			maxlength={BOARD_TEXT_MAX}
-			placeholder={NEW_NOTE}
 			aria-label="Note text"
 			autofocus
 			onblur={save}

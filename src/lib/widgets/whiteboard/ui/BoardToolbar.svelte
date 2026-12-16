@@ -4,7 +4,7 @@
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import * as Tooltip from '#lib/shared/ui/primitives/tooltip/index.ts';
-	import { NEW_NOTE, type StampSpec } from '../model/nodes.ts';
+	import type { StampSpec } from '../model/nodes.ts';
 	import StampPalette from './StampPalette.svelte';
 	import ToolbarButton from './ToolbarButton.svelte';
 
@@ -13,7 +13,7 @@
 		removable: StampSpec[];
 		searching: boolean;
 		onsearch: () => void;
-		onnote: (text: string) => void;
+		onnote: () => void;
 		onstamp: (stamp: StampSpec) => void;
 		onsave: (stamp: StampSpec) => void;
 		onforget: (stamp: StampSpec) => void;
@@ -46,7 +46,7 @@
 			aria-label="Whiteboard tools"
 			class="flex flex-col gap-1 rounded-lg border bg-card p-1 shadow-md"
 		>
-			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={() => onnote(NEW_NOTE)} />
+			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={onnote} />
 			<ToolbarButton
 				label="Search a task to add"
 				icon={SearchIcon}
