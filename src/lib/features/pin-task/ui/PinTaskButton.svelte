@@ -19,7 +19,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="outline" size="sm"><PinIcon />Pin</Button>
+				<Button {...props} variant="outline" size="sm"><PinIcon />Pin to board</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">

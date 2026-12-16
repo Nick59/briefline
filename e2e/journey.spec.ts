@@ -73,6 +73,7 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 	await expect(page.getByRole('radio', { name: 'In progress' }).first()).toBeChecked();
 
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Edit task' }).click();
 	await dialog(page).getByLabel('Title').fill('Pay with saved card');
 	await dialog(page).getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByRole('heading', { name: 'Pay with saved card' })).toBeVisible();

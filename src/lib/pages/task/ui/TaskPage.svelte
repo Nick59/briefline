@@ -2,9 +2,7 @@
 	import { authorLabel } from '#lib/shared/domain/actors.ts';
 	import { displayKey, displayKeyTitle } from '#lib/shared/domain/display-key.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
-	import LinkIcon from '@lucide/svelte/icons/link';
 	import HandIcon from '@lucide/svelte/icons/hand';
 	import UserIcon from '@lucide/svelte/icons/user-round';
 	import { page } from '$app/state';
@@ -24,10 +22,9 @@
 	import { ExternalTicketBadge } from '#lib/entities/epic/index.ts';
 	import { StageStatusControl } from '#lib/features/change-task-status/index.ts';
 	import { TaskComments } from '#lib/features/task-comments/index.ts';
-	import { TaskFormDialog } from '#lib/features/task-form/index.ts';
-	import { LinkTicketDialog } from '#lib/features/link-ticket/index.ts';
 	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
 	import TaskActions from './TaskActions.svelte';
+	import TaskEditMenu from './TaskEditMenu.svelte';
 	import { Crumbs } from '#lib/widgets/app-shell/index.ts';
 	import { SpecPanel } from '#lib/widgets/spec-panel/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
@@ -87,20 +84,7 @@
 				{#if task.externalRef}<ExternalTicketBadge ref={task.externalRef} url={ticketUrl} />{/if}
 			{/snippet}
 			{#snippet actions()}
-				<LinkTicketDialog
-					target={{ type: 'task', id: task.id }}
-					current={task.externalRef}
-					defaultProvider={project.ticketing?.provider ?? null}
-				>
-					{#snippet trigger({ props })}<Button {...props} variant="outline" size="sm"
-							><LinkIcon />Ticket</Button
-						>{/snippet}
-				</LinkTicketDialog>
-				<TaskFormDialog epicId={task.epicId} {task} epics={page.data.activeEpics}>
-					{#snippet trigger({ props })}<Button {...props} variant="outline" size="sm"
-							><PencilIcon />Edit</Button
-						>{/snippet}
-				</TaskFormDialog>
+				<TaskEditMenu {task} {project} epics={page.data.activeEpics} />
 				<TaskActions {task} />
 				<DeleteButton
 					operation="delete_task"
