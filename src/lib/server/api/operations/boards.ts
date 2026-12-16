@@ -39,7 +39,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Pin a task to a whiteboard',
 		description:
-			'Pins a task to a board (team projects only for a team board). Goes under the last pinned task unless `x`, `y` are given.',
+			'Pins a task to a board. Goes under the last pinned task unless `x`, `y` are given.',
 		input: boardPositionSchema.extend({ task, board }),
 		successStatus: 201,
 		run: (app, { task, board, ...at }) => app.boards.pinTask(task, board, at)

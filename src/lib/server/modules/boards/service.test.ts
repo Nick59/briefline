@@ -88,14 +88,15 @@ describe('boards', () => {
 		expect((await app.boards.get()).items.map((i) => i.id)).toEqual([mine.id]);
 	});
 
-	it('pins to a team board only tasks of that team', async () => {
+	it('pins a task to the board of any team the user is in', async () => {
 		const { app, ada, as, team } = await setup();
 		expect(await app.boards.pinTask('AA-1', team)).toMatchObject({ kind: 'task' });
 		const other = await app.teams.create('Other');
 		// The viewer is rebuilt from live membership, as on every request.
 		const refreshed = (await app.users.viewerOf(ada.userId))!;
 		await as(refreshed, async () => {
-			await expect(app.boards.pinTask('AA-1', other.id)).rejects.toMatchObject({ status: 400 });
+			const pinned = await app.boards.pinTask('AA-1', other.id);
+			expect((await app.boards.get(other.id)).items.map((i) => i.id)).toEqual([pinned.id]);
 		});
 	});
 

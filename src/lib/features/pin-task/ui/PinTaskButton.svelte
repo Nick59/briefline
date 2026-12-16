@@ -5,7 +5,7 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 
-	let { task, team }: { task: Task; team: { id: string; name: string } } = $props();
+	let { task, teams }: { task: Task; teams: { id: string; name: string }[] } = $props();
 
 	const pin = (board: string, label: string) =>
 		runOperation(
@@ -24,9 +24,11 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
 			<DropdownMenu.Item onSelect={() => pin('personal', 'your board')}>Personal</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={() => pin(team.id, `the ${team.name} board`)}>
-				{team.name}
-			</DropdownMenu.Item>
+			{#each teams as team (team.id)}
+				<DropdownMenu.Item onSelect={() => pin(team.id, `the ${team.name} board`)}>
+					{team.name}
+				</DropdownMenu.Item>
+			{/each}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/if}

@@ -5,11 +5,10 @@
 	import { CancelTaskButton } from '#lib/features/cancel-task/index.ts';
 	import { PinTaskButton } from '#lib/features/pin-task/index.ts';
 
-	let { task, teamId }: { task: Task; teamId: string } = $props();
+	let { task }: { task: Task } = $props();
 	const teams = $derived((page.data.teams ?? []) as { id: string; name: string }[]);
-	const team = $derived({ id: teamId, name: teams.find((t) => t.id === teamId)?.name ?? 'Team' });
 </script>
 
-<PinTaskButton {task} {team} />
+<PinTaskButton {task} {teams} />
 <BlockTaskButton {task} />
 <CancelTaskButton {task} />

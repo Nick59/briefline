@@ -101,7 +101,7 @@
 							><PencilIcon />Edit</Button
 						>{/snippet}
 				</TaskFormDialog>
-				<TaskActions {task} teamId={project.teamId} />
+				<TaskActions {task} />
 				<DeleteButton
 					operation="delete_task"
 					input={{ task: task.id }}

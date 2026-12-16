@@ -60,12 +60,6 @@ export class BoardService {
 		const at = boardPositionSchema.parse(position);
 		const owner = this.#owner(board);
 		const task = await requireTask(this.planning, taskRef);
-		if ('teamId' in owner) {
-			const epic = await this.planning.findEpic(task.epicId);
-			const project = epic && (await this.planning.findProject(epic.projectId));
-			if (project?.teamId !== owner.teamId)
-				throw new InvalidInputError('The task does not belong to this team');
-		}
 		const version = await this.repos.items.currentVersion(owner);
 		const existing = await this.repos.items.findPinned(owner, version, task.id);
 		if (existing) return existing;
