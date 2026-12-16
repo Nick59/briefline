@@ -1,9 +1,11 @@
 import {
 	boardStampSchema,
+	savedStampSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema,
 	type BoardStampInput,
+	type SavedStampInput,
 	type BoardItemPatch,
 	type BoardNoteInput,
 	type BoardPosition
@@ -23,7 +25,7 @@ const CASCADE_OFFSET = 40;
 
 export class BoardService {
 	constructor(
-		private readonly repos: Pick<BoardsRepositories, 'items'>,
+		private readonly repos: Pick<BoardsRepositories, 'items' | 'stamps'>,
 		private readonly planning: PlanningLookup
 	) {}
 
@@ -86,6 +88,20 @@ export class BoardService {
 			at
 		);
 		return (await this.#item(id))!;
+	}
+
+	async stamps(): Promise<SavedStampInput[]> {
+		return this.repos.stamps.list(currentViewer().userId);
+	}
+
+	async saveStamp(input: SavedStampInput): Promise<void> {
+		const { label, color } = savedStampSchema.parse(input);
+		await this.repos.stamps.insert(newId(), currentViewer().userId, label, color, now());
+	}
+
+	async forgetStamp(input: SavedStampInput): Promise<void> {
+		const { label, color } = savedStampSchema.parse(input);
+		await this.repos.stamps.delete(currentViewer().userId, label, color);
 	}
 
 	async update(id: string, input: BoardItemPatch): Promise<BoardItem> {

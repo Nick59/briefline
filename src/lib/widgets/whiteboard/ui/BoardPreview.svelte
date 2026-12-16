@@ -6,6 +6,7 @@
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import type { Board } from '#lib/shared/domain/types.ts';
 	import { BoardModel } from '../model/board.svelte.ts';
+	import type { StampSpec } from '../model/nodes.ts';
 	import BoardTabs from './BoardTabs.svelte';
 	import BoardDialog from './BoardDialog.svelte';
 	import Whiteboard from './Whiteboard.svelte';
@@ -13,12 +14,17 @@
 	interface Props {
 		/** The personal board, from the page load. */
 		board: Board;
+		/** The viewer's saved stamps. */
+		stamps: StampSpec[];
 		teams: { id: string; name: string }[];
 	}
 
-	let { board: initial, teams }: Props = $props();
+	let { board: initial, stamps, teams }: Props = $props();
 
-	const board = new BoardModel(untrack(() => initial));
+	const board = new BoardModel(
+		untrack(() => initial),
+		untrack(() => stamps)
+	);
 	let open = $state(false);
 </script>
 

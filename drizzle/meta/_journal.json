@@ -36,6 +36,13 @@
       "when": 1797414753196,
       "tag": "0004_board_item_size",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797420332079,
+      "tag": "0005_board_stamps",
+      "breakpoints": true
     }
   ]
 }

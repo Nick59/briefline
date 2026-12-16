@@ -51,6 +51,27 @@ export const boardItems = pgTable(
 	]
 );
 
+export const boardStamps = pgTable(
+	'board_stamps',
+	{
+		id: text().primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		label: text().notNull(),
+		color: text().notNull(),
+		createdAt: text('created_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('board_stamps_user_stamp').on(t.userId, t.label, t.color),
+		check(
+			'board_stamps_color_check',
+			sql`${t.color} IN ('gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet')`
+		),
+		check('board_stamps_label_check', sql`char_length(${t.label}) BETWEEN 1 AND 32`)
+	]
+);
+
 export const boardVersions = pgTable(
 	'board_versions',
 	{

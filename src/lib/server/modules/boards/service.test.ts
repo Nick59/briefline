@@ -213,4 +213,30 @@ describe('boards', () => {
 		});
 		expect((await app.boards.get(team)).current).toBe(1);
 	});
+
+	it('keeps saved stamps for each user, once, and forgets them', async () => {
+		const { app, ada, bob, as } = await setup();
+		const blocked = { label: ' Blocked ', color: 'red' } as const;
+		await app.boards.saveStamp(blocked);
+		await app.boards.saveStamp(blocked);
+		await app.boards.saveStamp({ label: 'Later', color: 'blue' });
+		expect(await app.boards.stamps()).toEqual([
+			{ label: 'Blocked', color: 'red' },
+			{ label: 'Later', color: 'blue' }
+		]);
+		expect(await as(bob, () => app.boards.stamps())).toEqual([]);
+		await as(bob, () => app.boards.forgetStamp({ label: 'Blocked', color: 'red' }));
+		await app.boards.forgetStamp({ label: 'Blocked', color: 'red' });
+		await app.boards.forgetStamp({ label: 'Blocked', color: 'red' });
+		expect(await as(ada, () => app.boards.stamps())).toEqual([{ label: 'Later', color: 'blue' }]);
+	});
+
+	it('refuses an invalid saved stamp', async () => {
+		const { app } = await setup();
+		await expect(app.boards.saveStamp({ label: '  ', color: 'red' })).rejects.toThrow();
+		await expect(
+			app.boards.saveStamp({ label: 'X', color: 'pink' as unknown as 'red' })
+		).rejects.toThrow();
+		expect(await app.boards.stamps()).toEqual([]);
+	});
 });

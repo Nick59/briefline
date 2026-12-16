@@ -6,4 +6,10 @@
 </script>
 
 <svelte:head><title>Projects · Briefline</title></svelte:head>
-<HomePage projects={data.projects} activity={data.activity} board={data.board} teams={data.teams} />
+<HomePage
+	projects={data.projects}
+	activity={data.activity}
+	board={data.board}
+	stamps={data.stamps}
+	teams={data.teams}
+/>

@@ -13,6 +13,7 @@ import { AttachmentRepository } from './modules/attachments/repository.ts';
 import { AttachmentService } from './modules/attachments/service.ts';
 import { ClaudeTranslator } from './modules/briefs/claude-translator.ts';
 import { BoardRepository } from './modules/boards/repository.ts';
+import { StampsRepository } from './modules/boards/stamps-repository.ts';
 import { BoardService } from './modules/boards/service.ts';
 import { BriefService } from './modules/briefs/service.ts';
 import { CommentRepository } from './modules/comments/repository.ts';
@@ -115,7 +116,10 @@ export function createContainer(
 		inbox: new InboxRepository(db),
 		sessions: new SessionRepository(db)
 	};
-	const boardsRepos: BoardsRepositories = { items: new BoardRepository(db) };
+	const boardsRepos: BoardsRepositories = {
+		items: new BoardRepository(db),
+		stamps: new StampsRepository(db)
+	};
 	const ticketingRepos: TicketingRepositories = {
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db),

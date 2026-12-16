@@ -2,19 +2,10 @@ import { runOperation } from '#lib/shared/lib/run-operation.ts';
 import type { Board } from '#lib/shared/domain/types.ts';
 import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
 import type { Viewport } from '@xyflow/svelte';
-import {
-	parseViewport,
-	parseStamps,
-	recentStamps,
-	stampKey,
-	type ItemEdit,
-	type StampSpec
-} from './nodes.ts';
+import { parseViewport, recentStamps, stampKey, type ItemEdit, type StampSpec } from './nodes.ts';
 
 export const PERSONAL = 'personal';
 
-// shortcut: saved stamps live in this browser only, move them to the server if teammates must share them
-const savedKey = (board: string) => `briefline.board-stamps.${board}`;
 const viewportKey = (board: string) => `briefline.board-viewport.${board}`;
 
 /** Current boards by id, the selected board, and the calls that change them. */
@@ -27,8 +18,8 @@ export class BoardModel {
 	/** The current version, which the preview always shows. */
 	items = $derived(this.board?.items ?? []);
 	shown = $derived(this.viewing?.items ?? this.items);
-	#saved = $state.raw<Record<string, StampSpec[]>>({});
-	savedStamps = $derived(this.#saved[this.selected] ?? []);
+	/** The viewer's saved stamps, shared by all their boards. */
+	savedStamps = $state.raw<StampSpec[]>([]);
 	readOnly = $derived(this.viewing !== null);
 	stamps = $derived(recentStamps(this.shown, this.savedStamps));
 	/** Saved stamps that are neither a default nor on the board. */
@@ -37,18 +28,22 @@ export class BoardModel {
 		return this.savedStamps.filter((s) => !kept.includes(stampKey(s)));
 	});
 
-	constructor(personal: Board) {
+	constructor(personal: Board, savedStamps: StampSpec[]) {
 		this.boards = { [PERSONAL]: personal };
-		this.#loadSaved(PERSONAL);
+		this.savedStamps = savedStamps;
 	}
 
 	saveStamp(stamp: StampSpec) {
 		if (this.savedStamps.some((s) => stampKey(s) === stampKey(stamp))) return;
-		this.#storeSaved([...this.savedStamps, stamp]);
+		return this.#changeStamps('save_board_stamp', stamp, [...this.savedStamps, stamp]);
 	}
 
 	forgetStamp(stamp: StampSpec) {
-		this.#storeSaved(this.savedStamps.filter((s) => stampKey(s) !== stampKey(stamp)));
+		return this.#changeStamps(
+			'forget_board_stamp',
+			stamp,
+			this.savedStamps.filter((s) => stampKey(s) !== stampKey(stamp))
+		);
 	}
 
 	/** Where the selected board was last left in this browser. */
@@ -60,19 +55,15 @@ export class BoardModel {
 		writeStored(viewportKey(this.selected), JSON.stringify(viewport));
 	}
 
-	#loadSaved(board: string) {
-		if (board in this.#saved) return;
-		this.#saved = { ...this.#saved, [board]: parseStamps(readStored(savedKey(board))) };
-	}
-
-	#storeSaved(next: StampSpec[]) {
-		this.#saved = { ...this.#saved, [this.selected]: next };
-		writeStored(savedKey(this.selected), JSON.stringify(next));
+	async #changeStamps(op: string, { label, color }: StampSpec, next: StampSpec[]) {
+		const before = this.savedStamps;
+		this.savedStamps = next;
+		const result = await runOperation(op, { label, color }, { refresh: false });
+		if (!result.ok) this.savedStamps = before;
 	}
 
 	async select(board: string) {
 		this.selected = board;
-		this.#loadSaved(board);
 		this.viewing = null;
 		if (!(board in this.boards)) await this.reload(board);
 	}

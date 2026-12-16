@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
 	boardStampSchema,
+	savedStampSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema
@@ -64,6 +65,36 @@ export const boardsOperations: Operation[] = [
 		input: boardStampSchema.extend({ board }),
 		successStatus: 201,
 		run: (app, { board, ...stamp }) => app.boards.addStamp(stamp, board)
+	}),
+	defineOperation({
+		name: 'save_board_stamp',
+		method: 'POST',
+		path: '/board/saved-stamps',
+		tag: 'Boards',
+		summary: 'Save a stamp in your palette',
+		description:
+			'Keeps a label and color in your stamp palette, on every board. Saving twice is a no-op.',
+		input: savedStampSchema,
+		mcp: { excluded: true },
+		run: async (app, stamp) => {
+			await app.boards.saveStamp(stamp);
+			return { saved: true };
+		}
+	}),
+	defineOperation({
+		name: 'forget_board_stamp',
+		method: 'POST',
+		path: '/board/saved-stamps/forget',
+		tag: 'Boards',
+		summary: 'Remove a stamp from your palette',
+		description:
+			'Removes a saved label and color from your stamp palette. A missing one is a no-op.',
+		input: savedStampSchema,
+		mcp: { excluded: true },
+		run: async (app, stamp) => {
+			await app.boards.forgetStamp(stamp);
+			return { forgotten: true };
+		}
 	}),
 	defineOperation({
 		name: 'clean_board',

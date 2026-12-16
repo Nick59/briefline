@@ -54,17 +54,6 @@ export function recentStamps(items: BoardItem[], saved: StampSpec[] = []): Stamp
 	return [...seen.values()];
 }
 
-/** Reads a stored or dropped stamp list, keeping the valid entries and dropping the rest. */
-export function parseStamps(raw: string | null): StampSpec[] {
-	try {
-		const parsed: unknown = JSON.parse(raw ?? '[]');
-		if (!Array.isArray(parsed)) return [];
-		return parsed.filter(isStamp);
-	} catch {
-		return [];
-	}
-}
-
 export function parseViewport(raw: string | null): Viewport | undefined {
 	try {
 		const { x, y, zoom } = (JSON.parse(raw ?? 'null') ?? {}) as Partial<Viewport>;
