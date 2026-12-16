@@ -15,10 +15,11 @@
 
 	let { board }: Props = $props();
 
-	const { screenToFlowPosition } = useSvelteFlow();
+	const { screenToFlowPosition, zoomIn, zoomOut } = useSvelteFlow();
 	let canvas: HTMLElement | undefined;
 	let searching = $state(false);
 	let writing = $state(false);
+	let paletteOpen = $state(false);
 
 	const flowPoint = (clientX: number, clientY: number) => {
 		const { x, y } = screenToFlowPosition({ x: clientX, y: clientY });
@@ -63,6 +64,10 @@
 			onmove={(id, x, y) => board.move(id, x, y)}
 			onedit={(id, text) => board.edit(id, text)}
 			onremove={(id) => board.remove(id)}
+			onpaneclick={() => {
+				searching = false;
+				paletteOpen = false;
+			}}
 		/>
 	{/key}
 	{#if board.shown.length === 0}
@@ -92,11 +97,14 @@
 			stamps={board.stamps}
 			removable={board.removable}
 			{searching}
+			bind:paletteOpen
 			onsearch={() => (searching = !searching)}
 			onnote={() => (writing = true)}
 			onstamp={(stamp) => board.addStamp(stamp, centre())}
 			onsave={(stamp) => board.saveStamp(stamp)}
 			onforget={(stamp) => board.forgetStamp(stamp)}
+			onzoomin={() => void zoomIn()}
+			onzoomout={() => void zoomOut()}
 		/>
 	{/if}
 </div>

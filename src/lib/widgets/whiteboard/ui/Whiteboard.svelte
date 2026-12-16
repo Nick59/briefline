@@ -14,10 +14,19 @@
 		onmove?: (id: string, x: number, y: number) => void;
 		onedit?: (id: string, patch: ItemEdit) => void;
 		onremove?: (id: string) => void;
+		onpaneclick?: () => void;
 		class?: string;
 	}
 
-	let { items, editable = false, onmove, onedit, onremove, class: className }: Props = $props();
+	let {
+		items,
+		editable = false,
+		onmove,
+		onedit,
+		onremove,
+		onpaneclick,
+		class: className
+	}: Props = $props();
 
 	const nodeTypes = { task: TaskNode, text: TextNode, stamp: StampNode };
 	let nodes = $derived.by(() => toNodes(items, { editable, onedit, onremove }));
@@ -27,7 +36,8 @@
 	bind:nodes
 	{nodeTypes}
 	fitView
-	maxZoom={1}
+	fitViewOptions={{ maxZoom: 1 }}
+	maxZoom={2}
 	nodesDraggable={editable}
 	nodesConnectable={false}
 	elementsSelectable={editable}
@@ -37,6 +47,7 @@
 	zoomOnDoubleClick={false}
 	preventScrolling={editable}
 	proOptions={{ hideAttribution: true }}
+	onpaneclick={() => onpaneclick?.()}
 	onnodedragstop={({ targetNode }) =>
 		targetNode && onmove?.(targetNode.id, targetNode.position.x, targetNode.position.y)}
 	class={cn('[--xy-background-color:var(--muted)] motion-reduce:[&_*]:transition-none', className)}

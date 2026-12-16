@@ -2,6 +2,8 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import StampIcon from '@lucide/svelte/icons/stamp';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
+	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
+	import ZoomOutIcon from '@lucide/svelte/icons/zoom-out';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import * as Tooltip from '#lib/shared/ui/primitives/tooltip/index.ts';
 	import type { StampSpec } from '../model/nodes.ts';
@@ -12,11 +14,14 @@
 		stamps: StampSpec[];
 		removable: StampSpec[];
 		searching: boolean;
+		paletteOpen: boolean;
 		onsearch: () => void;
 		onnote: () => void;
 		onstamp: (stamp: StampSpec) => void;
 		onsave: (stamp: StampSpec) => void;
 		onforget: (stamp: StampSpec) => void;
+		onzoomin: () => void;
+		onzoomout: () => void;
 		class?: string;
 	}
 
@@ -24,16 +29,18 @@
 		stamps,
 		removable,
 		searching,
+		paletteOpen = $bindable(),
 		onsearch,
 		onnote,
 		onstamp,
 		onsave,
 		onforget,
+		onzoomin,
+		onzoomout,
 		class: className
 	}: Props = $props();
 
 	const paletteId = $props.id();
-	let paletteOpen = $state(false);
 </script>
 
 <Tooltip.Provider delayDuration={300}>
@@ -60,6 +67,9 @@
 				aria-controls={paletteOpen ? paletteId : undefined}
 				onclick={() => (paletteOpen = !paletteOpen)}
 			/>
+			<div class="mx-1 h-px bg-border" aria-hidden="true"></div>
+			<ToolbarButton label="Zoom in" icon={ZoomInIcon} onclick={onzoomin} />
+			<ToolbarButton label="Zoom out" icon={ZoomOutIcon} onclick={onzoomout} />
 		</div>
 	</div>
 </Tooltip.Provider>
