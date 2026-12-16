@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Viewport } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
+	import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
@@ -8,6 +9,7 @@
 	import type { Board } from '#lib/shared/domain/types.ts';
 	import { BoardModel } from '../model/board.svelte.ts';
 	import type { StampSpec } from '../model/nodes.ts';
+	import { fitInto } from '../model/viewport.ts';
 	import BoardTabs from './BoardTabs.svelte';
 	import BoardDialog from './BoardDialog.svelte';
 	import Whiteboard from './Whiteboard.svelte';
@@ -30,6 +32,15 @@
 		untrack(() => views)
 	);
 	let open = $state(false);
+	let width = $state(0);
+	let height = $state(0);
+	// shortcut: the full board's canvas is taken as the window size, measure it if the framing drifts
+	const view = $derived.by(() => {
+		const saved = board.storedViewport();
+		const screen = { width: innerWidth.current ?? 0, height: innerHeight.current ?? 0 };
+		if (!saved || !width || !screen.width) return undefined;
+		return fitInto(saved, screen, { width, height });
+	});
 </script>
 
 {#snippet empty()}
@@ -42,10 +53,14 @@
 	{#snippet actions()}
 		<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
 	{/snippet}
-	<div class="relative h-72 overflow-hidden rounded-lg border">
-		<!-- Svelte Flow fits the view only on mount, so remount to frame new and moved items -->
-		{#key board.items}
-			<Whiteboard items={board.items} />
+	<div
+		class="relative h-72 overflow-hidden rounded-lg border"
+		bind:clientWidth={width}
+		bind:clientHeight={height}
+	>
+		<!-- Svelte Flow reads the view only on mount, so remount to frame new and moved items -->
+		{#key [board.items, view]}
+			<Whiteboard items={board.items} initialViewport={view} />
 		{/key}
 		{#if board.items.length === 0}<div class="absolute inset-0 grid place-items-center">
 				{@render empty()}

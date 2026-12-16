@@ -45,6 +45,7 @@
 	fitView={!initialViewport}
 	{initialViewport}
 	fitViewOptions={{ maxZoom: 1 }}
+	minZoom={0.1}
 	maxZoom={2}
 	nodesDraggable={editable}
 	nodesConnectable={false}
