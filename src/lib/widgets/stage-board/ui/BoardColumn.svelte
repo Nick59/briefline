@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import LockKeyholeIcon from '@lucide/svelte/icons/lock-keyhole';
 	import { STATUS_LABELS, type Stage, type WorkStatus } from '#lib/shared/domain/constants.ts';
 	import type { Task } from '#lib/shared/domain/types.ts';
 	import { stageTone } from '#lib/shared/config/tokens/index.ts';
@@ -10,7 +11,7 @@
 	import { StageStatusMenu } from '#lib/features/change-task-status/index.ts';
 
 	interface Props {
-		locked?: boolean;
+		lockReason?: string | null;
 		stage: Stage;
 		status: WorkStatus;
 		tasks: Task[];
@@ -19,10 +20,15 @@
 		sortable: Sortable;
 	}
 
-	let { stage, status, tasks, projectKey, epicKey, sortable, locked = false }: Props = $props();
+	let { stage, status, tasks, projectKey, epicKey, sortable, lockReason = null }: Props = $props();
 
 	const zone = $derived(`${stage}:${status}`);
-	const isTarget = $derived(sortable.active !== null && sortable.over?.zone === zone);
+	const refusesDrop = $derived(
+		!!lockReason && sortable.active !== null && sortable.active.zone !== zone
+	);
+	const isTarget = $derived(
+		!refusesDrop && sortable.active !== null && sortable.over?.zone === zone
+	);
 	const dropBefore = $derived(isTarget ? sortable.over!.beforeId : undefined);
 </script>
 
@@ -32,11 +38,11 @@
 
 <section
 	class={cn(
-		'flex min-h-48 flex-col gap-2 rounded-xl border border-transparent bg-sunken p-2 transition-colors duration-(--duration-fast)',
+		'relative flex min-h-48 flex-col gap-2 rounded-xl border border-transparent bg-sunken p-2 transition-colors duration-(--duration-fast)',
 		isTarget && 'border-brand/40 bg-brand/5'
 	)}
 	aria-label="{STATUS_LABELS[status]}: {tasks.length} tasks"
-	{@attach locked ? undefined : sortable.zone(zone)}
+	{@attach sortable.zone(zone)}
 >
 	<header class="flex items-center gap-2 px-1.5 pt-1 text-xs font-medium">
 		<StatusIcon {status} tone={status === 'todo' ? undefined : stageTone[stage]} size={13} />
@@ -53,11 +59,10 @@
 				task: task.key
 			})}
 			class={cn(
-				!locked && 'cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]',
-				locked && 'opacity-50 grayscale',
+				'cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]',
 				sortable.active?.id === task.id && 'opacity-40'
 			)}
-			{@attach locked ? undefined : sortable.item(task.id, zone)}
+			{@attach sortable.item(task.id, zone)}
 		>
 			{#snippet actions()}
 				<StageStatusMenu {task} {stage} />
@@ -70,8 +75,19 @@
 				isTarget && 'border-brand/50 text-brand'
 			)}
 		>
-			{locked ? 'No tasks' : 'Drop tasks here'}
+			{lockReason ? 'No tasks' : 'Drop tasks here'}
 		</p>
 	{/each}
 	{#if tasks.length > 0 && dropBefore === null}{@render dropLine()}{/if}
+	{#if refusesDrop}
+		<div
+			class="absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/80 backdrop-blur-[1px]"
+			role="status"
+		>
+			<div class="flex flex-col items-center gap-1.5">
+				<LockKeyholeIcon class="size-4" aria-hidden="true" />
+				<span class="text-xs font-medium text-muted-foreground">{lockReason}</span>
+			</div>
+		</div>
+	{/if}
 </section>
