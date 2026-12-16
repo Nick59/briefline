@@ -67,6 +67,24 @@ services:
       timeout: 3s
       retries: 10
 
+  # Throwaway database for `make test` and `make test-e2e`; it lives in memory and never touches pgdata.
+  postgres-test:
+    image: postgres:17-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_USER: briefline
+      POSTGRES_PASSWORD: briefline
+      POSTGRES_DB: briefline_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:${BRIEFLINE_TEST_DB_PORT:-5433}:5432
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U briefline -d briefline_test']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
 volumes:
   pgdata:
 
