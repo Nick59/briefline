@@ -1,11 +1,13 @@
 import {
 	boardStampSchema,
 	savedStampSchema,
+	boardViewSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema,
 	type BoardStampInput,
 	type SavedStampInput,
+	type BoardView,
 	type BoardItemPatch,
 	type BoardNoteInput,
 	type BoardPosition
@@ -25,7 +27,7 @@ const CASCADE_OFFSET = 40;
 
 export class BoardService {
 	constructor(
-		private readonly repos: Pick<BoardsRepositories, 'items' | 'stamps'>,
+		private readonly repos: Pick<BoardsRepositories, 'items' | 'stamps' | 'views'>,
 		private readonly planning: PlanningLookup
 	) {}
 
@@ -102,6 +104,18 @@ export class BoardService {
 	async forgetStamp(input: SavedStampInput): Promise<void> {
 		const { label, color } = savedStampSchema.parse(input);
 		await this.repos.stamps.delete(currentViewer().userId, label, color);
+	}
+
+	/** The remembered view of each board of the viewer, by board key. */
+	async views(): Promise<Record<string, BoardView>> {
+		return this.repos.views.list(currentViewer().userId);
+	}
+
+	async saveView(input: BoardView, board = PERSONAL): Promise<void> {
+		const view = boardViewSchema.parse(input);
+		const owner = this.#owner(board);
+		const teamId = 'teamId' in owner ? owner.teamId : null;
+		await this.repos.views.upsert(newId(), currentViewer().userId, teamId, view, now());
 	}
 
 	async update(id: string, input: BoardItemPatch): Promise<BoardItem> {

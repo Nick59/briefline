@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_STAMPS } from '#lib/shared/domain/constants.ts';
 import type { BoardItem } from '#lib/shared/domain/types.ts';
-import { parseViewport, recentStamps, toNodes } from './nodes.ts';
+import { recentStamps, toNodes } from './nodes.ts';
 
 const stamp = (id: string, text: string, color: BoardItem['color']): BoardItem => ({
 	id,
@@ -83,16 +83,5 @@ describe('recentStamps', () => {
 			{ label: 'A', color: 'red' },
 			{ label: 'Mine', color: 'red' }
 		]);
-	});
-});
-
-describe('parseViewport', () => {
-	it('reads a stored viewport and refuses anything else', () => {
-		expect(parseViewport('{"x":-40,"y":12.5,"zoom":1.2}')).toEqual({ x: -40, y: 12.5, zoom: 1.2 });
-		expect(parseViewport(null)).toBeUndefined();
-		expect(parseViewport('not json')).toBeUndefined();
-		expect(parseViewport('{"x":1,"y":2}')).toBeUndefined();
-		expect(parseViewport('{"x":1,"y":2,"zoom":0}')).toBeUndefined();
-		expect(parseViewport('[]')).toBeUndefined();
 	});
 });

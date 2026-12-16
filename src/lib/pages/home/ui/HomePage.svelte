@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FolderKanbanIcon from '@lucide/svelte/icons/folder-kanban';
 	import { resolve } from '$app/paths';
+	import type { Viewport } from '@xyflow/svelte';
 	import type { StampColor } from '#lib/shared/domain/constants.ts';
 	import type { Activity, Board, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
@@ -17,11 +18,12 @@
 		projects: ProjectSummary[];
 		activity: PageView<Activity>;
 		board: Board;
+		views: Record<string, Viewport>;
 		stamps: { label: string; color: StampColor }[];
 		teams: { id: string; name: string }[];
 	}
 
-	let { projects, activity, board, stamps, teams }: Props = $props();
+	let { projects, activity, board, stamps, views, teams }: Props = $props();
 
 	const order = useProjectOrder(() => projects);
 	const { sortable } = order;
@@ -41,7 +43,7 @@
 		{#snippet actions()}<CreateProjectDialog />{/snippet}
 	</PageHeader>
 
-	<BoardPreview {board} {stamps} {teams} />
+	<BoardPreview {board} {stamps} {views} {teams} />
 
 	<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<Section title="All projects" count={projects.length}>

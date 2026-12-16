@@ -90,6 +90,7 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	pin_task: [{ task: 'AA-1' }, 'not_found'],
 	add_board_note: [{ text: 'x', board: f.alice.teamIds[0] }, 'not_found'],
 	add_board_stamp: [{ label: 'Blocked', color: 'red', board: f.alice.teamIds[0] }, 'not_found'],
+	save_board_view: [{ x: 1, y: 2, zoom: 1, board: f.alice.teamIds[0] }, 'not_found'],
 	clean_board: [{ board: f.alice.teamIds[0] }, 'not_found'],
 	save_board_stamp: [{ label: 'Blocked', color: 'red' }, 'neutral'],
 	forget_board_stamp: [{ label: 'Blocked', color: 'red' }, 'neutral'],

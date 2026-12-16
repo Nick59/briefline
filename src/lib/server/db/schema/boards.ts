@@ -72,6 +72,30 @@ export const boardStamps = pgTable(
 	]
 );
 
+export const boardViews = pgTable(
+	'board_views',
+	{
+		id: text().primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		teamId: text('team_id').references(() => teams.id, { onDelete: 'cascade' }),
+		x: doublePrecision().notNull(),
+		y: doublePrecision().notNull(),
+		zoom: doublePrecision().notNull(),
+		updatedAt: text('updated_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('board_views_personal')
+			.on(t.userId)
+			.where(sql`${t.teamId} IS NULL`),
+		uniqueIndex('board_views_team')
+			.on(t.userId, t.teamId)
+			.where(sql`${t.teamId} IS NOT NULL`),
+		check('board_views_zoom_check', sql`${t.zoom} > 0`)
+	]
+);
+
 export const boardVersions = pgTable(
 	'board_versions',
 	{

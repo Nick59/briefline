@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Viewport } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
 	import PinIcon from '@lucide/svelte/icons/pin';
@@ -16,14 +17,17 @@
 		board: Board;
 		/** The viewer's saved stamps. */
 		stamps: StampSpec[];
+		/** The viewer's remembered view of each board. */
+		views: Record<string, Viewport>;
 		teams: { id: string; name: string }[];
 	}
 
-	let { board: initial, stamps, teams }: Props = $props();
+	let { board: initial, stamps, views, teams }: Props = $props();
 
 	const board = new BoardModel(
 		untrack(() => initial),
-		untrack(() => stamps)
+		untrack(() => stamps),
+		untrack(() => views)
 	);
 	let open = $state(false);
 </script>

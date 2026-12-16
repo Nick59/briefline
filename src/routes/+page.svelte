@@ -11,5 +11,6 @@
 	activity={data.activity}
 	board={data.board}
 	stamps={data.stamps}
+	views={data.views}
 	teams={data.teams}
 />

@@ -14,6 +14,7 @@ import { AttachmentService } from './modules/attachments/service.ts';
 import { ClaudeTranslator } from './modules/briefs/claude-translator.ts';
 import { BoardRepository } from './modules/boards/repository.ts';
 import { StampsRepository } from './modules/boards/stamps-repository.ts';
+import { ViewsRepository } from './modules/boards/views-repository.ts';
 import { BoardService } from './modules/boards/service.ts';
 import { BriefService } from './modules/briefs/service.ts';
 import { CommentRepository } from './modules/comments/repository.ts';
@@ -118,7 +119,8 @@ export function createContainer(
 	};
 	const boardsRepos: BoardsRepositories = {
 		items: new BoardRepository(db),
-		stamps: new StampsRepository(db)
+		stamps: new StampsRepository(db),
+		views: new ViewsRepository(db)
 	};
 	const ticketingRepos: TicketingRepositories = {
 		syncJobs: new SyncJobRepository(db),

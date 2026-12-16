@@ -1,12 +1,9 @@
 import { runOperation } from '#lib/shared/lib/run-operation.ts';
 import type { Board } from '#lib/shared/domain/types.ts';
-import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
 import type { Viewport } from '@xyflow/svelte';
-import { parseViewport, recentStamps, stampKey, type ItemEdit, type StampSpec } from './nodes.ts';
+import { recentStamps, stampKey, type ItemEdit, type StampSpec } from './nodes.ts';
 
 export const PERSONAL = 'personal';
-
-const viewportKey = (board: string) => `briefline.board-viewport.${board}`;
 
 /** Current boards by id, the selected board, and the calls that change them. */
 export class BoardModel {
@@ -20,6 +17,8 @@ export class BoardModel {
 	shown = $derived(this.viewing?.items ?? this.items);
 	/** The viewer's saved stamps, shared by all their boards. */
 	savedStamps = $state.raw<StampSpec[]>([]);
+	/** The viewer's remembered view of each board, by board key. */
+	views = $state.raw<Record<string, Viewport>>({});
 	readOnly = $derived(this.viewing !== null);
 	stamps = $derived(recentStamps(this.shown, this.savedStamps));
 	/** Saved stamps that are neither a default nor on the board. */
@@ -28,9 +27,10 @@ export class BoardModel {
 		return this.savedStamps.filter((s) => !kept.includes(stampKey(s)));
 	});
 
-	constructor(personal: Board, savedStamps: StampSpec[]) {
+	constructor(personal: Board, savedStamps: StampSpec[], views: Record<string, Viewport>) {
 		this.boards = { [PERSONAL]: personal };
 		this.savedStamps = savedStamps;
+		this.views = views;
 	}
 
 	saveStamp(stamp: StampSpec) {
@@ -46,13 +46,21 @@ export class BoardModel {
 		);
 	}
 
-	/** Where the selected board was last left in this browser. */
+	/** Where the selected board was last left. */
 	storedViewport() {
-		return parseViewport(readStored(viewportKey(this.selected)));
+		return this.views[this.selected];
 	}
 
 	storeViewport(viewport: Viewport) {
-		writeStored(viewportKey(this.selected), JSON.stringify(viewport));
+		const old = this.views[this.selected];
+		if (old?.x === viewport.x && old.y === viewport.y && old.zoom === viewport.zoom) return;
+		this.views = { ...this.views, [this.selected]: viewport };
+		const { x, y, zoom } = viewport;
+		void runOperation(
+			'save_board_view',
+			{ board: this.selected, x, y, zoom },
+			{ refresh: false, silent: true }
+		);
 	}
 
 	async #changeStamps(op: string, { label, color }: StampSpec, next: StampSpec[]) {

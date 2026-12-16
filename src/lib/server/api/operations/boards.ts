@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
 	boardStampSchema,
 	savedStampSchema,
+	boardViewSchema,
 	boardItemPatchSchema,
 	boardNoteSchema,
 	boardPositionSchema
@@ -94,6 +95,20 @@ export const boardsOperations: Operation[] = [
 		run: async (app, stamp) => {
 			await app.boards.forgetStamp(stamp);
 			return { forgotten: true };
+		}
+	}),
+	defineOperation({
+		name: 'save_board_view',
+		method: 'POST',
+		path: '/board/view',
+		tag: 'Boards',
+		summary: 'Remember where you left a whiteboard',
+		description: 'Stores your pan (`x`, `y`) and `zoom` of a board; it reopens there.',
+		input: boardViewSchema.extend({ board }),
+		mcp: { excluded: true },
+		run: async (app, { board, ...view }) => {
+			await app.boards.saveView(view, board);
+			return { saved: true };
 		}
 	}),
 	defineOperation({

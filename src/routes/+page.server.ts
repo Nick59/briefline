@@ -8,7 +8,8 @@ export const load: PageServerLoad = async () => {
 	return {
 		activity: await firstPage((paging) => services.activity.recent(paging)),
 		board: await services.boards.get(),
-		stamps: await services.boards.stamps()
+		stamps: await services.boards.stamps(),
+		views: await services.boards.views()
 	};
 };
 

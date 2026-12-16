@@ -239,4 +239,28 @@ describe('boards', () => {
 		).rejects.toThrow();
 		expect(await app.boards.stamps()).toEqual([]);
 	});
+
+	it('remembers one view per user and board', async () => {
+		const { app, ada, bob, as, team } = await setup();
+		await app.boards.saveView({ x: 1, y: 2, zoom: 1 });
+		await app.boards.saveView({ x: 3, y: 4, zoom: 2 });
+		await app.boards.saveView({ x: 9, y: 9, zoom: 0.5 }, team);
+		expect(await app.boards.views()).toEqual({
+			personal: { x: 3, y: 4, zoom: 2 },
+			[team]: { x: 9, y: 9, zoom: 0.5 }
+		});
+		await app.boards.saveView({ x: 7, y: 7, zoom: 1 }, team);
+		expect((await as(ada, () => app.boards.views()))[team]).toEqual({ x: 7, y: 7, zoom: 1 });
+		expect(await as(bob, () => app.boards.views())).toEqual({});
+	});
+
+	it('refuses a view of a foreign team or with a bad zoom', async () => {
+		const { app, bob } = await setup();
+		await expect(
+			app.boards.saveView({ x: 0, y: 0, zoom: 1 }, bob.teamIds[0])
+		).rejects.toMatchObject({ status: 404 });
+		for (const zoom of [0, -1, 5, Infinity])
+			await expect(app.boards.saveView({ x: 0, y: 0, zoom })).rejects.toThrow();
+		expect(await app.boards.views()).toEqual({});
+	});
 });

@@ -26,6 +26,14 @@ export const boardStampSchema = savedStampSchema.extend({
 	y: coordinate.optional()
 });
 
+export const BOARD_ZOOM_MAX = 4;
+
+export const boardViewSchema = z.object({
+	x: coordinate,
+	y: coordinate,
+	zoom: z.number().finite().positive().max(BOARD_ZOOM_MAX)
+});
+
 export const boardItemPatchSchema = z.object({
 	text: z.string().trim().min(1).max(BOARD_TEXT_MAX).optional(),
 	color: stampColor.optional(),
@@ -39,6 +47,7 @@ export const boardPositionSchema = z.object({ x: coordinate.optional(), y: coord
 
 export type BoardNoteInput = z.infer<typeof boardNoteSchema>;
 export type SavedStampInput = z.infer<typeof savedStampSchema>;
+export type BoardView = z.infer<typeof boardViewSchema>;
 export type BoardStampInput = z.infer<typeof boardStampSchema>;
 export type BoardItemPatch = z.infer<typeof boardItemPatchSchema>;
 export type BoardPosition = z.infer<typeof boardPositionSchema>;
