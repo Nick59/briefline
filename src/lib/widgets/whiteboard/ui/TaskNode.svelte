@@ -15,14 +15,16 @@
 
 <div
 	class={cn(
-		'group relative space-y-1 overflow-hidden rounded-md border bg-card p-3 text-card-foreground shadow-sm',
-		data.item.width ? 'w-full' : 'w-56',
-		data.item.height && 'h-full',
+		'group @container relative h-full w-full space-y-1 overflow-hidden rounded-md border bg-card p-3 text-card-foreground shadow-sm',
 		selected && 'ring-2 ring-ring'
 	)}
 >
-	<span class="block font-mono text-xs text-muted-foreground">{task.key}</span>
-	<span class="line-clamp-2 block text-sm font-medium">{task.title}</span>
+	<span class="block font-mono text-[max(0.75rem,6cqw)] text-muted-foreground">{task.key}</span>
+	<span
+		class={cn('block text-[max(0.875rem,7cqw)] font-medium', !data.item.height && 'line-clamp-2')}
+	>
+		{task.title}
+	</span>
 	<TaskStageStrip stages={task.stages} />
 	{#if data.editable}
 		<div

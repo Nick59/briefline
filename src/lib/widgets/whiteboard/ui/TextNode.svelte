@@ -30,9 +30,8 @@
 
 <div
 	class={cn(
-		'group relative overflow-hidden rounded-md border bg-card p-3 text-sm text-card-foreground shadow-sm',
-		data.item.width ? 'w-full' : 'w-56',
-		data.item.height && 'h-full'
+		'group @container relative h-full w-full overflow-hidden rounded-md border bg-card p-3 text-sm text-card-foreground shadow-sm',
+		selected && 'ring-2 ring-ring'
 	)}
 >
 	{#if editing}
@@ -47,7 +46,7 @@
 		/>
 	{:else}
 		<div class={cn(data.item.height && 'nowheel h-full overflow-auto')}>
-			<MarkdownViewer source={text} class="text-sm" />
+			<MarkdownViewer source={text} class="text-[max(0.875rem,7cqw)]!" />
 		</div>
 	{/if}
 	{#if data.editable && !editing}

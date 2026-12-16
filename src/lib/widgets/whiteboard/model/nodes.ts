@@ -26,12 +26,15 @@ export interface NodeActions {
 
 export type BoardNodeData = { item: BoardItem } & NodeActions & Record<string, unknown>;
 
+// Cards always get a width so they follow the resize handle live.
+const CARD_WIDTH = 224;
+
 export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNodeData>[] =>
 	items.map((item) => ({
 		id: item.id,
 		type: item.kind,
 		position: { x: item.x, y: item.y },
-		...(item.width != null && { width: item.width }),
+		...(item.kind !== 'stamp' && { width: item.width ?? CARD_WIDTH }),
 		...(item.height != null && { height: item.height }),
 		data: { item, ...actions }
 	}));

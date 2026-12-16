@@ -37,12 +37,12 @@ describe('toNodes', () => {
 		expect(nodes[0].data.editable).toBe(false);
 	});
 
-	it('sets the node size only when the item has one', () => {
+	it('gives cards a default width and the saved size', () => {
 		const note = { ...stamp('a', 'hi', null), kind: 'text' as const };
 		const [plain, sized] = toNodes([note, { ...note, id: 'b', width: 300, height: 90 }], {
 			editable: true
 		});
-		expect(plain).not.toHaveProperty('width');
+		expect(plain).toMatchObject({ width: 224 });
 		expect(plain).not.toHaveProperty('height');
 		expect(sized).toMatchObject({ width: 300, height: 90 });
 	});
