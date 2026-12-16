@@ -1,5 +1,5 @@
 {
-  "id": "063848e4-1f96-479a-9948-8281f9d8aa1a",
+  "id": "48e30357-6c33-4fa4-90af-93899935647f",
   "prevId": "641f1daf-a871-4344-a46f-f21d3eada08a",
   "version": "7",
   "dialect": "postgresql",
@@ -624,6 +624,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "size": {
+          "name": "size",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "x": {
           "name": "x",
           "type": "double precision",
@@ -635,6 +654,18 @@
           "type": "double precision",
           "primaryKey": false,
           "notNull": true
+        },
+        "width": {
+          "name": "width",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "height": {
+          "name": "height",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -660,6 +691,12 @@
               "nulls": "last"
             },
             {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "task_id",
               "isExpression": false,
               "asc": true,
@@ -677,6 +714,12 @@
           "columns": [
             {
               "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -761,11 +804,357 @@
         },
         "board_items_kind_check": {
           "name": "board_items_kind_check",
-          "value": "\"board_items\".\"kind\" IN ('task', 'text')"
+          "value": "\"board_items\".\"kind\" IN ('task', 'text', 'stamp')"
         },
         "board_items_task_check": {
           "name": "board_items_task_check",
-          "value": "(\"board_items\".\"kind\" = 'task') = (\"board_items\".\"task_id\" IS NOT NULL) AND (\"board_items\".\"kind\" = 'text') = (\"board_items\".\"text\" IS NOT NULL)"
+          "value": "(\"board_items\".\"kind\" = 'task') = (\"board_items\".\"task_id\" IS NOT NULL) AND (\"board_items\".\"kind\" IN ('text', 'stamp')) = (\"board_items\".\"text\" IS NOT NULL)"
+        },
+        "board_items_size_check": {
+          "name": "board_items_size_check",
+          "value": "\"board_items\".\"size\" IS NULL OR (\"board_items\".\"kind\" = 'stamp' AND \"board_items\".\"size\" IN ('s', 'm', 'l', 'xl'))"
+        },
+        "board_items_color_check": {
+          "name": "board_items_color_check",
+          "value": "(\"board_items\".\"kind\" = 'stamp') = (\"board_items\".\"color\" IS NOT NULL) AND (\"board_items\".\"color\" IS NULL OR \"board_items\".\"color\" IN ('gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.board_stamps": {
+      "name": "board_stamps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "color": {
+          "name": "color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "board_stamps_user_stamp": {
+          "name": "board_stamps_user_stamp",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "label",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "color",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "board_stamps_user_id_users_id_fk": {
+          "name": "board_stamps_user_id_users_id_fk",
+          "tableFrom": "board_stamps",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "board_stamps_color_check": {
+          "name": "board_stamps_color_check",
+          "value": "\"board_stamps\".\"color\" IN ('gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet')"
+        },
+        "board_stamps_label_check": {
+          "name": "board_stamps_label_check",
+          "value": "char_length(\"board_stamps\".\"label\") BETWEEN 1 AND 32"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.board_versions": {
+      "name": "board_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "board_versions_user_number": {
+          "name": "board_versions_user_number",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "board_versions_team_number": {
+          "name": "board_versions_team_number",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "board_versions_user_id_users_id_fk": {
+          "name": "board_versions_user_id_users_id_fk",
+          "tableFrom": "board_versions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "board_versions_team_id_teams_id_fk": {
+          "name": "board_versions_team_id_teams_id_fk",
+          "tableFrom": "board_versions",
+          "tableTo": "teams",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "board_versions_owner_check": {
+          "name": "board_versions_owner_check",
+          "value": "(\"board_versions\".\"user_id\" IS NULL) <> (\"board_versions\".\"team_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.board_views": {
+      "name": "board_views",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "x": {
+          "name": "x",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "y": {
+          "name": "y",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zoom": {
+          "name": "zoom",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "board_views_personal": {
+          "name": "board_views_personal",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"board_views\".\"team_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "board_views_team": {
+          "name": "board_views_team",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"board_views\".\"team_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "board_views_user_id_users_id_fk": {
+          "name": "board_views_user_id_users_id_fk",
+          "tableFrom": "board_views",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "board_views_team_id_teams_id_fk": {
+          "name": "board_views_team_id_teams_id_fk",
+          "tableFrom": "board_views",
+          "tableTo": "teams",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "board_views_zoom_check": {
+          "name": "board_views_zoom_check",
+          "value": "\"board_views\".\"zoom\" > 0"
         }
       },
       "isRLSEnabled": false
