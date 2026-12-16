@@ -1,4 +1,4 @@
-import type { StampColor } from '#lib/shared/domain/constants.ts';
+import type { StampColor, StampSize } from '#lib/shared/domain/constants.ts';
 import type { BoardItem, StageStatuses } from '#lib/shared/domain/types.ts';
 import { all, one, run, type Db } from '../../db/connection.ts';
 import { inTeams } from '../../core/viewer.ts';
@@ -22,6 +22,7 @@ interface Row {
 	version: number;
 	text: string | null;
 	color: StampColor | null;
+	size: StampSize | null;
 	x: number;
 	y: number;
 	width: number | null;
@@ -39,7 +40,7 @@ const ownerColumn = (owner: BoardOwner) => ('userId' in owner ? 'user_id' : 'tea
 const ownerId = (owner: BoardOwner) => ('userId' in owner ? owner.userId : owner.teamId);
 
 // Pinned tasks of a team the viewer has left are hidden rather than shown to them.
-const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.color, b.x, b.y, b.width, b.height,
+const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.color, b.size, b.x, b.y, b.width, b.height,
 	t.key AS task_key, t.title AS task_title, p.key AS project_key, e.key AS epic_key,
 	t.dev_status, t.test_status, t.deploy_status
 	FROM board_items b
@@ -57,6 +58,7 @@ const toItem = (row: Row): BoardItem => ({
 	height: row.height,
 	text: row.text,
 	color: row.color,
+	size: row.size,
 	task: row.task_id
 		? {
 				key: row.task_key!,
@@ -124,6 +126,7 @@ export class BoardRepository {
 			taskId?: string;
 			text?: string;
 			color?: StampColor;
+			size?: StampSize;
 		},
 		x: number,
 		y: number,
@@ -131,8 +134,8 @@ export class BoardRepository {
 	): Promise<boolean> {
 		const { changes } = await run(
 			this.db,
-			`INSERT INTO board_items (id, ${ownerColumn(item.owner)}, kind, version, task_id, text, color, x, y, created_at, updated_at)
-			 VALUES (:id, :owner, :kind, :version, :taskId, :text, :color, :x, :y, :at, :at)
+			`INSERT INTO board_items (id, ${ownerColumn(item.owner)}, kind, version, task_id, text, color, size, x, y, created_at, updated_at)
+			 VALUES (:id, :owner, :kind, :version, :taskId, :text, :color, :size, :x, :y, :at, :at)
 			 ON CONFLICT DO NOTHING`,
 			{
 				id: item.id,
@@ -142,6 +145,7 @@ export class BoardRepository {
 				taskId: item.taskId ?? null,
 				text: item.text ?? null,
 				color: item.color ?? null,
+				size: item.size ?? null,
 				x,
 				y,
 				at
@@ -157,6 +161,7 @@ export class BoardRepository {
 			y?: number;
 			text?: string;
 			color?: StampColor;
+			size?: StampSize;
 			width?: number;
 			height?: number;
 		},
@@ -165,7 +170,7 @@ export class BoardRepository {
 		await run(
 			this.db,
 			`UPDATE board_items SET x = COALESCE(:x, x), y = COALESCE(:y, y),
-			 text = COALESCE(:text, text), color = COALESCE(:color, color),
+			 text = COALESCE(:text, text), color = COALESCE(:color, color), size = COALESCE(:size, size),
 			 width = COALESCE(:width, width), height = COALESCE(:height, height), updated_at = :at WHERE id = :id`,
 			{
 				id,
@@ -173,6 +178,7 @@ export class BoardRepository {
 				y: patch.y ?? null,
 				text: patch.text ?? null,
 				color: patch.color ?? null,
+				size: patch.size ?? null,
 				width: patch.width ?? null,
 				height: patch.height ?? null,
 				at

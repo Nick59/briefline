@@ -1,4 +1,4 @@
-import type { StampColor } from '../constants.ts';
+import type { StampColor, StampSize } from '../constants.ts';
 import type { StageStatuses } from './planning.ts';
 
 export interface BoardItem {
@@ -13,6 +13,8 @@ export interface BoardItem {
 	text: string | null;
 	/** Set on stamp items. */
 	color: StampColor | null;
+	/** Set on stamp items; null means the default size. */
+	size: StampSize | null;
 	/** Set on task items. */
 	task: {
 		key: string;

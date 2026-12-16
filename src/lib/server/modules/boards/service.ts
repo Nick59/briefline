@@ -13,7 +13,7 @@ import {
 	type BoardPosition
 } from '#lib/shared/domain/schemas.ts';
 import { nextSlot } from '#lib/shared/domain/board-layout.ts';
-import type { StampColor } from '#lib/shared/domain/constants.ts';
+import type { StampColor, StampSize } from '#lib/shared/domain/constants.ts';
 import type { Board, BoardItem } from '#lib/shared/domain/types.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
@@ -84,9 +84,9 @@ export class BoardService {
 	}
 
 	async addStamp(input: BoardStampInput, board = PERSONAL): Promise<BoardItem> {
-		const { label, color, ...at } = boardStampSchema.parse(input);
+		const { label, color, size, ...at } = boardStampSchema.parse(input);
 		const id = await this.#insert(
-			{ owner: this.#owner(board), kind: 'stamp', text: label, color },
+			{ owner: this.#owner(board), kind: 'stamp', text: label, color, size },
 			at
 		);
 		return (await this.#item(id))!;
@@ -125,6 +125,8 @@ export class BoardService {
 			throw new InvalidInputError('A pinned task has no text');
 		if (patch.color !== undefined && item.kind !== 'stamp')
 			throw new InvalidInputError('Only a stamp has a color');
+		if (patch.size !== undefined && item.kind !== 'stamp')
+			throw new InvalidInputError('Only a stamp has a size');
 		if ((patch.width !== undefined || patch.height !== undefined) && item.kind === 'stamp')
 			throw new InvalidInputError('A stamp cannot be resized');
 		await this.repos.items.update(id, patch, now());
@@ -178,6 +180,7 @@ export class BoardService {
 			taskId?: string;
 			text?: string;
 			color?: StampColor;
+			size?: StampSize;
 		},
 		at: BoardPosition
 	): Promise<string> {

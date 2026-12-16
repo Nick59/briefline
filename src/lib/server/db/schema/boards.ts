@@ -22,6 +22,7 @@ export const boardItems = pgTable(
 		taskId: text('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
 		text: text(),
 		color: text(),
+		size: text(),
 		version: integer().notNull().default(1),
 		x: doublePrecision().notNull(),
 		y: doublePrecision().notNull(),
@@ -43,6 +44,10 @@ export const boardItems = pgTable(
 		check(
 			'board_items_task_check',
 			sql`(${t.kind} = 'task') = (${t.taskId} IS NOT NULL) AND (${t.kind} IN ('text', 'stamp')) = (${t.text} IS NOT NULL)`
+		),
+		check(
+			'board_items_size_check',
+			sql`${t.size} IS NULL OR (${t.kind} = 'stamp' AND ${t.size} IN ('s', 'm', 'l', 'xl'))`
 		),
 		check(
 			'board_items_color_check',

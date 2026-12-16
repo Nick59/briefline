@@ -263,4 +263,17 @@ describe('boards', () => {
 			await expect(app.boards.saveView({ x: 0, y: 0, zoom })).rejects.toThrow();
 		expect(await app.boards.views()).toEqual({});
 	});
+
+	it('gives a stamp a size, none by default, and refuses one on a note', async () => {
+		const { app } = await setup();
+		const plain = await app.boards.addStamp({ label: 'A', color: 'red' });
+		const big = await app.boards.addStamp({ label: 'B', color: 'blue', size: 'xl' });
+		expect([plain.size, big.size]).toEqual([null, 'xl']);
+		expect((await app.boards.update(plain.id, { size: 's' })).size).toBe('s');
+		const note = await app.boards.addNote({ text: 'hi' });
+		await expect(app.boards.update(note.id, { size: 'l' })).rejects.toMatchObject({ status: 400 });
+		await expect(
+			app.boards.addStamp({ label: 'C', color: 'red', size: 'huge' as unknown as 's' })
+		).rejects.toThrow();
+	});
 });

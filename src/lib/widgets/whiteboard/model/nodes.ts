@@ -3,13 +3,15 @@ import {
 	DEFAULT_STAMPS,
 	STAMP_COLORS,
 	STAMP_LABEL_MAX,
-	type StampColor
+	type StampColor,
+	type StampSize
 } from '#lib/shared/domain/constants.ts';
 import type { BoardItem } from '#lib/shared/domain/types.ts';
 
 export interface ItemEdit {
 	text?: string;
 	color?: StampColor;
+	size?: StampSize;
 }
 
 export interface StampSpec {

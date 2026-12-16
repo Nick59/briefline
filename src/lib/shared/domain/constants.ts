@@ -105,6 +105,10 @@ export const STAMP_COLORS = [
 ] as const;
 export type StampColor = (typeof STAMP_COLORS)[number];
 
+export const STAMP_SIZES = ['s', 'm', 'l', 'xl'] as const;
+export type StampSize = (typeof STAMP_SIZES)[number];
+export const DEFAULT_STAMP_SIZE: StampSize = 'm';
+
 export const STAMP_LABEL_MAX = 32;
 
 export const DEFAULT_STAMPS: { label: string; color: StampColor }[] = [

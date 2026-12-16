@@ -10,6 +10,7 @@ const stamp = (id: string, text: string, color: BoardItem['color']): BoardItem =
 	y: 0,
 	text,
 	color,
+	size: null,
 	width: null,
 	height: null,
 	task: null
@@ -26,6 +27,7 @@ describe('toNodes', () => {
 					y: 4,
 					text: 'hi',
 					color: null,
+					size: null,
 					width: null,
 					height: null,
 					task: null

@@ -28,7 +28,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Read a whiteboard',
 		description:
-			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's: pinned tasks, notes and stamps (`text` label, `color`) at `x`, `y`, sized `width`, `height`.",
+			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's: pinned tasks, notes and stamps (`text` label, `color`, `size`) at `x`, `y`, sized `width`, `height`.",
 		input: z.object({ board, version }),
 		run: (app, { board, version }) => app.boards.get(board, version)
 	}),
@@ -62,7 +62,7 @@ export const boardsOperations: Operation[] = [
 		path: '/board/stamps',
 		tag: 'Boards',
 		summary: 'Add a stamp to a whiteboard',
-		description: 'Adds a colored label stamp.',
+		description: 'Adds a colored label stamp, optional `size` s, m, l or xl.',
 		input: boardStampSchema.extend({ board }),
 		successStatus: 201,
 		run: (app, { board, ...stamp }) => app.boards.addStamp(stamp, board)
@@ -129,7 +129,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Edit a board item',
 		description:
-			'Moves, resizes (`width`, `height`; not stamps) or edits (`text`, `color`) an item. Current version only.',
+			'Moves, resizes (`width`, `height`; not stamps) or edits (`text`, `color`, `size` for stamps) an item. Current version only.',
 		input: boardItemPatchSchema.extend({ item }),
 		run: (app, { item, ...patch }) => app.boards.update(item, patch)
 	}),

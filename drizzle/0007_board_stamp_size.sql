@@ -1,0 +1,2 @@
+ALTER TABLE "board_items" ADD COLUMN "size" text;--> statement-breakpoint
+ALTER TABLE "board_items" ADD CONSTRAINT "board_items_size_check" CHECK ("board_items"."size" IS NULL OR ("board_items"."kind" = 'stamp' AND "board_items"."size" IN ('s', 'm', 'l', 'xl')));
