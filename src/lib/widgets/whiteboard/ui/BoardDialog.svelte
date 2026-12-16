@@ -16,7 +16,9 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex h-[80vh] flex-col sm:max-w-6xl">
+	<Dialog.Content
+		class="flex h-dvh max-h-none w-screen max-w-none flex-col rounded-none ring-0 sm:max-w-none"
+	>
 		<Dialog.Header class="flex-row items-center justify-between gap-4 pr-8">
 			<Dialog.Title>Whiteboard</Dialog.Title>
 			<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
