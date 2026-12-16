@@ -24,8 +24,8 @@
 	>
 		<Dialog.Header class="flex-row items-center gap-4">
 			<Dialog.Title>Whiteboard</Dialog.Title>
-			<div class="ml-auto flex items-center gap-2">
-				<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
+			<BoardTabs {teams} value={board.selected} onselect={(id) => board.select(id)} />
+			<div class="ml-auto">
 				<Dialog.Close>
 					{#snippet child({ props })}
 						<Button variant="ghost" size="icon-lg" aria-label="Close the whiteboard" {...props}>
