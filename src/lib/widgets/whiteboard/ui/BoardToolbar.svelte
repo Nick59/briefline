@@ -2,6 +2,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import StampIcon from '@lucide/svelte/icons/stamp';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
+	import ScanIcon from '@lucide/svelte/icons/scan';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
 	import ZoomOutIcon from '@lucide/svelte/icons/zoom-out';
 	import { cn } from '#lib/shared/lib/utils.ts';
@@ -22,6 +23,7 @@
 		onforget: (stamp: StampSpec) => void;
 		onzoomin: () => void;
 		onzoomout: () => void;
+		onfit: () => void;
 		class?: string;
 	}
 
@@ -37,6 +39,7 @@
 		onforget,
 		onzoomin,
 		onzoomout,
+		onfit,
 		class: className
 	}: Props = $props();
 
@@ -70,6 +73,7 @@
 			<div class="mx-1 h-px bg-border" aria-hidden="true"></div>
 			<ToolbarButton label="Zoom in" icon={ZoomInIcon} onclick={onzoomin} />
 			<ToolbarButton label="Zoom out" icon={ZoomOutIcon} onclick={onzoomout} />
+			<ToolbarButton label="Center all cards" icon={ScanIcon} onclick={onfit} />
 		</div>
 	</div>
 </Tooltip.Provider>

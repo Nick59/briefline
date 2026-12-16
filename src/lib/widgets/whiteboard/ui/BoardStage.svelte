@@ -15,7 +15,9 @@
 
 	let { board }: Props = $props();
 
-	const { screenToFlowPosition, zoomIn, zoomOut } = useSvelteFlow();
+	// zoomIn and zoomOut from useSvelteFlow are bound to the provider's placeholder store, so they never act.
+	const { screenToFlowPosition, getZoom, setZoom, fitView } = useSvelteFlow();
+	const ZOOM_STEP = 1.2;
 	let canvas: HTMLElement | undefined;
 	let searching = $state(false);
 	let writing = $state(false);
@@ -103,8 +105,9 @@
 			onstamp={(stamp) => board.addStamp(stamp, centre())}
 			onsave={(stamp) => board.saveStamp(stamp)}
 			onforget={(stamp) => board.forgetStamp(stamp)}
-			onzoomin={() => void zoomIn()}
-			onzoomout={() => void zoomOut()}
+			onzoomin={() => void setZoom(getZoom() * ZOOM_STEP)}
+			onzoomout={() => void setZoom(getZoom() / ZOOM_STEP)}
+			onfit={() => void fitView({ maxZoom: 1 })}
 		/>
 	{/if}
 </div>
