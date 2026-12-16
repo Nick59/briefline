@@ -29,7 +29,7 @@ describe('boards', () => {
 			y: 0,
 			task: { key: 'AA-1', title: 'One', projectKey: 'AA' }
 		});
-		expect(note).toMatchObject({ kind: 'text', text: 'hello', x: 40, y: 40 });
+		expect(note).toMatchObject({ kind: 'text', text: 'hello', x: 256, y: 0 });
 		const moved = await app.boards.update(note.id, { x: 5, y: 6, text: 'bye' });
 		expect(moved).toMatchObject({ x: 5, y: 6, text: 'bye' });
 		await expect(app.boards.update(first.id, { text: 'no' })).rejects.toMatchObject({
@@ -37,6 +37,22 @@ describe('boards', () => {
 		});
 		await app.boards.remove(note.id);
 		expect((await app.boards.get()).items.map((i) => i.id)).toEqual([first.id]);
+	});
+
+	it('stacks notes and pinned tasks in their own columns', async () => {
+		const { app } = await setup();
+		const one = await app.boards.addNote({ text: 'one' });
+		const two = await app.boards.addNote({ text: 'two' });
+		const task = await app.boards.pinTask('AA-1');
+		const next = await app.boards.pinTask('AA-2');
+		expect([one, two].map(({ x, y }) => ({ x, y }))).toEqual([
+			{ x: 256, y: 0 },
+			{ x: 256, y: 136 }
+		]);
+		expect([task, next].map(({ x, y }) => ({ x, y }))).toEqual([
+			{ x: 0, y: 0 },
+			{ x: 0, y: 112 }
+		]);
 	});
 
 	it('returns the existing item when a task is pinned twice', async () => {

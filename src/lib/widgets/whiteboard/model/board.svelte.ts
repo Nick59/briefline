@@ -80,8 +80,8 @@ export class BoardModel {
 		return ok;
 	}
 
-	pin(task: string) {
-		return this.#change('pin_task', { task });
+	pin(task: string, at?: { x: number; y: number }) {
+		return this.#change('pin_task', { task, ...at });
 	}
 
 	addNote(text: string, at?: { x: number; y: number }) {

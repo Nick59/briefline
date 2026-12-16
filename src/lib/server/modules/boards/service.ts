@@ -8,6 +8,7 @@ import {
 	type BoardNoteInput,
 	type BoardPosition
 } from '#lib/shared/domain/schemas.ts';
+import { nextSlot } from '#lib/shared/domain/board-layout.ts';
 import type { StampColor } from '#lib/shared/domain/constants.ts';
 import type { Board, BoardItem } from '#lib/shared/domain/types.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from '../../core/errors.ts';
@@ -149,14 +150,14 @@ export class BoardService {
 		at: BoardPosition
 	): Promise<string> {
 		const version = await this.repos.items.currentVersion(item.owner);
-		const last = (await this.repos.items.list(item.owner, version)).at(-1);
+		const items = await this.repos.items.list(item.owner, version);
+		const last = items.at(-1);
+		const slot =
+			item.kind === 'stamp'
+				? { x: last ? last.x + CASCADE_OFFSET : 0, y: last ? last.y + CASCADE_OFFSET : 0 }
+				: nextSlot(items, item.kind);
 		const id = newId();
-		await this.repos.items.insert(
-			{ id, version, ...item },
-			at.x ?? (last ? last.x + CASCADE_OFFSET : 0),
-			at.y ?? (last ? last.y + CASCADE_OFFSET : 0),
-			now()
-		);
+		await this.repos.items.insert({ id, version, ...item }, at.x ?? slot.x, at.y ?? slot.y, now());
 		return id;
 	}
 }

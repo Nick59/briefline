@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import { useSvelteFlow } from '@xyflow/svelte';
+	import { nextSlot, type SlotKind } from '#lib/shared/domain/board-layout.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import type { BoardModel } from '../model/board.svelte.ts';
 	import { isStamp, STAMP_MIME } from '../model/nodes.ts';
@@ -16,7 +17,7 @@
 	let { board }: Props = $props();
 
 	// zoomIn and zoomOut from useSvelteFlow are bound to the provider's placeholder store, so they never act.
-	const { screenToFlowPosition, getZoom, setZoom, fitView } = useSvelteFlow();
+	const { screenToFlowPosition, getZoom, setZoom, fitView, getInternalNode } = useSvelteFlow();
 	const ZOOM_STEP = 1.2;
 	let canvas: HTMLElement | undefined;
 	let searching = $state(false);
@@ -32,6 +33,9 @@
 		const box = canvas?.getBoundingClientRect();
 		return box && flowPoint(box.left + box.width / 2, box.top + box.height / 2);
 	}
+
+	const slot = (kind: SlotKind) =>
+		nextSlot(board.shown, kind, (item) => getInternalNode(item.id)?.measured.height);
 
 	function dragover(event: DragEvent) {
 		if (!event.dataTransfer?.types.includes(STAMP_MIME)) return;
@@ -86,7 +90,7 @@
 		>
 			<PinTaskPicker
 				onpin={(task) => {
-					void board.pin(task);
+					void board.pin(task, slot('task'));
 					searching = false;
 				}}
 				onclose={() => (searching = false)}
@@ -112,4 +116,4 @@
 	{/if}
 </div>
 
-<NoteDialog bind:open={writing} onadd={(text) => board.addNote(text, centre())} />
+<NoteDialog bind:open={writing} onadd={(text) => board.addNote(text, slot('text'))} />

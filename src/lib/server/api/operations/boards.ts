@@ -37,7 +37,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Pin a task to a whiteboard',
 		description:
-			'Pins a task to your board or a team board (team projects only). Placed after the last item unless `x`, `y` are given. An already pinned task returns its existing item.',
+			'Pins a task to your board or a team board (team projects only). Goes under the last pinned task unless `x`, `y` are given. An already pinned task returns its existing item.',
 		input: boardPositionSchema.extend({ task, board }),
 		successStatus: 201,
 		run: (app, { task, board, ...at }) => app.boards.pinTask(task, board, at)
@@ -49,7 +49,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Add a text note to a whiteboard',
 		description:
-			'Adds a text note (markdown, up to 2000 characters) to your board or a team board. Placed after the last item unless `x`, `y` are given.',
+			'Adds a text note (markdown, up to 2000 characters) to your board or a team board. Goes under the last note unless `x`, `y` are given.',
 		input: boardNoteSchema.extend({ board }),
 		successStatus: 201,
 		run: (app, { board, ...note }) => app.boards.addNote(note, board)
