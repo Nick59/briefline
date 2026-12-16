@@ -6,6 +6,9 @@ export interface BoardItem {
 	kind: 'task' | 'text' | 'stamp';
 	x: number;
 	y: number;
+	/** Null while the card has its default size. */
+	width: number | null;
+	height: number | null;
 	/** The note on text items, the label on stamp items. */
 	text: string | null;
 	/** Set on stamp items. */

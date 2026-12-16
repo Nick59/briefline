@@ -29,6 +29,13 @@
       "when": 1797352483528,
       "tag": "0003_board_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797414753196,
+      "tag": "0004_board_item_size",
+      "breakpoints": true
     }
   ]
 }

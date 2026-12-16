@@ -24,6 +24,8 @@ interface Row {
 	color: StampColor | null;
 	x: number;
 	y: number;
+	width: number | null;
+	height: number | null;
 	task_key: string | null;
 	task_title: string | null;
 	project_key: string | null;
@@ -37,7 +39,7 @@ const ownerColumn = (owner: BoardOwner) => ('userId' in owner ? 'user_id' : 'tea
 const ownerId = (owner: BoardOwner) => ('userId' in owner ? owner.userId : owner.teamId);
 
 // Pinned tasks of a team the viewer has left are hidden rather than shown to them.
-const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.color, b.x, b.y,
+const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.color, b.x, b.y, b.width, b.height,
 	t.key AS task_key, t.title AS task_title, p.key AS project_key, e.key AS epic_key,
 	t.dev_status, t.test_status, t.deploy_status
 	FROM board_items b
@@ -51,6 +53,8 @@ const toItem = (row: Row): BoardItem => ({
 	kind: row.kind,
 	x: row.x,
 	y: row.y,
+	width: row.width,
+	height: row.height,
 	text: row.text,
 	color: row.color,
 	task: row.task_id
@@ -148,19 +152,29 @@ export class BoardRepository {
 
 	async update(
 		id: string,
-		patch: { x?: number; y?: number; text?: string; color?: StampColor },
+		patch: {
+			x?: number;
+			y?: number;
+			text?: string;
+			color?: StampColor;
+			width?: number;
+			height?: number;
+		},
 		at: string
 	): Promise<void> {
 		await run(
 			this.db,
 			`UPDATE board_items SET x = COALESCE(:x, x), y = COALESCE(:y, y),
-			 text = COALESCE(:text, text), color = COALESCE(:color, color), updated_at = :at WHERE id = :id`,
+			 text = COALESCE(:text, text), color = COALESCE(:color, color),
+			 width = COALESCE(:width, width), height = COALESCE(:height, height), updated_at = :at WHERE id = :id`,
 			{
 				id,
 				x: patch.x ?? null,
 				y: patch.y ?? null,
 				text: patch.text ?? null,
 				color: patch.color ?? null,
+				width: patch.width ?? null,
+				height: patch.height ?? null,
 				at
 			}
 		);

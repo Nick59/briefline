@@ -7,9 +7,11 @@
 	import { Textarea } from '#lib/shared/ui/primitives/textarea/index.ts';
 	import { MarkdownViewer } from '#lib/shared/ui/markdown/index.ts';
 	import { BOARD_TEXT_MAX } from '#lib/shared/domain/schemas.ts';
+	import { cn } from '#lib/shared/lib/utils.ts';
 	import type { BoardNodeData } from '../model/nodes.ts';
+	import CardResizer from './CardResizer.svelte';
 
-	let { data }: NodeProps & { data: BoardNodeData } = $props();
+	let { data, selected }: NodeProps & { data: BoardNodeData } = $props();
 	const text = $derived(data.item.text ?? '');
 	let editing = $state(false);
 	let draft = $state(untrack(() => data.item.text ?? ''));
@@ -27,7 +29,11 @@
 </script>
 
 <div
-	class="group relative w-56 rounded-md border bg-card p-3 text-sm text-card-foreground shadow-sm"
+	class={cn(
+		'group relative overflow-hidden rounded-md border bg-card p-3 text-sm text-card-foreground shadow-sm',
+		data.item.width ? 'w-full' : 'w-56',
+		data.item.height && 'h-full'
+	)}
 >
 	{#if editing}
 		<Textarea
@@ -40,7 +46,9 @@
 			onkeydown={(event) => event.key === 'Escape' && (editing = false)}
 		/>
 	{:else}
-		<MarkdownViewer source={text} class="text-sm" />
+		<div class={cn(data.item.height && 'nowheel h-full overflow-auto')}>
+			<MarkdownViewer source={text} class="text-sm" />
+		</div>
 	{/if}
 	{#if data.editable && !editing}
 		<div
@@ -60,3 +68,6 @@
 		</div>
 	{/if}
 </div>
+{#if data.editable}
+	<CardResizer visible={selected} onresize={(w, h) => data.onresize?.(data.item.id, w, h)} />
+{/if}

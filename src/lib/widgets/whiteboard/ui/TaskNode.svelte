@@ -7,6 +7,7 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.ts';
 	import { TaskStageStrip } from '#lib/entities/task/index.ts';
 	import type { BoardNodeData } from '../model/nodes.ts';
+	import CardResizer from './CardResizer.svelte';
 
 	let { data, selected }: NodeProps & { data: BoardNodeData } = $props();
 	const task = $derived(data.item.task!);
@@ -14,7 +15,9 @@
 
 <div
 	class={cn(
-		'group relative w-56 space-y-1 rounded-md border bg-card p-3 text-card-foreground shadow-sm',
+		'group relative space-y-1 overflow-hidden rounded-md border bg-card p-3 text-card-foreground shadow-sm',
+		data.item.width ? 'w-full' : 'w-56',
+		data.item.height && 'h-full',
 		selected && 'ring-2 ring-ring'
 	)}
 >
@@ -53,3 +56,6 @@
 		</div>
 	{/if}
 </div>
+{#if data.editable}
+	<CardResizer visible={selected} onresize={(w, h) => data.onresize?.(data.item.id, w, h)} />
+{/if}

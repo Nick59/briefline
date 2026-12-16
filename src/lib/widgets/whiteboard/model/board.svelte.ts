@@ -96,6 +96,10 @@ export class BoardModel {
 		return this.#change('update_board_item', { item, x, y }, false);
 	}
 
+	resize(item: string, width: number, height: number) {
+		return this.#change('update_board_item', { item, width, height }, false);
+	}
+
 	edit(item: string, patch: ItemEdit) {
 		return this.#change('update_board_item', { item, ...patch }, false);
 	}

@@ -21,6 +21,7 @@ export interface NodeActions {
 	editable: boolean;
 	onedit?: (id: string, patch: ItemEdit) => void;
 	onremove?: (id: string) => void;
+	onresize?: (id: string, width: number, height: number) => void;
 }
 
 export type BoardNodeData = { item: BoardItem } & NodeActions & Record<string, unknown>;
@@ -30,6 +31,8 @@ export const toNodes = (items: BoardItem[], actions: NodeActions): Node<BoardNod
 		id: item.id,
 		type: item.kind,
 		position: { x: item.x, y: item.y },
+		...(item.width != null && { width: item.width }),
+		...(item.height != null && { height: item.height }),
 		data: { item, ...actions }
 	}));
 

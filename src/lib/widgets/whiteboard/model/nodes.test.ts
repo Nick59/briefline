@@ -10,17 +10,41 @@ const stamp = (id: string, text: string, color: BoardItem['color']): BoardItem =
 	y: 0,
 	text,
 	color,
+	width: null,
+	height: null,
 	task: null
 });
 
 describe('toNodes', () => {
 	it('maps each item to a node of its kind at its position', () => {
 		const nodes = toNodes(
-			[{ id: 'a', kind: 'text', x: 3, y: 4, text: 'hi', color: null, task: null }],
+			[
+				{
+					id: 'a',
+					kind: 'text',
+					x: 3,
+					y: 4,
+					text: 'hi',
+					color: null,
+					width: null,
+					height: null,
+					task: null
+				}
+			],
 			{ editable: false }
 		);
 		expect(nodes).toMatchObject([{ id: 'a', type: 'text', position: { x: 3, y: 4 } }]);
 		expect(nodes[0].data.editable).toBe(false);
+	});
+
+	it('sets the node size only when the item has one', () => {
+		const note = { ...stamp('a', 'hi', null), kind: 'text' as const };
+		const [plain, sized] = toNodes([note, { ...note, id: 'b', width: 300, height: 90 }], {
+			editable: true
+		});
+		expect(plain).not.toHaveProperty('width');
+		expect(plain).not.toHaveProperty('height');
+		expect(sized).toMatchObject({ width: 300, height: 90 });
 	});
 
 	it('maps a stamp item to a stamp node', () => {

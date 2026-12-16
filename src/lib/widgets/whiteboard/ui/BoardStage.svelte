@@ -70,6 +70,7 @@
 			onmove={(id, x, y) => board.move(id, x, y)}
 			onedit={(id, text) => board.edit(id, text)}
 			onremove={(id) => board.remove(id)}
+			onresize={(id, width, height) => board.resize(id, width, height)}
 			onpaneclick={() => {
 				searching = false;
 				paletteOpen = false;

@@ -151,6 +151,24 @@ describe('boards', () => {
 		expect(note.color).toBeNull();
 	});
 
+	it('resizes notes and tasks, refuses stamps and out-of-range sizes', async () => {
+		const { app } = await setup();
+		const note = await app.boards.addNote({ text: 'hi' });
+		expect(note).toMatchObject({ width: null, height: null });
+		const sized = await app.boards.update(note.id, { width: 300, height: 90 });
+		expect(sized).toMatchObject({ width: 300, height: 90 });
+		expect((await app.boards.get()).items[0]).toMatchObject({ width: 300, height: 90 });
+		expect(await app.boards.update(note.id, { x: 1 })).toMatchObject({ width: 300, height: 90 });
+		const stamp = await app.boards.addStamp({ label: 'Tests', color: 'blue' });
+		await expect(app.boards.update(stamp.id, { width: 200 })).rejects.toMatchObject({
+			status: 400
+		});
+		await expect(app.boards.update(note.id, { width: 100 })).rejects.toThrow();
+		await expect(app.boards.update(note.id, { height: 5000 })).rejects.toThrow();
+		const next = await app.boards.addNote({ text: 'next' });
+		expect(next.y).toBe(90 + 16);
+	});
+
 	it('cleans into an empty version and keeps the old items readable', async () => {
 		const { app } = await setup();
 		const old = await app.boards.addNote({ text: 'old' });
@@ -170,6 +188,9 @@ describe('boards', () => {
 		const old = await app.boards.addNote({ text: 'old' });
 		await app.boards.clean();
 		await expect(app.boards.update(old.id, { x: 1 })).rejects.toMatchObject({ status: 409 });
+		await expect(app.boards.update(old.id, { width: 200 })).rejects.toMatchObject({
+			status: 409
+		});
 		await expect(app.boards.remove(old.id)).rejects.toMatchObject({ status: 409 });
 		const added = await app.boards.addStamp({ label: 'Tests', color: 'blue' });
 		expect((await app.boards.get()).items.map((i) => i.id)).toEqual([added.id]);

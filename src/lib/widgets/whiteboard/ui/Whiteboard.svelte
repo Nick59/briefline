@@ -14,6 +14,7 @@
 		onmove?: (id: string, x: number, y: number) => void;
 		onedit?: (id: string, patch: ItemEdit) => void;
 		onremove?: (id: string) => void;
+		onresize?: (id: string, width: number, height: number) => void;
 		onpaneclick?: () => void;
 		class?: string;
 	}
@@ -24,12 +25,13 @@
 		onmove,
 		onedit,
 		onremove,
+		onresize,
 		onpaneclick,
 		class: className
 	}: Props = $props();
 
 	const nodeTypes = { task: TaskNode, text: TextNode, stamp: StampNode };
-	let nodes = $derived.by(() => toNodes(items, { editable, onedit, onremove }));
+	let nodes = $derived.by(() => toNodes(items, { editable, onedit, onremove, onresize }));
 </script>
 
 <SvelteFlow

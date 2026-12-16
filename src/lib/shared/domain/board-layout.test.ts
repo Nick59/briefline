@@ -31,6 +31,12 @@ describe('nextSlot', () => {
 		expect(nextSlot(items, 'text', () => undefined)).toEqual({ x: 0, y: 136 });
 	});
 
+	it('uses the height of the item when none is measured', () => {
+		const items = [{ ...item('a', 'text', 0, 0), height: 300 }];
+		expect(nextSlot(items, 'text')).toEqual({ x: 0, y: 316 });
+		expect(nextSlot(items, 'text', () => 200)).toEqual({ x: 0, y: 216 });
+	});
+
 	it('returns integers', () => {
 		expect(nextSlot([item('a', 'task', 1.4, 2.6)], 'task')).toEqual({ x: 1, y: 115 });
 	});

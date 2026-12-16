@@ -5,6 +5,7 @@ import {
 	index,
 	integer,
 	pgTable,
+	real,
 	text,
 	uniqueIndex
 } from 'drizzle-orm/pg-core';
@@ -24,6 +25,8 @@ export const boardItems = pgTable(
 		version: integer().notNull().default(1),
 		x: doublePrecision().notNull(),
 		y: doublePrecision().notNull(),
+		width: real(),
+		height: real(),
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},

@@ -95,6 +95,8 @@ export class BoardService {
 			throw new InvalidInputError('A pinned task has no text');
 		if (patch.color !== undefined && item.kind !== 'stamp')
 			throw new InvalidInputError('Only a stamp has a color');
+		if ((patch.width !== undefined || patch.height !== undefined) && item.kind === 'stamp')
+			throw new InvalidInputError('A stamp cannot be resized');
 		await this.repos.items.update(id, patch, now());
 		return (await this.#item(id))!;
 	}

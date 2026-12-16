@@ -26,7 +26,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Read a whiteboard',
 		description:
-			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's. Items are pinned tasks (key, title, stages), text notes and stamps (`text` label, `color`), at `x`, `y`.",
+			"Returns `{ board, version, current, versions, items }` for your whiteboard or a team's: pinned tasks, notes and stamps (`text` label, `color`) at `x`, `y`, sized `width`, `height`.",
 		input: z.object({ board, version }),
 		run: (app, { board, version }) => app.boards.get(board, version)
 	}),
@@ -37,7 +37,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Pin a task to a whiteboard',
 		description:
-			'Pins a task to your board or a team board (team projects only). Goes under the last pinned task unless `x`, `y` are given. An already pinned task returns its existing item.',
+			'Pins a task to a board (team projects only for a team board). Goes under the last pinned task unless `x`, `y` are given.',
 		input: boardPositionSchema.extend({ task, board }),
 		successStatus: 201,
 		run: (app, { task, board, ...at }) => app.boards.pinTask(task, board, at)
@@ -49,7 +49,7 @@ export const boardsOperations: Operation[] = [
 		tag: 'Boards',
 		summary: 'Add a text note to a whiteboard',
 		description:
-			'Adds a text note (markdown, up to 2000 characters) to your board or a team board. Goes under the last note unless `x`, `y` are given.',
+			'Adds a markdown note (max 2000 characters). Goes under the last note unless `x`, `y` are given.',
 		input: boardNoteSchema.extend({ board }),
 		successStatus: 201,
 		run: (app, { board, ...note }) => app.boards.addNote(note, board)
@@ -60,7 +60,7 @@ export const boardsOperations: Operation[] = [
 		path: '/board/stamps',
 		tag: 'Boards',
 		summary: 'Add a stamp to a whiteboard',
-		description: 'Adds a colored label stamp to a board.',
+		description: 'Adds a colored label stamp.',
 		input: boardStampSchema.extend({ board }),
 		successStatus: 201,
 		run: (app, { board, ...stamp }) => app.boards.addStamp(stamp, board)
@@ -71,7 +71,7 @@ export const boardsOperations: Operation[] = [
 		path: '/board/clean',
 		tag: 'Boards',
 		summary: 'Start an empty whiteboard version',
-		description: 'Starts a new empty version. The old one is kept, read-only.',
+		description: 'Starts an empty version; the old one stays read-only.',
 		input: z.object({ board }),
 		mcp: { excluded: true },
 		run: (app, { board }) => app.boards.clean(board)
@@ -81,9 +81,9 @@ export const boardsOperations: Operation[] = [
 		method: 'PATCH',
 		path: '/board/items/{item}',
 		tag: 'Boards',
-		summary: 'Move or edit a board item',
+		summary: 'Edit a board item',
 		description:
-			'Moves an item (`x`, `y`) or edits a note or stamp (`text`, `color`). Current version only.',
+			'Moves, resizes (`width`, `height`; not stamps) or edits (`text`, `color`) an item. Current version only.',
 		input: boardItemPatchSchema.extend({ item }),
 		run: (app, { item, ...patch }) => app.boards.update(item, patch)
 	}),
@@ -93,7 +93,7 @@ export const boardsOperations: Operation[] = [
 		path: '/board/items/{item}',
 		tag: 'Boards',
 		summary: 'Remove an item from a whiteboard',
-		description: 'Unpins a task or deletes a note; the task is not changed.',
+		description: 'Unpins a task or deletes a note or stamp.',
 		input: z.object({ item }),
 		run: async (app, { item }) => {
 			await app.boards.remove(item);
