@@ -29,12 +29,12 @@
 		task?: Task;
 		/** The project's epics; with more than one, an edited task can be moved between them. */
 		epics?: EpicSummary[];
-		trigger: Snippet<[{ props: Record<string, unknown> }]>;
+		trigger?: Snippet<[{ props: Record<string, unknown> }]>;
+		open?: boolean;
 	}
 
-	let { epicId, task, epics = [], trigger }: Props = $props();
+	let { epicId, task, epics = [], trigger, open = $bindable(false) }: Props = $props();
 
-	let open = $state(false);
 	let title = $state('');
 	let summary = $state('');
 	let description = $state('');
@@ -103,11 +103,11 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Trigger>
-		{#snippet child({ props })}
-			{@render trigger({ props })}
-		{/snippet}
-	</Dialog.Trigger>
+	{#if trigger}
+		<Dialog.Trigger>
+			{#snippet child({ props })}{@render trigger({ props })}{/snippet}
+		</Dialog.Trigger>
+	{/if}
 	<Dialog.Content class="sm:max-w-2xl">
 		<form class="grid gap-4" onsubmit={submit}>
 			<Dialog.Header>

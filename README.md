@@ -33,15 +33,18 @@ This also exposes it on your local network.
 
 Requires Node 22.17 or later. Copy `.env.example` to `.env` to configure the server.
 
-| Command         | What it does                                        |
-| --------------- | --------------------------------------------------- |
-| `pnpm dev`      | Development server                                  |
-| `pnpm test`     | Unit and integration tests (Vitest)                 |
-| `make test-e2e` | Browser tests (Playwright) against local PostgreSQL |
-| `pnpm check`    | Type check (svelte-check)                           |
-| `pnpm lint`     | Prettier and ESLint                                 |
-| `pnpm build`    | Production build (adapter-node) into `build/`       |
-| `pnpm start`    | Run the production build (reads `.env` if present)  |
+| Command             | What it does                                                         |
+| ------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`          | Development server                                                   |
+| `pnpm test`         | Unit and integration tests (Vitest); the PostgreSQL ones are skipped |
+| `make test`         | The same tests, PostgreSQL ones included, on the test database       |
+| `make test-e2e`     | Browser tests (Playwright) on the test database                      |
+| `make test-all`     | Both of the above                                                    |
+| `make test-db-down` | Stop the test database (it lives in memory, port 5433)               |
+| `pnpm check`        | Type check (svelte-check)                                            |
+| `pnpm lint`         | Prettier and ESLint                                                  |
+| `pnpm build`        | Production build (adapter-node) into `build/`                        |
+| `pnpm start`        | Run the production build (reads `.env` if present)                   |
 
 > **Production settings.** The built server does not load `.env` by itself. `pnpm start` runs
 > `node --env-file-if-exists=.env build`, which reads `.env` from the current directory. Otherwise provide real

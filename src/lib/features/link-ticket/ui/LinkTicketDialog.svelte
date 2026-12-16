@@ -11,12 +11,12 @@
 		target: { type: 'epic' | 'task'; id: string };
 		current: ExternalRef | null;
 		defaultProvider: string | null;
-		trigger: Snippet<[{ props: Record<string, unknown> }]>;
+		trigger?: Snippet<[{ props: Record<string, unknown> }]>;
+		open?: boolean;
 	}
 
-	let { target, current, defaultProvider, trigger }: Props = $props();
+	let { target, current, defaultProvider, trigger, open = $bindable(false) }: Props = $props();
 
-	let open = $state(false);
 	let provider = $state('');
 	let key = $state('');
 	let url = $state('');
@@ -52,11 +52,11 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Trigger>
-		{#snippet child({ props })}
-			{@render trigger({ props })}
-		{/snippet}
-	</Dialog.Trigger>
+	{#if trigger}
+		<Dialog.Trigger>
+			{#snippet child({ props })}{@render trigger({ props })}{/snippet}
+		</Dialog.Trigger>
+	{/if}
 	<Dialog.Content class="sm:max-w-md">
 		<form class="grid gap-4" onsubmit={submit}>
 			<Dialog.Header>

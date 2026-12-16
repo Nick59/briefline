@@ -92,3 +92,27 @@ export const PRESENCE_OFFLINE_MS = 20 * 60_000;
 export const PRESENCE_VISIBLE_MS = 24 * 60 * 60 * 1000;
 /** Longest wait between database writes, and between presence events, for an agent that stays online. */
 export const PRESENCE_THROTTLE_MS = 30_000;
+
+export const STAMP_COLORS = [
+	'gray',
+	'red',
+	'orange',
+	'amber',
+	'green',
+	'teal',
+	'blue',
+	'violet'
+] as const;
+export type StampColor = (typeof STAMP_COLORS)[number];
+
+export const STAMP_SIZES = ['s', 'm', 'l', 'xl'] as const;
+export type StampSize = (typeof STAMP_SIZES)[number];
+export const DEFAULT_STAMP_SIZE: StampSize = 'm';
+
+export const STAMP_LABEL_MAX = 32;
+
+export const DEFAULT_STAMPS: { label: string; color: StampColor }[] = [
+	{ label: 'Blocked', color: 'red' },
+	{ label: 'Info needed', color: 'amber' },
+	{ label: 'Tests', color: 'blue' }
+];

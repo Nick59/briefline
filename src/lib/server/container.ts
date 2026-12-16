@@ -5,12 +5,17 @@ import type { AgentsRepositories } from './modules/agents/repositories.ts';
 import type { IdentityRepositories } from './modules/identity/repositories.ts';
 import type { PlanningRepositories } from './modules/planning/repositories.ts';
 import type { TicketingRepositories } from './modules/ticketing/repositories.ts';
+import type { BoardsRepositories } from './modules/boards/repositories.ts';
 import { EventBus } from './core/events.ts';
 import { ActivityRepository } from './modules/activity/repository.ts';
 import { ActivityService } from './modules/activity/service.ts';
 import { AttachmentRepository } from './modules/attachments/repository.ts';
 import { AttachmentService } from './modules/attachments/service.ts';
 import { ClaudeTranslator } from './modules/briefs/claude-translator.ts';
+import { BoardRepository } from './modules/boards/repository.ts';
+import { StampsRepository } from './modules/boards/stamps-repository.ts';
+import { ViewsRepository } from './modules/boards/views-repository.ts';
+import { BoardService } from './modules/boards/service.ts';
 import { BriefService } from './modules/briefs/service.ts';
 import { CommentRepository } from './modules/comments/repository.ts';
 import { CommentService } from './modules/comments/service.ts';
@@ -112,6 +117,11 @@ export function createContainer(
 		inbox: new InboxRepository(db),
 		sessions: new SessionRepository(db)
 	};
+	const boardsRepos: BoardsRepositories = {
+		items: new BoardRepository(db),
+		stamps: new StampsRepository(db),
+		views: new ViewsRepository(db)
+	};
 	const ticketingRepos: TicketingRepositories = {
 		syncJobs: new SyncJobRepository(db),
 		connections: new ConnectionRepository(db),
@@ -205,6 +215,7 @@ export function createContainer(
 		briefs,
 		activity,
 		inbox,
+		boards: new BoardService(boardsRepos, planning),
 		sessions: new SessionService(deps, agentsRepos, activity, planning),
 		profile,
 		presence,

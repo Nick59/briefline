@@ -7,7 +7,9 @@ These rules come from the architecture audit (PR #11). They hold for every chang
 
 - `pnpm lint`, `pnpm check` and `pnpm test` must pass before you hand work back.
 - Run `pnpm lint:svelte` on changed `.svelte` files.
-- e2e (`pnpm test:e2e`) needs Postgres. When it cannot run, say so in the report.
+- `make test` runs the unit tests with the Postgres ones, and `make test-e2e` runs e2e. Both use a
+  throwaway Postgres container on port 5433 (`make test-db`), never the app's database. When one
+  cannot run, say so in the report.
 - Use pnpm only. After any dependency change, commit the synced `pnpm-lock.yaml`. CI installs with
   a frozen lockfile.
 - A dev server never uses port 5173, which is the user's. Use another port and a scratch database,
@@ -24,6 +26,7 @@ The server is cut into slices. Each slice owns its tables:
 | Planning  | projects, epics, tasks, specs, questions, comments, planning | projects, epics, tasks, specs, spec_versions, epic_questions, question_messages, task_comments        |
 | Ticketing | ticketing                                                    | ticketing_connections, sync_jobs, ticket_comments, ticket_description_hashes                          |
 | Agents    | sessions, activity, presence, inbox, agents                  | activity, activity_counter, agent_sessions, session_cursors, agent_presence, inbox, inbox_acks        |
+| Boards    | boards                                                       | board_items, board_stamps, board_views                                                                |
 | OAuth     | oauth                                                        | oauth_clients, oauth_codes, oauth_tokens                                                              |
 | Others    | attachments (attachments), briefs, guide, search (no tables) |                                                                                                       |
 

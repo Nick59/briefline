@@ -1,11 +1,12 @@
 COMPOSE := docker compose
 SERVICE := briefline
+TEST_DB := postgres://briefline:briefline@localhost:$${BRIEFLINE_TEST_DB_PORT:-5433}
 
 .DEFAULT_GOAL := help
-.PHONY: help env mail-cert build up down restart logs ps shell rebuild clean install db dev test test-e2e check lint format
+.PHONY: help env mail-cert build up down restart logs ps shell rebuild clean install db dev test-db test-db-down test test-e2e test-all check lint format
 
 help: ## List the targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 env: ## Create .env from .env.example when it is missing
 	@test -f .env || (cp .env.example .env && echo "Created .env")
@@ -55,11 +56,19 @@ db: env ## Start the local PostgreSQL that `pnpm dev` connects to
 dev: ## Run the local dev server
 	pnpm dev
 
-test: ## Run the tests
-	pnpm test
+test-db: ## Start the throwaway test PostgreSQL (in memory, port 5433)
+	$(COMPOSE) --profile test up -d --wait postgres-test
 
-test-e2e: db ## Run the browser tests against the local PostgreSQL
-	E2E_DATABASE_URL=postgres://briefline:briefline@localhost:$${BRIEFLINE_DB_PORT:-5432}/briefline_e2e pnpm test:e2e
+test-db-down: ## Stop the test PostgreSQL; its data goes with it
+	$(COMPOSE) --profile test down postgres-test
+
+test: test-db ## Run the unit tests, the PostgreSQL ones included
+	TEST_DATABASE_URL=$(TEST_DB)/briefline_test pnpm test
+
+test-e2e: test-db ## Run the browser tests (Playwright) against the test PostgreSQL
+	E2E_DATABASE_URL=$(TEST_DB)/briefline_e2e pnpm test:e2e
+
+test-all: test test-e2e ## Run the unit and browser tests
 
 check: ## Type check
 	pnpm check

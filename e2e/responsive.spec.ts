@@ -389,7 +389,8 @@ test.describe('modals', () => {
 		await expectFits(page, testInfo, 'link-ticket-epic');
 		await page.keyboard.press('Escape');
 		await visit(page, taskUrl());
-		await page.getByRole('button', { name: 'Ticket', exact: true }).click();
+		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Link ticket' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'link-ticket-task');
 	});
@@ -410,6 +411,7 @@ test.describe('modals', () => {
 	test('edit task, with long content', async ({ page }, testInfo) => {
 		await visit(page, taskUrl());
 		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Edit task' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'task-edit');
 		const d = dialog(page);
