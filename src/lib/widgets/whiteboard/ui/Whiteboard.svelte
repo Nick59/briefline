@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SvelteFlow } from '@xyflow/svelte';
+	import { SvelteFlow, type Viewport } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import type { BoardItem } from '#lib/shared/domain/types.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
@@ -16,6 +16,9 @@
 		onremove?: (id: string) => void;
 		onresize?: (id: string, width: number, height: number) => void;
 		onpaneclick?: () => void;
+		/** Opens here instead of fitting all cards. */
+		initialViewport?: Viewport;
+		onmoveend?: (viewport: Viewport) => void;
 		class?: string;
 	}
 
@@ -27,6 +30,8 @@
 		onremove,
 		onresize,
 		onpaneclick,
+		initialViewport,
+		onmoveend,
 		class: className
 	}: Props = $props();
 
@@ -37,7 +42,8 @@
 <SvelteFlow
 	bind:nodes
 	{nodeTypes}
-	fitView
+	fitView={!initialViewport}
+	{initialViewport}
 	fitViewOptions={{ maxZoom: 1 }}
 	maxZoom={2}
 	nodesDraggable={editable}
@@ -50,6 +56,7 @@
 	preventScrolling={editable}
 	proOptions={{ hideAttribution: true }}
 	onpaneclick={() => onpaneclick?.()}
+	onmoveend={(_, viewport) => onmoveend?.(viewport)}
 	onnodedragstop={({ targetNode }) =>
 		targetNode && onmove?.(targetNode.id, targetNode.position.x, targetNode.position.y)}
 	class={cn('[--xy-background-color:var(--muted)] motion-reduce:[&_*]:transition-none', className)}

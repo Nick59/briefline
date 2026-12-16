@@ -1,12 +1,21 @@
 import { runOperation } from '#lib/shared/lib/run-operation.ts';
 import type { Board } from '#lib/shared/domain/types.ts';
 import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
-import { parseStamps, recentStamps, stampKey, type ItemEdit, type StampSpec } from './nodes.ts';
+import type { Viewport } from '@xyflow/svelte';
+import {
+	parseViewport,
+	parseStamps,
+	recentStamps,
+	stampKey,
+	type ItemEdit,
+	type StampSpec
+} from './nodes.ts';
 
 export const PERSONAL = 'personal';
 
 // shortcut: saved stamps live in this browser only, move them to the server if teammates must share them
 const savedKey = (board: string) => `briefline.board-stamps.${board}`;
+const viewportKey = (board: string) => `briefline.board-viewport.${board}`;
 
 /** Current boards by id, the selected board, and the calls that change them. */
 export class BoardModel {
@@ -40,6 +49,15 @@ export class BoardModel {
 
 	forgetStamp(stamp: StampSpec) {
 		this.#storeSaved(this.savedStamps.filter((s) => stampKey(s) !== stampKey(stamp)));
+	}
+
+	/** Where the selected board was last left in this browser. */
+	storedViewport() {
+		return parseViewport(readStored(viewportKey(this.selected)));
+	}
+
+	storeViewport(viewport: Viewport) {
+		writeStored(viewportKey(this.selected), JSON.stringify(viewport));
 	}
 
 	#loadSaved(board: string) {

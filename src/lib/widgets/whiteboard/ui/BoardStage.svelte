@@ -71,6 +71,8 @@
 			onedit={(id, text) => board.edit(id, text)}
 			onremove={(id) => board.remove(id)}
 			onresize={(id, width, height) => board.resize(id, width, height)}
+			initialViewport={board.storedViewport()}
+			onmoveend={(viewport) => board.storeViewport(viewport)}
 			onpaneclick={() => {
 				searching = false;
 				paletteOpen = false;

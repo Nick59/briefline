@@ -1,4 +1,4 @@
-import type { Node } from '@xyflow/svelte';
+import type { Node, Viewport } from '@xyflow/svelte';
 import {
 	DEFAULT_STAMPS,
 	STAMP_COLORS,
@@ -62,6 +62,16 @@ export function parseStamps(raw: string | null): StampSpec[] {
 		return parsed.filter(isStamp);
 	} catch {
 		return [];
+	}
+}
+
+export function parseViewport(raw: string | null): Viewport | undefined {
+	try {
+		const { x, y, zoom } = (JSON.parse(raw ?? 'null') ?? {}) as Partial<Viewport>;
+		const finite = [x, y, zoom].every((n) => typeof n === 'number' && Number.isFinite(n));
+		return finite && zoom! > 0 ? { x: x!, y: y!, zoom: zoom! } : undefined;
+	} catch {
+		return undefined;
 	}
 }
 
