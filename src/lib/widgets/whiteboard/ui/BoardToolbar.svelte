@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PinIcon from '@lucide/svelte/icons/pin';
+	import SearchIcon from '@lucide/svelte/icons/search';
 	import StampIcon from '@lucide/svelte/icons/stamp';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 	import { cn } from '#lib/shared/lib/utils.ts';
@@ -51,7 +51,7 @@
 			<Popover.Root bind:open={pinOpen}>
 				<Popover.Trigger>
 					{#snippet child({ props })}
-						<ToolbarButton {...props} label="Pin task" icon={PinIcon} />
+						<ToolbarButton {...props} label="Search a task to add" icon={SearchIcon} />
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content side="left" align="center" class="nodrag nowheel nopan w-80">
