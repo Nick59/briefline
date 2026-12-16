@@ -5,6 +5,7 @@
 	import type { BoardModel } from '../model/board.svelte.ts';
 	import { isStamp, STAMP_MIME, type StampSpec } from '../model/nodes.ts';
 	import BoardToolbar from './BoardToolbar.svelte';
+	import PinTaskPicker from './PinTaskPicker.svelte';
 	import Whiteboard from './Whiteboard.svelte';
 
 	interface Props {
@@ -15,6 +16,7 @@
 
 	const { screenToFlowPosition } = useSvelteFlow();
 	let canvas: HTMLElement | undefined;
+	let searching = $state(false);
 
 	const flowPoint = (clientX: number, clientY: number) => {
 		const { x, y } = screenToFlowPosition({ x: clientX, y: clientY });
@@ -70,12 +72,27 @@
 			</EmptyState>
 		</div>
 	{/if}
+	{#if searching && !board.readOnly}
+		<div
+			role="search"
+			class="nodrag nowheel nopan absolute top-3 left-1/2 z-20 w-96 max-w-[calc(100%-6rem)] -translate-x-1/2 rounded-lg border bg-card p-2 shadow-md"
+		>
+			<PinTaskPicker
+				onpin={(task) => {
+					void board.pin(task);
+					searching = false;
+				}}
+				onclose={() => (searching = false)}
+			/>
+		</div>
+	{/if}
 	{#if !board.readOnly}
 		<BoardToolbar
 			class="absolute top-1/2 right-3 z-10 -translate-y-1/2"
 			stamps={board.stamps}
 			removable={board.removable}
-			onpin={(task) => board.pin(task)}
+			{searching}
+			onsearch={() => (searching = !searching)}
 			onnote={(text) => board.addNote(text)}
 			onstamp={placeAtCentre}
 			onsave={(stamp) => board.saveStamp(stamp)}

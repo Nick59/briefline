@@ -3,17 +3,16 @@
 	import StampIcon from '@lucide/svelte/icons/stamp';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 	import { cn } from '#lib/shared/lib/utils.ts';
-	import * as Popover from '#lib/shared/ui/primitives/popover/index.ts';
 	import * as Tooltip from '#lib/shared/ui/primitives/tooltip/index.ts';
 	import { NEW_NOTE, type StampSpec } from '../model/nodes.ts';
-	import PinTaskPicker from './PinTaskPicker.svelte';
 	import StampPalette from './StampPalette.svelte';
 	import ToolbarButton from './ToolbarButton.svelte';
 
 	interface Props {
 		stamps: StampSpec[];
 		removable: StampSpec[];
-		onpin: (task: string) => void;
+		searching: boolean;
+		onsearch: () => void;
 		onnote: (text: string) => void;
 		onstamp: (stamp: StampSpec) => void;
 		onsave: (stamp: StampSpec) => void;
@@ -24,7 +23,8 @@
 	let {
 		stamps,
 		removable,
-		onpin,
+		searching,
+		onsearch,
 		onnote,
 		onstamp,
 		onsave,
@@ -33,7 +33,6 @@
 	}: Props = $props();
 
 	const paletteId = $props.id();
-	let pinOpen = $state(false);
 	let paletteOpen = $state(false);
 </script>
 
@@ -48,21 +47,12 @@
 			class="flex flex-col gap-1 rounded-lg border bg-card p-1 shadow-md"
 		>
 			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={() => onnote(NEW_NOTE)} />
-			<Popover.Root bind:open={pinOpen}>
-				<Popover.Trigger>
-					{#snippet child({ props })}
-						<ToolbarButton {...props} label="Search a task to add" icon={SearchIcon} />
-					{/snippet}
-				</Popover.Trigger>
-				<Popover.Content side="left" align="center" class="nodrag nowheel nopan w-80">
-					<PinTaskPicker
-						onpin={(task) => {
-							onpin(task);
-							pinOpen = false;
-						}}
-					/>
-				</Popover.Content>
-			</Popover.Root>
+			<ToolbarButton
+				label="Search a task to add"
+				icon={SearchIcon}
+				aria-expanded={searching}
+				onclick={onsearch}
+			/>
 			<ToolbarButton
 				label="Stamp"
 				icon={StampIcon}

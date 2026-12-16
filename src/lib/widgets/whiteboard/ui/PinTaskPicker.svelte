@@ -6,7 +6,19 @@
 
 	const DEBOUNCE_MS = 150;
 
-	let { onpin }: { onpin: (key: string) => void } = $props();
+	interface Props {
+		onpin: (key: string) => void;
+		onclose?: () => void;
+	}
+
+	let { onpin, onclose }: Props = $props();
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !onclose) return;
+		// Keep Escape from also closing the surrounding whiteboard dialog.
+		event.stopPropagation();
+		onclose();
+	}
 
 	let query = $state('');
 	let hits = $state<TicketHit[]>([]);
@@ -46,8 +58,10 @@
 	<Input
 		bind:value={query}
 		oninput={search}
-		placeholder="Pin a task"
-		aria-label="Search a task to pin"
+		placeholder="Search a task to add"
+		aria-label="Search a task to add"
+		{onkeydown}
+		{@attach (el) => el.focus()}
 	/>
 	{#if hits.length > 0}
 		<ul class="mt-2 max-h-60 overflow-y-auto">
