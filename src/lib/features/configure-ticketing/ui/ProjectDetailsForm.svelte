@@ -35,7 +35,7 @@
 		event.preventDefault();
 		busy = true;
 		await runOperation(
-			'update_project',
+			'save_project',
 			{ project: project.id, name, description },
 			{ success: 'Project saved' }
 		);

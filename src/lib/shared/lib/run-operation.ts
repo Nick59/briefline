@@ -6,12 +6,13 @@ export type OperationResult<T = unknown> = { ok: true; result: T } | { ok: false
 
 /**
  * Runs an API operation (see server/api/operations/) through the page's `run` form action,
- * then refreshes the page data. Every page that uses it exports `actions` from operation-actions.ts.
+ * then refreshes the page data. Every page that uses it exports `actions` from operation-actions.ts,
+ * or passes `action` to post to a page that does.
  */
 export async function runOperation<T = unknown>(
 	op: string,
 	input: Record<string, unknown>,
-	options: { success?: string; refresh?: boolean; silent?: boolean } = {}
+	options: { success?: string; refresh?: boolean; silent?: boolean; action?: string } = {}
 ): Promise<OperationResult<T>> {
 	const body = new FormData();
 	body.set('_op', op);
@@ -19,7 +20,7 @@ export async function runOperation<T = unknown>(
 
 	let outcome: OperationResult<T>;
 	try {
-		const response = await fetch('?/run', {
+		const response = await fetch(options.action ?? '?/run', {
 			method: 'POST',
 			body,
 			headers: { 'x-sveltekit-action': 'true' }

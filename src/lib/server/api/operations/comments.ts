@@ -11,7 +11,7 @@ export const commentsOperations: Operation[] = [
 		tag: 'Comments',
 		summary: 'Comment on a task',
 		description:
-			'Adds a markdown comment to the task. Agents use it to record findings, decisions or blockers while they work; people comment too, so read and act on their comments (get_task).',
+			'Markdown comment to record findings, decisions or blockers. People comment too: read theirs in get_task.',
 		input: taskCommentSchema.extend({ task }),
 		successStatus: 201,
 		run: (app, input, { actor }) => app.comments.add(input.task, pick(input, 'task'), actor)

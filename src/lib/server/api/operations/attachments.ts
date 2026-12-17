@@ -13,7 +13,7 @@ export const attachmentsOperations: Operation[] = [
 		tag: 'Attachments',
 		summary: 'Upload an image and get markdown to embed it',
 		description:
-			'Upload an image (e.g. a screenshot) and paste the returned `markdown` into a spec, task description or comment. PNG, JPEG, GIF or WebP up to 10 MB, sent base64 encoded in `data`; the type is detected from the bytes. The image is attached to the target and deleted with it.',
+			'Returns `markdown` to embed in specs, descriptions and comments. PNG, JPEG, GIF or WebP up to 10 MB, base64 in `data`; deleted with its target.',
 		input: uploadAttachmentSchema,
 		successStatus: 201,
 		run: (app, { target, filename, data }, { actor }) =>
@@ -26,7 +26,7 @@ export const attachmentsOperations: Operation[] = [
 		tag: 'Attachments',
 		summary: 'List the images uploaded to a project, task or spec',
 		description:
-			'Pass type (project, task or spec) and id as query parameters over REST, or target over MCP. A project lists only its own images, not those of its tasks and specs.',
+			'Pass `target`. A project lists only its own images, not those of its tasks and specs.',
 		input: z.object({
 			target: attachmentTargetSchema.optional(),
 			type: attachmentTargetSchema.shape.type.optional(),
@@ -53,8 +53,7 @@ export const attachmentsOperations: Operation[] = [
 		path: '/attachments/{attachment}',
 		tag: 'Attachments',
 		summary: 'Get an uploaded image',
-		description:
-			'Over MCP returns the image itself so you can see it; over REST returns the metadata with the bytes base64 encoded in `data`. Find ids with list_attachments.',
+		description: 'Over MCP returns the image itself; ids come from list_attachments.',
 		input: z.object({ attachment: z.string().min(1).describe('Attachment id') }),
 		mcp: {
 			content: (value) => {

@@ -77,9 +77,8 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	how_to: [{}, 'neutral'],
 	find_tickets: [{ query: 'secret' }, 'empty'],
 	list_projects: [{}, 'empty'],
-	create_project: [{ key: 'BB', name: 'B', teamId: f.alice.teamIds[0] }, 'not_found'],
+	save_project: [{ key: 'BB', name: 'B', teamId: f.alice.teamIds[0] }, 'not_found'],
 	get_project: [{ project: 'AA' }, 'not_found'],
-	update_project: [{ project: 'AA', name: 'x' }, 'not_found'],
 	move_project: [{ project: 'AA' }, 'not_found'],
 	delete_project: [{ project: 'AA' }, 'not_found'],
 	list_agents: [{}, 'empty'],
@@ -87,9 +86,12 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	ack_inbox: [{ items: ['AA-1'] }, 'not_found'],
 	mark_inbox_seen: [{ items: ['AA-1'] }, 'not_found'],
 	get_board: [{ board: f.alice.teamIds[0] }, 'not_found'],
-	pin_task: [{ task: 'AA-1' }, 'not_found'],
-	add_board_note: [{ text: 'x', board: f.alice.teamIds[0] }, 'not_found'],
-	add_board_stamp: [{ label: 'Blocked', color: 'red', board: f.alice.teamIds[0] }, 'not_found'],
+	add_board_item: [{ kind: 'task', task: 'AA-1' }, 'not_found'],
+	set_task_reminder: [
+		{ task: 'AA-1', remindAt: new Date(Date.now() + 36e5).toISOString() },
+		'not_found'
+	],
+	list_reminders: [{}, 'empty'],
 	save_board_view: [{ x: 1, y: 2, zoom: 1, board: f.alice.teamIds[0] }, 'not_found'],
 	clean_board: [{ board: f.alice.teamIds[0] }, 'not_found'],
 	save_board_stamp: [{ label: 'Blocked', color: 'red' }, 'neutral'],
@@ -256,6 +258,20 @@ describe('foreign viewer', () => {
 				bob.teamIds[0]
 			);
 		});
+	});
+
+	it('cannot update a project of another team through save_project', async () => {
+		const { app, as, bob } = await setup();
+		await expect(
+			as(bob, () =>
+				execute(
+					app,
+					operations.find((op) => op.name === 'save_project')!,
+					{ project: 'AA', name: 'x' },
+					{ actor: 'Bob' }
+				)
+			)
+		).rejects.toMatchObject({ status: 404 });
 	});
 
 	it('cannot attach a project to a connection of its own team when the connection is elsewhere', async () => {

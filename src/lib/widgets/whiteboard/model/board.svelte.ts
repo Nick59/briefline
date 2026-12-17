@@ -98,15 +98,15 @@ export class BoardModel {
 	}
 
 	pin(task: string, at?: { x: number; y: number }) {
-		return this.#change('pin_task', { task, ...at });
+		return this.#change('add_board_item', { kind: 'task', task, ...at });
 	}
 
 	addNote(text: string, at?: { x: number; y: number }) {
-		return this.#change('add_board_note', { text, ...at });
+		return this.#change('add_board_item', { kind: 'note', text, ...at });
 	}
 
 	addStamp({ label, color }: StampSpec, at?: { x: number; y: number }) {
-		return this.#change('add_board_stamp', { label, color, ...at });
+		return this.#change('add_board_item', { kind: 'stamp', label, color, ...at });
 	}
 
 	move(item: string, x: number, y: number) {

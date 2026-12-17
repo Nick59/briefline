@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createEpicSchema, moveEpicSchema, updateEpicSchema } from '#lib/shared/domain/schemas.ts';
-import { project, epic, pick, BRIEF_GUIDANCE, BRIEF_REQUIRED } from './shared.ts';
+import { project, epic, pick, BRIEF_REQUIRED } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
 export const epicsOperations: Operation[] = [
@@ -10,7 +10,8 @@ export const epicsOperations: Operation[] = [
 		path: '/projects/{project}/epics',
 		tag: 'Epics',
 		summary: 'Create an epic, optionally with its full plan',
-		description: `Pass tasks (each with its specs) and epic specs in one call. Use this to turn an AI-generated plan into a trackable epic. Every spec with content needs a brief over MCP. ${BRIEF_GUIDANCE}`,
+		description:
+			'Create an epic with its plan in one call. `tasks` take create_task fields plus `specs`; `specs` take add_spec fields. Every spec with content needs a brief (how_to specs).',
 		input: createEpicSchema.extend({ project }),
 		mcp: {
 			check: (input) =>
@@ -30,7 +31,7 @@ export const epicsOperations: Operation[] = [
 		tag: 'Epics',
 		summary: 'Get an epic with its tasks, specs, questions and progress',
 		description:
-			'questions lists every question thread of the epic with its replies in messages; openQuestions counts the open ones. Tasks cannot be started while any is open or specsApprovedAt is null. specsApprovedBy identifies who approved. Approval is a one-time gate: later spec changes keep the epic approved.',
+			'Question threads carry their replies in `messages`; `openQuestions` counts the open ones; `specsApprovedAt` shows the approval gate.',
 		input: z.object({ epic }),
 		run: (app, { epic }) => app.epics.detail(epic)
 	}),
@@ -41,7 +42,7 @@ export const epicsOperations: Operation[] = [
 		tag: 'Epics',
 		summary: 'Update an epic, including its linked external ticket',
 		description:
-			'archived: true hides the epic from the project board and work lists, archived: false restores it (cancelled tasks stay cancelled). archived: true returns 409 epic_has_open_tasks while unfinished tasks remain; force: true cancels them first (reason "Epic archived").',
+			'archived: true hides the epic (409 epic_has_open_tasks while tasks remain unless `force: true`, which cancels them); false restores it.',
 		input: updateEpicSchema.extend({ epic }),
 		run: (app, input, { actor }) => app.epics.update(input.epic, pick(input, 'epic'), actor)
 	}),
@@ -63,7 +64,7 @@ export const epicsOperations: Operation[] = [
 		tag: 'Epics',
 		summary: 'Approve the specs of an epic',
 		description:
-			'Record approval after a person reviews the epic and task specs. When the epic has specs, tasks cannot start until specsApprovedAt is set (409 specs_not_approved); creating tasks is not blocked. Open questions still block starts. Approval is a one-time gate: later spec changes keep the epic approved.',
+			'Record approval after a person reviews the specs; it sets specsApprovedAt and lets tasks start.',
 		input: z.object({ epic }),
 		run: (app, { epic }, { actor }) => app.epics.approveSpecs(epic, actor)
 	}),

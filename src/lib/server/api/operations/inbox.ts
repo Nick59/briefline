@@ -10,7 +10,7 @@ export const inboxOperations: Operation[] = [
 		tag: 'Inbox',
 		summary: 'Tasks and epics that others changed since you last acknowledged them',
 		description:
-			"Tasks that people or other agents created, commented or moved, and epics where they added or answered a thread, that you have not acknowledged up to their latest change, oldest first. Your own changes never show. Each item has its `changes` (the others' activity entries after your last acknowledgement), `seq` (pass it to ack_inbox), `ackedBy` (the other agents that acknowledged it and whether they are up to date) and, for tasks, the current `assignee`. Read `changes`, act on them, then call ack_inbox.",
+			'Items others changed since you last acknowledged them, oldest first, each with `changes`, `seq`, `ackedBy` and `assignee`. Act on them, then ack_inbox with the `seq` (how_to inbox).',
 		input: z.object({ project: project.optional() }),
 		run: (app, { project }, { actor }) => app.inbox.list(actor, project)
 	}),
@@ -21,7 +21,7 @@ export const inboxOperations: Operation[] = [
 		tag: 'Inbox',
 		summary: 'Acknowledge inbox items once handled',
 		description:
-			'Marks items handled for you only; other agents still see them until they acknowledge too. Pass `{ item, seq }` with the `seq` from get_inbox so a change that arrived since is not acknowledged unseen; a plain key acknowledges up to the latest change. Safe to repeat. An unknown key fails and acknowledges nothing. A later change by someone else shows the item again with only the new changes. Returns `acknowledged`: the keys whose acknowledgement advanced.',
+			'Pass `{ item, seq }` with the `seq` from get_inbox; a plain key acknowledges to the latest change. Safe to repeat; an unknown key fails and acknowledges nothing.',
 		input: z.object({
 			items: z
 				.array(

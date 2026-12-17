@@ -27,6 +27,7 @@ The server is cut into slices. Each slice owns its tables:
 | Ticketing | ticketing                                                    | ticketing_connections, sync_jobs, ticket_comments, ticket_description_hashes                          |
 | Agents    | sessions, activity, presence, inbox, agents                  | activity, activity_counter, agent_sessions, session_cursors, agent_presence, inbox, inbox_acks        |
 | Boards    | boards                                                       | board_items, board_stamps, board_views                                                                |
+| Reminders | reminders                                                    | task_reminders                                                                                        |
 | OAuth     | oauth                                                        | oauth_clients, oauth_codes, oauth_tokens                                                              |
 | Others    | attachments (attachments), briefs, guide, search (no tables) |                                                                                                       |
 

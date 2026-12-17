@@ -1,15 +1,6 @@
 import { z } from 'zod';
 import { createSpecSchema, updateSpecSchema } from '#lib/shared/domain/schemas.ts';
-import {
-	project,
-	epic,
-	task,
-	spec,
-	pick,
-	specOwner,
-	BRIEF_GUIDANCE,
-	briefCheck
-} from './shared.ts';
+import { project, epic, task, spec, pick, specOwner, briefCheck } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
 export const specsOperations: Operation[] = [
@@ -19,7 +10,8 @@ export const specsOperations: Operation[] = [
 		path: '/specs',
 		tag: 'Specs',
 		summary: 'Attach a markdown spec to a project, epic or task',
-		description: `Send exactly one of project, epic or task. Specs are for plans, designs and reference; content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec. ${BRIEF_GUIDANCE}`,
+		description:
+			'Send exactly one of project, epic or task. A `brief` is required (how_to specs). Content the user must act on goes in the task description, not a spec.',
 		input: createSpecSchema.extend({
 			project: project.optional(),
 			epic: epic.optional(),
@@ -59,8 +51,9 @@ export const specsOperations: Operation[] = [
 		method: 'PATCH',
 		path: '/specs/{spec}',
 		tag: 'Specs',
-		summary: 'Edit a spec. Changing the content clears its human brief unless you send a new one.',
-		description: `Over MCP, brief is required whenever content is sent, so the human brief always matches the content. Title, kind and position edits do not need it. Send brief alone to rewrite the brief and leave the content untouched. ${BRIEF_GUIDANCE}`,
+		summary: 'Edit a spec',
+		description:
+			'Over MCP, `brief` is required whenever `content` is sent; send `brief` alone to rewrite only it. A content change clears the old brief.',
 		input: updateSpecSchema.extend({ spec }),
 		mcp: { check: (input) => (input.content !== undefined ? briefCheck(input) : null) },
 		run: (app, input, { actor }) => app.specs.update(input.spec, pick(input, 'spec'), actor)

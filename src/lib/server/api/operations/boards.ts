@@ -8,6 +8,8 @@ import {
 	boardPositionSchema
 } from '#lib/shared/domain/schemas.ts';
 import { boardRef } from '#lib/shared/domain/schemas/boards.ts';
+import type { Container } from '../../container.ts';
+import { InvalidInputError } from '../../core/errors.ts';
 import { task } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
@@ -19,6 +21,46 @@ const version = z.coerce
 	.min(1)
 	.optional()
 	.describe('Older version; default current');
+
+const addItemInput = z.object({
+	kind: z.enum(['task', 'note', 'stamp']),
+	board,
+	task: task.optional(),
+	text: boardNoteSchema.shape.text.optional(),
+	label: boardStampSchema.shape.label.optional(),
+	color: boardStampSchema.shape.color.optional(),
+	size: boardStampSchema.shape.size,
+	x: boardPositionSchema.shape.x,
+	y: boardPositionSchema.shape.y
+});
+type AddItem = z.output<typeof addItemInput>;
+
+const KIND_FIELDS = {
+	task: { required: ['task'], optional: [] },
+	note: { required: ['text'], optional: [] },
+	stamp: { required: ['label', 'color'], optional: ['size'] }
+} as const;
+
+function assertKindFields(input: AddItem) {
+	const { required, optional } = KIND_FIELDS[input.kind];
+	const allowed: readonly string[] = [...required, ...optional];
+	for (const field of ['task', 'text', 'label', 'color', 'size'] as const) {
+		const given = input[field] !== undefined;
+		if (!given && allowed.includes(field) && !optional.includes(field as never))
+			throw new InvalidInputError(`A ${input.kind} needs ${field}`);
+		if (given && !allowed.includes(field))
+			throw new InvalidInputError(`${field} does not apply to a ${input.kind}`);
+	}
+}
+
+function addBoardItem(app: Container, input: AddItem) {
+	assertKindFields(input);
+	const { board, x, y } = input;
+	if (input.kind === 'task') return app.boards.pinTask(input.task!, board, { x, y });
+	if (input.kind === 'note') return app.boards.addNote({ text: input.text!, x, y }, board);
+	const { label, color, size } = input;
+	return app.boards.addStamp({ label: label!, color: color!, size, x, y }, board);
+}
 
 export const boardsOperations: Operation[] = [
 	defineOperation({
@@ -33,39 +75,16 @@ export const boardsOperations: Operation[] = [
 		run: (app, { board, version }) => app.boards.get(board, version)
 	}),
 	defineOperation({
-		name: 'pin_task',
+		name: 'add_board_item',
 		method: 'POST',
-		path: '/board/tasks',
+		path: '/board/items',
 		tag: 'Boards',
-		summary: 'Pin a task to a whiteboard',
+		summary: 'Add an item to a whiteboard',
 		description:
-			'Pins a task to a board. Goes under the last pinned task unless `x`, `y` are given.',
-		input: boardPositionSchema.extend({ task, board }),
+			'`kind` task needs `task`; note needs `text` (markdown); stamp needs `label` and `color`, optional `size`. Goes under the last item of its kind unless `x`, `y` are given.',
+		input: addItemInput,
 		successStatus: 201,
-		run: (app, { task, board, ...at }) => app.boards.pinTask(task, board, at)
-	}),
-	defineOperation({
-		name: 'add_board_note',
-		method: 'POST',
-		path: '/board/notes',
-		tag: 'Boards',
-		summary: 'Add a text note to a whiteboard',
-		description:
-			'Adds a markdown note (max 2000 characters). Goes under the last note unless `x`, `y` are given.',
-		input: boardNoteSchema.extend({ board }),
-		successStatus: 201,
-		run: (app, { board, ...note }) => app.boards.addNote(note, board)
-	}),
-	defineOperation({
-		name: 'add_board_stamp',
-		method: 'POST',
-		path: '/board/stamps',
-		tag: 'Boards',
-		summary: 'Add a stamp to a whiteboard',
-		description: 'Adds a colored label stamp, optional `size` s, m, l or xl.',
-		input: boardStampSchema.extend({ board }),
-		successStatus: 201,
-		run: (app, { board, ...stamp }) => app.boards.addStamp(stamp, board)
+		run: (app, input) => addBoardItem(app, input)
 	}),
 	defineOperation({
 		name: 'save_board_stamp',

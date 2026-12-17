@@ -137,7 +137,7 @@ describe('mcp', () => {
 
 		it('stays within the size budget', async () => {
 			expect(JSON.stringify(await list()).length, 'tools/list grew past budget').toBeLessThan(
-				37700
+				31000
 			);
 		});
 	});
@@ -145,7 +145,7 @@ describe('mcp', () => {
 	it('runs tools and reports domain errors as tool errors', async () => {
 		const { app } = await testApp();
 		const created = await call(app, 'tools/call', {
-			name: 'create_project',
+			name: 'save_project',
 			arguments: { key: 'AI', name: 'Agents' }
 		});
 		expect(created.result.structuredContent.key).toBe('AI');

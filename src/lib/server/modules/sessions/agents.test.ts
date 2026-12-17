@@ -31,7 +31,7 @@ describe('agent registration', () => {
 			role: null
 		});
 
-		await call(app, 'claude', session, 'create_project', { key: 'AI', name: 'Agents' });
+		await call(app, 'claude', session, 'save_project', { key: 'AI', name: 'Agents' });
 		expect((await app.activity.forProject('AI')).items[0].actor).toBe('briefline:backend-agent');
 		const [stored] = (await app.sessions.list({ includeEmpty: true })).items;
 		expect(stored).toMatchObject({
@@ -201,7 +201,7 @@ describe('soft claim', () => {
 		const b = await open(app, 'codex');
 		await register(app, 'claude', a, 'one');
 		await register(app, 'codex', b, 'two');
-		await call(app, 'claude', a, 'create_project', { key: 'AI', name: 'Agents' });
+		await call(app, 'claude', a, 'save_project', { key: 'AI', name: 'Agents' });
 		const epic = await app.epics.create('AI', { title: 'E' }, 'seed');
 		const task = await app.tasks.create(epic.key, { title: 'T' }, 'seed');
 		const start = { task: task.key, stage: 'dev', status: 'in_progress' };
@@ -242,7 +242,7 @@ describe('meanwhile', () => {
 		expect((await call(app, 'claude', a, 'list_projects')).result.content).toHaveLength(1);
 		await call(app, 'codex', b, 'list_projects');
 
-		await call(app, 'codex', b, 'create_project', { key: 'AI', name: 'Agents' });
+		await call(app, 'codex', b, 'save_project', { key: 'AI', name: 'Agents' });
 		const seen = await call(app, 'claude', a, 'list_projects');
 		expect(seen.result.content).toHaveLength(2);
 		const { meanwhile } = JSON.parse(seen.result.content[1].text);

@@ -45,7 +45,7 @@ describe('mcp sessions', () => {
 	it('records the session on activity made by a tool call', async () => {
 		const { app } = await testApp();
 		const { newSessionId } = await rpc(app, 'initialize', {});
-		await tool(app, 'create_project', { key: 'AI', name: 'Agents' }, newSessionId);
+		await tool(app, 'save_project', { key: 'AI', name: 'Agents' }, newSessionId);
 		expect(await sessionsOf(app, 'AI')).toEqual([newSessionId]);
 		const { items } = await app.sessions.list();
 		expect(items.map((s) => [s.id, s.activityCount])).toEqual([[newSessionId, 1]]);
@@ -54,7 +54,7 @@ describe('mcp sessions', () => {
 
 	it('creates an unknown session lazily without a client name', async () => {
 		const { app } = await testApp();
-		await tool(app, 'create_project', { key: 'LZ', name: 'Lazy' }, 'gone-after-reset');
+		await tool(app, 'save_project', { key: 'LZ', name: 'Lazy' }, 'gone-after-reset');
 		expect(await sessionsOf(app, 'LZ')).toEqual(['gone-after-reset']);
 		const [session] = (await app.sessions.list()).items;
 		expect(session).toMatchObject({ id: 'gone-after-reset', actor: 'claude', clientName: null });
@@ -62,7 +62,7 @@ describe('mcp sessions', () => {
 
 	it('ignores a malformed session id', async () => {
 		const { app } = await testApp();
-		await tool(app, 'create_project', { key: 'BD', name: 'Bad' }, 'bad id/../x');
+		await tool(app, 'save_project', { key: 'BD', name: 'Bad' }, 'bad id/../x');
 		expect(await sessionsOf(app, 'BD')).toEqual([null]);
 		expect((await app.sessions.list({ includeEmpty: true })).total).toBe(0);
 	});
@@ -71,7 +71,7 @@ describe('mcp sessions', () => {
 		const { app } = await testApp();
 		await execute(
 			app,
-			operationsByName.get('create_project')!,
+			operationsByName.get('save_project')!,
 			{ key: 'RS', name: 'Rest' },
 			{ actor: 'dashboard' }
 		);

@@ -112,11 +112,27 @@ describe('boards', () => {
 		const { app } = await setup();
 		const run = (name: string, input: object) =>
 			execute(app, operationsByName.get(name)!, input, { actor: 'repo:agent' }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-		const pinned = await run('pin_task', { task: 'AA-1' });
-		await run('add_board_note', { text: 'n' });
-		expect((await run('get_board', {})).items).toHaveLength(2);
+		const pinned = await run('add_board_item', { kind: 'task', task: 'AA-1' });
+		await run('add_board_item', { kind: 'note', text: 'n' });
+		await run('add_board_item', { kind: 'stamp', label: 'Blocked', color: 'red', size: 'l' });
+		expect((await run('get_board', {})).items).toHaveLength(3);
 		await run('remove_board_item', { item: pinned.id });
-		expect((await run('get_board', {})).items).toHaveLength(1);
+		expect((await run('get_board', {})).items).toHaveLength(2);
+	});
+
+	it('refuses a missing or foreign field for the kind of board item', async () => {
+		const { app } = await setup();
+		const add = (input: object) =>
+			execute(app, operationsByName.get('add_board_item')!, input, { actor: 'repo:agent' });
+		const refused = { status: 400 };
+		await expect(add({ kind: 'task' })).rejects.toMatchObject(refused);
+		await expect(add({ kind: 'task', task: 'AA-1', text: 'x' })).rejects.toMatchObject(refused);
+		await expect(add({ kind: 'note', text: 'x', task: 'AA-1' })).rejects.toMatchObject(refused);
+		await expect(add({ kind: 'stamp', label: 'Blocked' })).rejects.toMatchObject(refused);
+		await expect(add({ kind: 'stamp', label: 'B', color: 'red', text: 'x' })).rejects.toMatchObject(
+			refused
+		);
+		expect((await app.boards.get()).items).toHaveLength(0);
 	});
 
 	it('adds a stamp and refuses a bad color, an empty label and a long label', async () => {

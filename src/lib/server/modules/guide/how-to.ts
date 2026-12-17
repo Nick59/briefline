@@ -33,7 +33,7 @@ Typical flow for an agent:
    Attach screenshots with upload_attachment and embed the returned markdown in specs, task descriptions and comments.
 Linked tickets in Jira, GitHub, Linear, Plane or a webhook are updated automatically when ticket sync is on.
 5. Before you end your work, call set_session_summary with a short plain-language recap of what this session did, written for the user's profile. Call it again after later chunks of work; it overwrites the previous summary.
-Setup tools (projects, ticketing connections, profile) are listed only when the client connects with /mcp?tools=all.
+save_project creates or updates a project. The other setup tools (moving or deleting projects, ticketing connections, profile) are listed only when the client connects with /mcp?tools=all.
 Ids and keys are interchangeable: PMA, PMA-E1 and PMA-12 work wherever an id is expected.`;
 
 const OVERVIEW = `# Briefline
@@ -42,12 +42,13 @@ Briefline tracks software work for humans and agents. Hierarchy: Project > Epic 
 
 - Keys: a project is PMA, an epic PMA-E1, a task PMA-12. Keys and ids are interchangeable wherever an id is expected.
 - Stages: every task has three, dev, test and deploy. Each is todo, in_progress or done. Progress of epics and projects is computed from them.
-- Cancelled tasks: update_task { cancelled: true, cancelReason } keeps the task on the board but takes it out of the progress; cancelled: false restores it. Stage changes on a cancelled task are refused.
+- Cancelled tasks: update_task { cancelled: true, cancelReason } keeps the task on the board but takes it out of the progress; cancelled: false restores it (applied before the other changes of the same call). Stage changes on a cancelled task are refused.
 - Blocked tasks: update_task { blocked: true, blockReason } pauses a task and refuses its stage changes (409 task_blocked); an agent may block to report a blocker but cannot unblock, only a person can. A blocked task is not startable: skip it, and an epic whose unfinished tasks are all blocked is left out of ready: true.
+- Archiving: update_epic { archived: true } hides an epic from the project board and work lists, archived: false restores it (cancelled tasks stay cancelled). It returns 409 epic_has_open_tasks while unfinished tasks remain; force: true cancels them first (reason "Epic archived").
 - Authors: askedBy, answeredBy, blockedBy, specsApprovedBy, uploadedBy and message authors are { user: { userId, name } | null, agent, source }. user is who acted (their current name), agent is the repo:name label when an agent acted for them, source names internal work such as seed or ticket-sync (user and agent are then null). Comments add author, agent, authorNickname (an external tracker author's name, a label only) and source. Inputs never take an author.
 - People and agents: people use the dashboard (the name on the user profile). Everything else is an agent. Agents register with register_agent (default name agent).
 - User profile: the user's name, role, coding level and language plus a guidance string are at the end of the MCP instructions. Specs carry a plain-language brief for non-engineers, so write it for that reader and adapt your tone to the profile.
-- Sessions: every MCP connection is a session. Activity you cause is stored with it. Call get_last_session at the start to see what the previous session did, and set_session_summary before you end, with a short recap for the user's profile. It overwrites the previous summary.
+- Sessions: every MCP connection is a session. Activity you cause is stored with it. Call get_last_session at the start to see what the previous session did, and set_session_summary before you end, with a short recap for the user's profile. It overwrites the previous summary. get_last_session skips your own session and sessions without activity, returns { session: null, message } when there is none, and takes project to scope it.
 
 Tools: how_to, list_projects, get_project, get_epic, get_task, update_task, set_task_stage_status, get_last_session, set_session_summary, find_tickets`;
 
@@ -70,7 +71,7 @@ const AGENTS = `# Agents
 - register_agent { repo, name?, role? }: repo is owner/repo from git remote get-url origin (the folder name when there is none). your actor is <repo without owner>:<name> for every later call in the session. Recommended: set the header X-Actor: <repo>:<name> in the client config (e.g. briefline:agent); the session is then registered from its first request, and register_agent { repo } keeps that name. Fallback for clients without headers: name defaults to agent; pass name only when .briefline/agent exists in the repo root (use its trimmed content) or the user asked for one, and write it to the file (never a suffixed name like agent-2). MCP sessions only. Call it first.
 - Uniqueness: when a name is held by an online session, you get the lowest free suffix (agent-2, agent-3...) instead of an error. A name whose session is away or offline is claimed, which ends that session, so the same name carries over next session. Names of people cannot be agents.
 - Unregistered sessions whose client name is already used by a live session get a distinct name such as claude-2, claude-3.
-- Soft claim: set_task_stage_status with status in_progress makes you the assignee of an unassigned task. When another agent holds it, the call still succeeds and the response carries claimedBy; check it and pick other work. A claim is never overridden.
+- Soft claim: set_task_stage_status with status in_progress makes you the assignee of an unassigned task. When another agent holds it, the call still succeeds and the response carries claimedBy; check it and pick other work. A claim is never overridden: back off or coordinate on the task comments.
 - Meanwhile: tool responses may end with a second text item { meanwhile: { items, andMore } } holding up to 20 changes by other actors since your previous call (actor, source, message, target, createdAt; actor is null and source names the job, such as ticket-sync, for internal changes), oldest first. andMore counts the rest.
 - list_agents shows every agent seen with status online (seen in the last 5 minutes), away (5 to 20 minutes) or offline, plus repo, name and role for registered ones.
 - get_project { project, ready: true } lists only the epics you can start: no open questions, approved specs (or none), not done, with at least one unblocked unfinished task, in the user's board order.
@@ -83,7 +84,7 @@ Epic questions are threads. Ask before starting an epic when anything is unclear
 
 - add_epic_questions { epic, questions } opens several threads in one call; add context and suggested options. People open threads in the dashboard too.
 - Messages: a thread holds replies, oldest first, in messages (get_epic). reply_to_question adds details or findings in any status; it does not resolve the thread.
-- Status: open (waiting for a person), answered (follow the answer), ignored (use your own judgement). update_question { status } answers (with answer), ignores or reopens (clears the answer); it also edits the text, context or options.
+- Status: open (waiting for a person), answered (follow the answer), ignored (use your own judgement). update_question { status } answers (with answer; answer alone implies answered), ignores or reopens (clears the answer); it also edits the text, context or options.
 - Gate: while any question of an epic is open, whoever opened it, its tasks cannot start (409 open_questions).
 - Gate: when an epic has specs, its tasks cannot start until a person approves them in the epic Specs header (409 specs_not_approved). Epics without specs need no approval. Creating tasks is never blocked. Approval is one-time: later spec changes keep the epic approved.
 - Thread activity by others flags the epic in your inbox.
@@ -96,9 +97,9 @@ A spec is a markdown document attached to a project, an epic or a task.
 
 - Project specs hold context for every epic: architecture, conventions, product goals. get_project returns them: read them before planning. Epic and task specs hold plans for that work (get_epic, get_task). add_spec takes exactly one of project, epic or task.
 - Specs are for plans, designs and reference. Content the user must act on (a script to run, commands, manual steps) goes in the task description, not in a spec.
-- brief is required over MCP whenever you create a spec or change its content: a plain-language summary for non-engineers (summary, whyItMatters, whatChanges, acceptance, risks, openQuestions, glossary, effort S/M/L/XL, readingMinutes). Write it for the user's profile (at the end of the MCP instructions), describe outcomes not code, and never invent requirements. update_spec { spec, brief } rewrites it alone.
+- brief is required over MCP whenever you create a spec or change its content: a plain-language summary for non-engineers (summary, whyItMatters, whatChanges, acceptance, risks, openQuestions, glossary, effort S/M/L/XL, readingMinutes). Write it for the user's profile (at the end of the MCP instructions), describe outcomes not code, one plain sentence per item, never invent requirements and leave a list empty when the spec is silent. readingMinutes is about the word count divided by 200. update_spec { spec, brief } rewrites it alone. Changing the content clears the old brief unless you send a new one; title, kind and position edits need none.
 - Diagrams: use mermaid code blocks (flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, gantt...); the dashboard renders them.
-- Images: upload_attachment sends a PNG, JPEG, GIF or WebP up to 10 MB as base64 and returns markdown to embed in specs, task descriptions and comments. To see an image, list_attachments then get_attachment.
+- Images: upload_attachment sends a PNG, JPEG, GIF or WebP up to 10 MB as base64 and returns markdown to embed in specs, task descriptions and comments; the image is deleted with its project, task or spec. list_attachments on a project lists only its own images, not those of its tasks and specs. To see an image, list_attachments then get_attachment.
 - Versions: every content change keeps the previous version; people read the history in the dashboard.
 - create_epic accepts tasks and specs in one call.
 

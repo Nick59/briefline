@@ -50,7 +50,7 @@
 			{#if projects.length === 0}
 				<EmptyState
 					title="No projects yet"
-					description="Create one here, or let an agent call create_project through the API or MCP."
+					description="Create one here, or let an agent call save_project over MCP or the API."
 				>
 					{#snippet icon()}<FolderKanbanIcon />{/snippet}
 					{#snippet action()}<CreateProjectDialog />{/snippet}
