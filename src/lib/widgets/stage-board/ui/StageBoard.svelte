@@ -22,6 +22,7 @@
 	import { applyDrop, byPosition, planDrop, type DropPlan } from '../model/drop.ts';
 	import { initialStage } from '../model/initial-stage.ts';
 	import { lockReason } from '../model/lock-reason.ts';
+	import { reachedStage } from '../model/reached-stage.ts';
 	import BoardColumn from './BoardColumn.svelte';
 
 	let {
@@ -45,7 +46,7 @@
 	const columns = (s: Stage) =>
 		WORK_STATUSES.map((status) => ({
 			status,
-			tasks: tasks.filter((t) => !t.cancelledAt && t.stages[s] === status)
+			tasks: tasks.filter((t) => !t.cancelledAt && reachedStage(t, s) && t.stages[s] === status)
 		}));
 
 	$effect(() => {
@@ -55,7 +56,13 @@
 	async function drop({ id, zone, fromZone, beforeId }: DropEvent) {
 		if (locked && zone !== fromZone) return;
 		const [s, status] = zone.split(':') as [Stage, WorkStatus];
-		const plan = planDrop(tasks, id, s, status, beforeId);
+		const plan = planDrop(
+			tasks.filter((t) => reachedStage(t, s)),
+			id,
+			s,
+			status,
+			beforeId
+		);
 		if (!plan) return;
 		const dragged = tasks.find((t) => t.id === id);
 		if (dragged?.blockedAt && plan.status) {
