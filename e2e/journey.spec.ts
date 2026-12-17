@@ -45,9 +45,6 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 	await dialog(page).getByLabel('Key').fill(key);
 	await dialog(page).getByRole('button', { name: 'Create project' }).click();
 	await page.waitForURL(`/projects/${key}`);
-	// The navigation sheet stays open over the page on narrow screens.
-	if (await page.getByRole('dialog', { name: 'Navigation' }).isVisible())
-		await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
 
 	await page.getByRole('button', { name: 'New epic' }).last().click();

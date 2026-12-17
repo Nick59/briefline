@@ -29,7 +29,7 @@
 <div class="flex min-h-32 flex-1 flex-col">
 	<div class="flex shrink-0 items-center justify-between px-2 pb-1">
 		<p class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Projects</p>
-		<CreateProjectDialog>
+		<CreateProjectDialog {onnavigate}>
 			{#snippet trigger({ props })}
 				<Button
 					variant="ghost"
