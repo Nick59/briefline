@@ -9,8 +9,8 @@
 
 	const pin = (board: string, label: string) =>
 		runOperation(
-			'pin_task',
-			{ task: task.id, board },
+			'add_board_item',
+			{ kind: 'task', task: task.id, board },
 			{ success: `Pinned to ${label}`, refresh: false }
 		);
 </script>

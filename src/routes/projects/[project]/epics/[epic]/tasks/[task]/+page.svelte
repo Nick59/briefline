@@ -13,4 +13,5 @@
 	selectedSpec={data.selectedSpec}
 	activity={data.activity}
 	ticketUrl={data.ticketUrl}
+	reminder={data.reminder}
 />

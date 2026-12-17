@@ -36,19 +36,25 @@ const SCHEMA_MAPS = new Set(['properties', '$defs', 'definitions']);
 const isUnboundedInteger = (value: unknown) =>
 	typeof value === 'number' && Math.abs(value) === Number.MAX_SAFE_INTEGER;
 
-/** Drops validation keywords the server re-checks with zod anyway, to keep tools/list small. */
-export function compactSchema(node: unknown): unknown {
-	if (Array.isArray(node)) return node.map(compactSchema);
+/**
+ * Drops validation keywords the server re-checks with zod anyway, to keep tools/list small.
+ * Descriptions inside array items go too: they repeat the fields of the tool the items mirror.
+ */
+export function compactSchema(node: unknown, inItems = false): unknown {
+	if (Array.isArray(node)) return node.map((child) => compactSchema(child, inItems));
 	if (node === null || typeof node !== 'object') return node;
 	const out: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(node)) {
-		if (DROPPED_KEYWORDS.has(key)) continue;
+		if (DROPPED_KEYWORDS.has(key) || (inItems && key === 'description')) continue;
 		if ((key === 'minimum' || key === 'maximum') && isUnboundedInteger(value)) continue;
 		out[key] = SCHEMA_MAPS.has(key)
 			? Object.fromEntries(
-					Object.entries(value as object).map(([name, child]) => [name, compactSchema(child)])
+					Object.entries(value as object).map(([name, child]) => [
+						name,
+						compactSchema(child, inItems)
+					])
 				)
-			: compactSchema(value);
+			: compactSchema(value, inItems || key === 'items');
 	}
 	return out;
 }

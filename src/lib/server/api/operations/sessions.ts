@@ -11,7 +11,7 @@ export const sessionsOperations: Operation[] = [
 		tag: 'Sessions',
 		summary: 'Name this MCP session as an agent working in a GitHub project',
 		description:
-			'Call first in a session. `repo` is owner/repo from `git remote get-url origin` (the folder name without a remote); `name` defaults to the name the session already has (set by an `X-Actor: <repo>:<name>` header), else `agent`: your agent name is `<repo without owner>:<name>` (e.g. briefline:agent) for the session. Pass `name` only when `.briefline/agent` exists in the repo root (use its content) or the user asked for a specific name. A name held by an online session gets the lowest free suffix (`agent-2`...) instead of a 409; an away or offline holder is ended by the claim. MCP sessions only.',
+			'Call first. `repo` is owner/repo from `git remote get-url origin`; `name` is optional, see how_to agents. Your actor is `<repo without owner>:<name>`.',
 		input: z.object({
 			repo: z
 				.string()
@@ -23,7 +23,7 @@ export const sessionsOperations: Operation[] = [
 				.string()
 				.regex(/^[\w.-]{1,40}$/, 'Use letters, digits, dot, dash or underscore (max 40)')
 				.optional()
-				.describe('Default agent; see description'),
+				.describe('Default agent'),
 			role: z.string().max(200).optional().describe('What this agent does')
 		}),
 		mcp: { required: ['repo'] },
@@ -36,7 +36,7 @@ export const sessionsOperations: Operation[] = [
 		tag: 'Sessions',
 		summary: 'The previous agent session, for context on work already done',
 		description:
-			'Read the previous agent session: its summary, what it changed (recap counts) and its latest activity. Call at the start of a session for context on work already done; pass `project` to scope it. Your own current session is skipped, as are sessions without activity. Returns `{ session: null, message }` when there is none.',
+			'Summary, recap counts and latest activity of the previous session; pass `project` to scope it. Returns `{ session: null, message }` when none.',
 		input: z.object({
 			project: ref('Only sessions that touched this project').optional(),
 			actor: z.string().min(1).optional().describe('Only sessions of this actor (default: any)'),
@@ -65,7 +65,7 @@ export const sessionsOperations: Operation[] = [
 		tag: 'Sessions',
 		summary: 'Write the recap of a session',
 		description:
-			'Write a short plain-language recap of what this session did, adapted to the user profile (role and coding level). Call it when you finish a chunk of work; each call overwrites the previous summary. Markdown is allowed. Without `session` it applies to your current MCP session.',
+			'Short plain-language recap for the user profile (markdown); each call overwrites the previous one. Without `session` it applies to the current session.',
 		input: z.object({
 			summary: summarySchema.describe('Markdown recap; an empty string clears it'),
 			session: z.string().min(1).optional().describe('Session id (default: your current session)')

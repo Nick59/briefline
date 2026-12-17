@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import {
+	type CreateProjectInput,
 	createProjectSchema,
 	moveProjectSchema,
 	updateProjectSchema
 } from '#lib/shared/domain/schemas.ts';
+import { InvalidInputError } from '../../core/errors.ts';
 import { project, pick } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
@@ -18,25 +20,12 @@ export const projectsOperations: Operation[] = [
 		run: (app) => app.projects.list()
 	}),
 	defineOperation({
-		name: 'create_project',
-		mcp: { hidden: true },
-		method: 'POST',
-		path: '/projects',
-		tag: 'Projects',
-		summary: 'Create a project',
-		description: 'The key prefixes every epic (KEY-E1) and task (KEY-12) of the project.',
-		input: createProjectSchema,
-		successStatus: 201,
-		run: (app, input, { actor }) => app.projects.create(input, actor)
-	}),
-	defineOperation({
 		name: 'get_project',
 		method: 'GET',
 		path: '/projects/{project}',
 		tag: 'Projects',
 		summary: 'Get a project with its epics and specs',
-		description:
-			'ready: true limits epics to the ones you can start: no open questions, approved specs (or none), not done, not fully blocked, in the order the user set. Start with the first one.',
+		description: "ready: true lists only the epics you can start, in the user's order.",
 		input: z.object({
 			project,
 			ready: z
@@ -54,14 +43,24 @@ export const projectsOperations: Operation[] = [
 		})
 	}),
 	defineOperation({
-		name: 'update_project',
-		method: 'PATCH',
-		path: '/projects/{project}',
+		name: 'save_project',
+		method: 'PUT',
+		path: '/projects',
 		tag: 'Projects',
-		summary: 'Rename a project or change its description',
-		input: updateProjectSchema.extend({ project }),
-		run: (app, input, { actor }) =>
-			app.projects.update(input.project, pick(input, 'project'), actor)
+		summary: 'Create a project, or update one',
+		description:
+			'Omit `project` to create (`key` and `name` required; `teamId` defaults to your first team). Pass `project` to rename or redescribe; `key` and `teamId` cannot change.',
+		input: updateProjectSchema.extend({
+			project: project.optional(),
+			teamId: createProjectSchema.shape.teamId,
+			key: createProjectSchema.shape.key.optional()
+		}),
+		run: (app, { project, ...input }, { actor }) => {
+			if (!project) return app.projects.create(input as CreateProjectInput, actor);
+			if (input.key || input.teamId)
+				throw new InvalidInputError('key and teamId apply only when creating a project');
+			return app.projects.update(project, pick(input, 'key', 'teamId'), actor);
+		}
 	}),
 	defineOperation({
 		name: 'move_project',

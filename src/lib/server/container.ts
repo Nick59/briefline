@@ -6,6 +6,8 @@ import type { IdentityRepositories } from './modules/identity/repositories.ts';
 import type { PlanningRepositories } from './modules/planning/repositories.ts';
 import type { TicketingRepositories } from './modules/ticketing/repositories.ts';
 import type { BoardsRepositories } from './modules/boards/repositories.ts';
+import { ReminderRepository } from './modules/reminders/repository.ts';
+import { ReminderService } from './modules/reminders/service.ts';
 import { EventBus } from './core/events.ts';
 import { ActivityRepository } from './modules/activity/repository.ts';
 import { ActivityService } from './modules/activity/service.ts';
@@ -216,6 +218,7 @@ export function createContainer(
 		activity,
 		inbox,
 		boards: new BoardService(boardsRepos, planning),
+		reminders: new ReminderService({ reminders: new ReminderRepository(db) }, planning),
 		sessions: new SessionService(deps, agentsRepos, activity, planning),
 		profile,
 		presence,

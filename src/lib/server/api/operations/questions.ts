@@ -17,7 +17,7 @@ export const questionsOperations: Operation[] = [
 		tag: 'Questions',
 		summary: 'Ask one or more questions on an epic',
 		description:
-			'Opens question threads. Ask anything unclear before starting the epic; people open threads here too. While a question is open, no task of the epic can be started (409 open_questions). A person answers or ignores them in the dashboard; add details later with reply_to_question.',
+			'Opens question threads; ask before starting the epic. While one is open no task can start (409 open_questions). Add details later with reply_to_question.',
 		input: addEpicQuestionsSchema.extend({ epic }),
 		successStatus: 201,
 		run: (app, input, { actor }) => app.questions.add(input.epic, pick(input, 'epic'), actor)
@@ -29,7 +29,7 @@ export const questionsOperations: Operation[] = [
 		tag: 'Questions',
 		summary: 'Reply in a question thread',
 		description:
-			'Adds a markdown message to the thread. Agents use it to add details or findings; it does not answer, ignore or reopen the question. Allowed in any status.',
+			'Adds a markdown message in any status; it does not answer, ignore or reopen the thread.',
 		input: replyToQuestionSchema.extend({ question }),
 		successStatus: 201,
 		run: (app, input, { actor }) =>
@@ -42,7 +42,7 @@ export const questionsOperations: Operation[] = [
 		tag: 'Questions',
 		summary: 'Edit a question, and answer, ignore or reopen it',
 		description:
-			'status answered resolves the thread with a final answer (send answer; answer alone implies answered), ignored means the agent uses its own judgement, open reopens it and clears the answer. Edits to the text, context or options and a status change can be sent together. Use reply_to_question to add details without resolving the thread.',
+			'`status` answered (send `answer`; an answer alone implies answered), ignored or open (clears the answer). Text, context and options can change in the same call.',
 		input: updateQuestionSchema.extend({
 			question,
 			status: questionStatusSchema.optional(),

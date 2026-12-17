@@ -80,7 +80,7 @@ Header:   X-Actor: <repo>:<agent-name>`
 
 Recommended: make the name \`<repo>:<name>\` and set it in the client config, e.g. in \`.mcp.json\`: \`"headers": { "X-Actor": "briefline:agent" }\`. The session is then registered from its first request and \`register_agent { repo }\` keeps that name; \`.briefline/agent\` stays the fallback for clients without headers.
 
-The server speaks JSON-RPC over \`POST /mcp\` and returns an \`Mcp-Session-Id\` header from \`initialize\`; clients that send it back get their changes grouped into a session. Check the client's docs for where it takes a URL and custom headers. Setup tools (projects, ticketing connections, profile) are hidden from the tool list by default; use \`${url}?tools=all\` to list them too.
+The server speaks JSON-RPC over \`POST /mcp\` and returns an \`Mcp-Session-Id\` header from \`initialize\`; clients that send it back get their changes grouped into a session. Check the client's docs for where it takes a URL and custom headers. \`save_project\` creates or updates a project; the other setup tools (moving or deleting projects, ticketing connections, profile) are hidden from the tool list by default; use \`${url}?tools=all\` to list them too.
 
 - Instructions: put the rules in the client's global instructions file, and name the project in the repository's \`AGENTS.md\`.
 - Verify: list the client's MCP tools. They match the operations below.`

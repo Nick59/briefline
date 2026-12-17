@@ -4,6 +4,7 @@ import { searchOperations } from './search.ts';
 import { projectsOperations } from './projects.ts';
 import { activityOperations } from './activity.ts';
 import { boardsOperations } from './boards.ts';
+import { remindersOperations } from './reminders.ts';
 import { inboxOperations } from './inbox.ts';
 import { sessionsOperations } from './sessions.ts';
 import { epicsOperations } from './epics.ts';
@@ -22,6 +23,7 @@ export const operations: Operation[] = [
 	...activityOperations,
 	...inboxOperations,
 	...boardsOperations,
+	...remindersOperations,
 	...sessionsOperations,
 	...epicsOperations,
 	...tasksOperations,

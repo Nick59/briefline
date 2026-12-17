@@ -5,7 +5,6 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { EpicSummary, ProjectSummary } from '#lib/shared/domain/types.ts';
@@ -25,7 +24,8 @@
 	import { QuickJumpTrigger } from '#lib/features/quick-jump/index.ts';
 	import LiveActivityPanel from './LiveActivityPanel.svelte';
 	import ProjectNav from './ProjectNav.svelte';
-	import UserMenu from './UserMenu.svelte';
+	import ReminderWatcher from './ReminderWatcher.svelte';
+	import SidebarFooter from './SidebarFooter.svelte';
 	import Brand from '#lib/shared/ui/brand/Brand.svelte';
 
 	interface Props {
@@ -150,22 +150,11 @@
 		</nav>
 		<ProjectNav {projects} {activeProjectKey} {activeEpics} {onnavigate} />
 		<LiveActivityPanel {onnavigate} />
-		<div class="flex items-center justify-between gap-2 border-t pt-2">
-			<UserMenu name={userName} />
-			<Button
-				href={resolve('/settings')}
-				onclick={onnavigate}
-				variant="ghost"
-				size="icon-sm"
-				aria-label="Settings"
-				class={cn(page.url.pathname.startsWith('/settings') && 'bg-sidebar-accent')}
-			>
-				<SettingsIcon />
-			</Button>
-		</div>
+		<SidebarFooter {userName} {onnavigate} />
 	</div>
 {/snippet}
 
+<ReminderWatcher />
 <div
 	class="min-h-dvh md:grid md:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]"
 	style="--sidebar-w: {sidebarWidth}px"

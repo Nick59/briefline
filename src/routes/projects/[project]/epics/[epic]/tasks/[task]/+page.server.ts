@@ -31,6 +31,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	return {
 		project,
 		task,
+		reminder: await services.reminders.forTask(task.id),
 		selectedSpec: specId ? await services.specs.get(specId) : null,
 		activity: await firstPage((paging) => services.activity.forTask(task.id, paging)),
 		ticketUrl: task.externalRef

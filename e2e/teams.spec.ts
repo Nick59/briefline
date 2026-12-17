@@ -23,7 +23,7 @@ test('an invited person joins a team through the link and loses it when removed'
 	await page.getByRole('button', { name: 'Create team' }).click();
 	await page.waitForURL(/\/teams\/[\w-]+$/);
 	const teamId = page.url().split('/').pop()!;
-	const created = await page.request.post('/api/v1/projects', {
+	const created = await page.request.put('/api/v1/projects', {
 		headers: bearerHeaders(),
 		data: { key, name: `Shared ${label}`, teamId }
 	});

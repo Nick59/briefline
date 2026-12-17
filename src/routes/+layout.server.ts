@@ -13,7 +13,8 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 			activeEpics: [],
 			profile: null,
 			presence: null,
-			inboxCount: 0
+			inboxCount: 0,
+			reminders: []
 		};
 	const profile = await app().profile.get();
 	const teams = await app().users.teams();
@@ -40,6 +41,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 		activeEpics: active ? await app().epics.list(active.id) : [],
 		profile,
 		presence: app().presence.snapshot(),
-		inboxCount: await app().inbox.count(locals.viewer.name)
+		inboxCount: await app().inbox.count(locals.viewer.name),
+		reminders: await app().reminders.list()
 	};
 };

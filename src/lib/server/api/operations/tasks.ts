@@ -41,17 +41,13 @@ export const tasksOperations: Operation[] = [
 		tag: 'Tasks',
 		summary: 'Update a task, or cancel, restore, block and unblock it',
 		description:
-			'cancelled: true drops a task that will not be done: it stays on the board but leaves epic and project progress, and its stage statuses are kept. cancelled: false restores it. A restore is applied before the other changes; stage changes on a cancelled task are refused. blocked: true pauses a task (blockReason says why); while it is blocked every stage change is refused with 409 task_blocked. blocked: false unblocks it and only a person can do that, from the Briefline UI; an agent gets 403.',
+			'Also cancels, restores, blocks and unblocks (`cancelled`, `blocked` with a reason); an agent cannot unblock (403). See how_to overview.',
 		input: updateTaskSchema.extend({
 			task,
 			cancelled: z.boolean().optional(),
-			cancelReason: cancelTaskSchema.shape.reason.describe(
-				'Why the task was dropped; recorded in the activity log and ticket comment. Only with cancelled: true'
-			),
+			cancelReason: cancelTaskSchema.shape.reason,
 			blocked: z.boolean().optional(),
-			blockReason: blockTaskSchema.shape.reason.describe(
-				'Why the task is blocked; recorded in the activity log and shown on the task. Only with blocked: true'
-			)
+			blockReason: blockTaskSchema.shape.reason
 		}),
 		run: async (
 			app,
@@ -93,7 +89,7 @@ export const tasksOperations: Operation[] = [
 		tag: 'Tasks',
 		summary: 'Move a task to todo, in_progress or done in one stage (dev, test, deploy)',
 		description:
-			'This is the main progress signal. A stage can start only once every earlier stage is done (test needs dev, deploy needs dev and test); moving a stage back to todo resets the later stages. A blocked task refuses stage changes (409 task_blocked) until a person unblocks it. It updates the linked tickets when ticket sync is on. When an agent sets in_progress on a task without an assignee, it becomes the assignee (a soft claim). If another agent already holds the task the call still succeeds and the response carries `claimedBy`: back off or coordinate on the task comments.',
+			"The main progress signal. Stage order and blocked tasks are enforced (409 task_blocked); in_progress claims an unassigned task, and `claimedBy` shows another agent's claim.",
 		input: setStageStatusSchema.extend({ task, stage: stageSchema, status: workStatusSchema }),
 		run: async (app, { task, ...input }, { actor }) => {
 			const updated = await app.tasks.setStage(task, input, actor);

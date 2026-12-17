@@ -34,7 +34,7 @@
 		event.preventDefault();
 		busy = true;
 		const outcome = await runOperation<Project>(
-			'create_project',
+			'save_project',
 			{ name, key: effectiveKey, description, teamId: team || undefined },
 			{ success: 'Project created', refresh: false }
 		);

@@ -16,18 +16,14 @@ export const specKindSchema = z.enum(SPEC_KINDS);
 
 export const externalRefSchema = z
 	.object({
-		provider: text(40)
-			.min(1)
-			.describe('Ticket provider id, e.g. github, jira, linear, plane, webhook, dry-run'),
-		key: text(200)
-			.min(1)
-			.describe('Ticket identifier in the provider, e.g. PROJ-12 or owner/repo#42'),
+		provider: text(40).min(1).describe('Provider: github, jira, linear, plane, webhook'),
+		key: text(200).min(1).describe('Ticket id, e.g. PROJ-12 or owner/repo#42'),
 		url: z
 			.url({ protocol: /^https?$/ })
 			.nullable()
 			.optional()
 	})
-	.describe('Link to a ticket in an external system');
+	.describe('Linked external ticket');
 
 const projectKey = z
 	.string()
@@ -81,53 +77,35 @@ export const updateTaskSchema = z
 export const setStageStatusSchema = z.object({
 	stage: stageSchema,
 	status: workStatusSchema,
-	note: text(2000)
-		.optional()
-		.describe('Optional note recorded in the activity log and ticket comment')
+	note: text(2000).optional().describe('Optional note for the activity log')
 });
 
 export const cancelTaskSchema = z.object({
-	reason: text(2000)
-		.optional()
-		.describe('Why the task was dropped; recorded in the activity log and ticket comment')
+	reason: text(2000).optional().describe('Why it was dropped; only with cancelled: true')
 });
 
 export const blockTaskSchema = z.object({
-	reason: text(2000)
-		.optional()
-		.describe('Why the task is blocked; recorded in the activity log and shown on the task')
+	reason: text(2000).optional().describe('Why it is blocked; only with blocked: true')
 });
 
 export const briefSchema = z.object({
-	summary: z.string().describe('Two sentences a product manager understands, no jargon'),
-	whyItMatters: z.string().describe('The user or business reason for this work'),
-	whatChanges: z
-		.array(z.string())
-		.describe('What will be different once this ships, from the user point of view'),
-	acceptance: z.array(z.string()).describe('How a human can check that it is done'),
+	summary: z.string().describe('Two plain sentences'),
+	whyItMatters: z.string().describe('The user or business reason'),
+	whatChanges: z.array(z.string()).describe('What changes for the user'),
+	acceptance: z.array(z.string()).describe('How a human checks it is done'),
 	risks: z.array(z.string()),
-	openQuestions: z.array(z.string()).describe('Decisions a human still needs to make'),
-	glossary: z
-		.array(z.object({ term: z.string(), meaning: z.string() }))
-		.describe('Technical terms used, explained simply'),
-	effort: z.enum(EFFORTS).describe('T-shirt size of the work: S, M, L or XL'),
-	readingMinutes: z
-		.number()
-		.int()
-		.min(0)
-		.describe('Minutes to read the spec, about its word count divided by 200')
+	openQuestions: z.array(z.string()).describe('Decisions a human still has to make'),
+	glossary: z.array(z.object({ term: z.string(), meaning: z.string() })),
+	effort: z.enum(EFFORTS),
+	readingMinutes: z.number().int().min(0)
 });
 
-const optionalBrief = briefSchema
-	.optional()
-	.describe('Plain-language brief of the spec content, written for non-engineers');
+const optionalBrief = briefSchema.optional().describe('Plain-language brief for non-engineers');
 
 const specFields = {
 	title: text(200).min(1),
 	kind: specKindSchema,
-	content: text(200_000).describe(
-		'Markdown content. ```mermaid code blocks are rendered as diagrams.'
-	)
+	content: text(200_000).describe('Markdown; ```mermaid blocks render as diagrams')
 };
 
 export const moveTaskSchema = z.object({
@@ -203,10 +181,10 @@ export const taskCommentSchema = z.object({
 });
 export const attachmentTargetSchema = z
 	.object({
-		type: z.enum(['project', 'task', 'spec']).describe('What the image belongs to'),
+		type: z.enum(['project', 'task', 'spec']),
 		id: z.string().min(1).describe('Project, task or spec id or key')
 	})
-	.describe('Where the image lives; it is deleted together with this project, task or spec');
+	.describe('What the image belongs to');
 export const uploadAttachmentSchema = z.object({
 	target: attachmentTargetSchema,
 	filename: z.string().min(1).max(500).describe('File name, e.g. screenshot.png'),

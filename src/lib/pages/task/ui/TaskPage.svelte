@@ -9,7 +9,14 @@
 	import { resolve } from '$app/paths';
 	import { STAGES } from '#lib/shared/domain/constants.ts';
 	import { taskOverallStatus } from '#lib/shared/domain/progress.ts';
-	import type { Activity, PageView, Project, Spec, TaskDetail } from '#lib/shared/domain/types.ts';
+	import type {
+		Activity,
+		PageView,
+		Project,
+		Spec,
+		TaskDetail,
+		TaskReminder
+	} from '#lib/shared/domain/types.ts';
 	import { formatDate, relativeTime } from '#lib/shared/lib/format.ts';
 	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
@@ -35,9 +42,10 @@
 		selectedSpec: Spec | null;
 		activity: PageView<Activity>;
 		ticketUrl: string | null;
+		reminder: TaskReminder | null;
 	}
 
-	let { project, task, selectedSpec, activity, ticketUrl }: Props = $props();
+	let { project, task, selectedSpec, activity, ticketUrl, reminder }: Props = $props();
 	function scrollToSpecs() {
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		document
@@ -85,7 +93,7 @@
 			{/snippet}
 			{#snippet actions()}
 				<TaskEditMenu {task} {project} epics={page.data.activeEpics} />
-				<TaskActions {task} />
+				<TaskActions {task} {reminder} />
 				<DeleteButton
 					operation="delete_task"
 					input={{ task: task.id }}
