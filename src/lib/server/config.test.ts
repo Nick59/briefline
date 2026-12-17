@@ -31,6 +31,15 @@ describe('readConfig', () => {
 		);
 	});
 
+	it('enables Turnstile only when the site key and the secret are both set', () => {
+		expect(readConfig({ TURNSTILE_SITE_KEY: 'k' }).turnstile).toBeNull();
+		expect(readConfig({ TURNSTILE_SECRET: 's' }).turnstile).toBeNull();
+		expect(readConfig({ TURNSTILE_SITE_KEY: 'k', TURNSTILE_SECRET: 's' }).turnstile).toEqual({
+			siteKey: 'k',
+			secret: 's'
+		});
+	});
+
 	it('uses defaults for an empty env', () => {
 		expect(readConfig({})).toMatchObject({
 			publicUrl: null,

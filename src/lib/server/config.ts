@@ -13,6 +13,7 @@ export interface ServerConfig {
 	seedDemo: boolean;
 	smtp: SmtpConfig | null;
 	oidc: OidcSettings | null;
+	turnstile: { siteKey: string; secret: string } | null;
 	/** Also receives every mail the console fallback prints, as JSON lines. */
 	mailFile: string | null;
 }
@@ -57,6 +58,10 @@ export function readConfig(
 						clientSecret: env.OIDC_CLIENT_SECRET,
 						name: env.OIDC_NAME || null
 					}
+				: null,
+		turnstile:
+			env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET
+				? { siteKey: env.TURNSTILE_SITE_KEY, secret: env.TURNSTILE_SECRET }
 				: null,
 		mailFile: env.BRIEFLINE_MAIL_FILE || null
 	};

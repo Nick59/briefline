@@ -6,4 +6,10 @@
 </script>
 
 <svelte:head><title>Sign in · Briefline</title></svelte:head>
-<LoginPage next={data.next} notice={data.notice} oidc={data.oidc} {form} />
+<LoginPage
+	next={data.next}
+	notice={data.notice}
+	oidc={data.oidc}
+	turnstileSiteKey={data.turnstileSiteKey}
+	{form}
+/>

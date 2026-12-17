@@ -4,16 +4,18 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
+	import { Turnstile } from '#lib/shared/ui/turnstile/index.ts';
 	import { AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
 
 	interface Props {
 		next: string;
 		oidc: string | null;
 		notice: string | null;
+		turnstileSiteKey: string | null;
 		form?: { error?: string; email?: string; sent?: boolean } | null;
 	}
 
-	let { next, notice, oidc, form }: Props = $props();
+	let { next, notice, oidc, turnstileSiteKey, form }: Props = $props();
 
 	const NOTICES: Record<string, string> = {
 		reset: 'Your password has changed. Sign in with the new one.',
@@ -53,6 +55,10 @@
 					aria-invalid={form?.error ? 'true' : undefined}
 				/>
 			</Field>
+			{#if turnstileSiteKey}{#key form}<Turnstile
+						siteKey={turnstileSiteKey}
+						action="login"
+					/>{/key}{/if}
 			{#if form?.error}<p class="text-sm text-danger" role="alert">{form.error}</p>{/if}
 			<Button type="submit">Continue</Button>
 		</form>

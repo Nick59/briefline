@@ -27,6 +27,8 @@ vi.mock('$app/env/private', () => ({
 	SMTP_PORT: undefined,
 	SMTP_USER: undefined,
 	SMTP_PASS: undefined,
+	TURNSTILE_SITE_KEY: undefined,
+	TURNSTILE_SECRET: undefined,
 	OIDC_ISSUER: undefined,
 	OIDC_CLIENT_ID: undefined,
 	OIDC_CLIENT_SECRET: undefined,

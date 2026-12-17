@@ -197,6 +197,7 @@ export function createContainer(
 		users,
 		oidc,
 		oidcName: config.oidc ? (config.oidc.name ?? 'SSO') : null,
+		turnstile: config.turnstile,
 		secrets,
 		teams: new TeamService(deps, identityRepos, planning, projects, mailer, clock),
 		oauth: new OAuthService(
