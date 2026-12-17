@@ -75,7 +75,7 @@
 	{:else}
 		<SpecBrowser
 			id="specs"
-			class="rounded-xl border bg-card p-4"
+			class="rounded-xl border bg-card p-3 sm:p-4"
 			hash="#specs"
 			{specs}
 			{selected}

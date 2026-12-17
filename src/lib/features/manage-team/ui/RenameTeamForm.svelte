@@ -17,8 +17,8 @@
 	}
 </script>
 
-<form class="flex items-end gap-3" onsubmit={submit}>
-	<Field label="Name" for="team-rename" class="flex-1">
+<form class="flex flex-col gap-3 sm:flex-row sm:items-end" onsubmit={submit}>
+	<Field label="Name" for="team-rename" class="min-w-0 flex-1">
 		<Input id="team-rename" bind:value={name} required maxlength={60} />
 	</Field>
 	<Button type="submit" variant="outline" disabled={busy || !name.trim() || name === current}

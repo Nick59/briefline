@@ -67,12 +67,12 @@
 			</div>{/if}
 		<button
 			type="button"
-			class="group absolute inset-0 grid cursor-zoom-in place-items-center transition-colors hover:bg-background/40 focus-visible:bg-background/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none"
+			class="group absolute inset-0 flex cursor-zoom-in items-end justify-end p-3 transition-colors hover:bg-background/40 focus-visible:bg-background/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none pointer-fine:items-center pointer-fine:justify-center"
 			aria-label="Open the whiteboard to edit it"
 			onclick={() => (open = true)}
 		>
 			<span
-				class="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-medium text-card-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+				class="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-medium text-card-foreground shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none pointer-fine:opacity-0"
 			>
 				<MaximizeIcon class="size-4" aria-hidden="true" />Expand
 			</span>

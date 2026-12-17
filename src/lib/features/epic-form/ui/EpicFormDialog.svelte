@@ -78,7 +78,7 @@
 	</Dialog.Trigger>
 	<Dialog.Content class="sm:max-w-2xl">
 		<form class="grid gap-4" onsubmit={submit}>
-			<Dialog.Header>
+			<Dialog.Header class="pr-10">
 				<Dialog.Title>{epic ? 'Edit epic' : 'New epic'}</Dialog.Title>
 				<Dialog.Description>
 					{epic

@@ -22,16 +22,16 @@
 	data-sveltekit-replacestate="true"
 	aria-current={active ? 'true' : undefined}
 	class={cn(
-		'flex flex-col gap-1 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-accent',
+		'flex min-w-0 flex-col gap-1 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
 		active && 'bg-accent'
 	)}
 >
 	<span class="flex items-center gap-2">
 		<SpecKindBadge kind={spec.kind} />
-		<span class="truncate font-medium">{spec.title}</span>
+		<span class="line-clamp-2 min-w-0 font-medium wrap-anywhere">{spec.title}</span>
 	</span>
 	<span class="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-		{#if owner}<span class="font-mono">{owner}</span>{/if}
+		{#if owner}<span class="min-w-0 font-mono wrap-anywhere">{owner}</span>{/if}
 		{#if spec.hasBrief}
 			<span class="inline-flex items-center gap-1 text-brand"
 				><SparklesIcon class="size-3" />Brief ready</span

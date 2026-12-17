@@ -13,18 +13,23 @@ export function useProjectOrder(projects: () => ProjectSummary[]) {
 		pending ? applyMove(projects(), pending.id, pending.beforeId) : projects()
 	);
 
-	async function drop({ id, beforeId, zone, fromZone }: DropEvent) {
-		if (zone !== fromZone) return;
+	async function move(id: string, beforeId: string | null) {
+		if (pending) return;
 		if (planMove(projects(), id, beforeId) === undefined) return;
 		pending = { id, beforeId };
 		await runOperation('move_project', { project: id, beforeProject: beforeId });
 		pending = null;
 	}
 
-	const sortable = new Sortable({ ondrop: drop });
+	const sortable = new Sortable({
+		ondrop: ({ id, beforeId, zone, fromZone }: DropEvent) => {
+			if (zone === fromZone) return move(id, beforeId);
+		}
+	});
 
 	return {
 		sortable,
+		move,
 		get projects() {
 			return ordered;
 		}

@@ -54,8 +54,9 @@
 	}
 </script>
 
-<div class="w-full">
+<div class="flex min-h-0 w-full flex-col">
 	<Input
+		class="shrink-0"
 		bind:value={query}
 		oninput={search}
 		placeholder="Search a task to add"
@@ -64,13 +65,13 @@
 		{@attach (el) => el.focus()}
 	/>
 	{#if hits.length > 0}
-		<ul class="mt-2 max-h-60 overflow-y-auto">
+		<ul class="mt-2 max-h-60 min-h-0 overflow-y-auto overscroll-contain">
 			{#each hits as hit (hit.key)}
 				<li>
 					<Button
 						variant="ghost"
 						size="sm"
-						class="w-full justify-start gap-2"
+						class="w-full justify-start gap-2 pointer-coarse:min-h-10"
 						onclick={() => pin(hit.key)}
 					>
 						<PinIcon />

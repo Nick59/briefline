@@ -111,7 +111,7 @@ async function expectFits(page: Page, testInfo: TestInfo, label: string) {
 	await testInfo.attach(label, { body, contentType: 'image/png' });
 	await writeFile(`test-results/shots/${testInfo.project.name}-${label}.png`, body);
 	// innerWidth grows with overflowing content on mobile emulation, so use the configured width.
-	const vw = testInfo.project.use.viewport!.width;
+	const vw = page.viewportSize()!.width;
 	const problems = await page.evaluate(
 		({ overlays, popups, vw }) => {
 			const out: string[] = [];
@@ -204,7 +204,7 @@ const dialog = (page: Page) => page.getByRole('dialog').last();
 
 async function openNav(page: Page) {
 	const burger = page.getByRole('button', { name: 'Open navigation' });
-	test.skip(!(await burger.isVisible()), 'sidebar is permanent at this width');
+	await expect(burger).toBeVisible();
 	await burger.click();
 	await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
 }
@@ -218,11 +218,11 @@ test.describe('screens', () => {
 		['settings', () => '/settings'],
 		['settings-setup', () => '/settings/setup'],
 		['settings-ticketing', () => '/settings/ticketing'],
-		['docs', () => '/docs'],
+		['connected-apps', () => '/settings/apps'],
+		['teams', () => '/teams'],
 		['project', () => `/projects/${keys.project}`],
 		['project-settings', () => `/projects/${keys.project}/settings`],
 		['epic', () => epicUrl()],
-		['epic-with-spec-selected', () => epicUrl()],
 		['task', () => taskUrl()]
 	];
 	for (const [name, url] of screens) {
@@ -232,10 +232,54 @@ test.describe('screens', () => {
 		});
 	}
 
+	test('full-screen artifact', async ({ page }, testInfo) => {
+		const response = await page.request.post('/api/v1/specs', {
+			headers: bearerHeaders(),
+			data: {
+				project: keys.project,
+				kind: 'artifact',
+				title: 'Preview ' + testInfo.project.name,
+				content: '<p>Preview content</p>'
+			}
+		});
+		expect(response.ok()).toBeTruthy();
+		const { id } = await response.json();
+		await visit(page, '/artifacts/' + id);
+		await expect(page.frameLocator('iframe').getByText('Preview content')).toBeVisible();
+		await expectFits(page, testInfo, 'artifact');
+	});
+
 	test('session detail', async ({ page }, testInfo) => {
+		const response = await page.request.post('/mcp', {
+			headers: bearerHeaders(),
+			data: {
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'initialize',
+				params: {
+					protocolVersion: '2025-06-18',
+					capabilities: {},
+					clientInfo: { name: 'responsive', version: '1' }
+				}
+			}
+		});
+		expect(response.ok()).toBeTruthy();
+		const activity = await page.request.post('/mcp', {
+			headers: { ...bearerHeaders(), 'mcp-session-id': response.headers()['mcp-session-id'] },
+			data: {
+				jsonrpc: '2.0',
+				id: 2,
+				method: 'tools/call',
+				params: {
+					name: 'add_task_comment',
+					arguments: { task: keys.task, body: 'Review the narrow screen layout.' }
+				}
+			}
+		});
+		expect((await activity.json()).result.isError).toBeFalsy();
 		await visit(page, '/sessions');
 		const link = page.locator('main a[href^="/sessions/"]').first();
-		test.skip((await link.count()) === 0, 'no sessions exist in seeded data (MCP-only)');
+		await expect(link).toBeVisible();
 		await link.click();
 		await page.waitForLoadState('networkidle');
 		await expectFits(page, testInfo, 'session-detail');
@@ -248,6 +292,85 @@ test.describe('screens', () => {
 });
 
 test.describe('modals', () => {
+	test('profile values and theme controls fit their cards', async ({ page }) => {
+		await visit(page, '/settings');
+		const theme = page.getByRole('radiogroup', { name: 'Theme' });
+		await theme.getByRole('radio', { name: 'Dark' }).click();
+		await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked();
+		expect(
+			await theme.evaluate(
+				(el) =>
+					el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right &&
+					el.scrollWidth <= el.clientWidth
+			)
+		).toBe(true);
+		const values = page.locator('main dl dd');
+		await expect(values).not.toHaveCount(0);
+		expect(
+			await values.evaluateAll((items) => items.every((el) => el.scrollWidth <= el.clientWidth + 1))
+		).toBe(true);
+	});
+
+	test('team settings and confirmation with a long name', async ({ page }, testInfo) => {
+		await visit(page, '/teams');
+		await page.getByRole('button', { name: 'New team' }).click();
+		const name = 'Team' + 'x'.repeat(46) + testInfo.project.name.slice(0, 10);
+		await dialog(page).getByLabel('Name').fill(name);
+		await dialog(page).getByRole('button', { name: 'Create team' }).click();
+		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+		await expectFits(page, testInfo, 'team-settings');
+		await page.getByRole('button', { name: 'Delete team' }).click();
+		await expect(dialog(page)).toBeVisible();
+		await expectFits(page, testInfo, 'team-confirm');
+		await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect(page).toHaveURL('/teams');
+	});
+
+	test('whiteboard tools and note editor', async ({ page }, testInfo) => {
+		await visit(page, '/');
+		await page.getByRole('button', { name: 'Open the whiteboard to edit it' }).click();
+		await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
+		await expectFits(page, testInfo, 'whiteboard');
+		await page.getByRole('button', { name: 'Add note' }).click();
+		await dialog(page).getByLabel('Note', { exact: true }).fill(LONG_WORD);
+		await expectFits(page, testInfo, 'whiteboard-note');
+		await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+		const viewport = page.viewportSize()!;
+		await page.setViewportSize({ width: viewport.height, height: viewport.width });
+		await page.getByRole('button', { name: 'Search a task to add' }).tap();
+		const search = page.getByRole('search');
+		await search.getByRole('textbox').fill(keys.project);
+		const last = search.getByRole('button').last();
+		await last.scrollIntoViewIfNeeded();
+		await expect(last).toBeInViewport({ ratio: 1 });
+		await page.getByRole('button', { name: 'Stamp', exact: true }).tap();
+		await expect(search).toBeHidden();
+		await expect(page.getByRole('button', { name: 'New stamp' })).toBeVisible();
+		await page.getByRole('button', { name: 'Close the whiteboard' }).click();
+		await expect(dialog(page)).toBeHidden();
+	});
+
+	test('short landscape navigation keeps projects and settings reachable', async ({
+		page
+	}, testInfo) => {
+		const { width, height } = testInfo.project.use.viewport!;
+		await page.setViewportSize({ width: Math.min(height, 1000), height: width });
+		await visit(page, '/');
+		await openNav(page);
+		const nav = page.getByRole('dialog', { name: 'Navigation' });
+		await nav
+			.getByRole('link', { name: /Storefront/ })
+			.first()
+			.tap();
+		await expect(page).toHaveURL(/\/projects\//);
+		await openNav(page);
+		await nav.getByRole('button', { name: 'Reminders' }).tap();
+		await expect(page.getByText('No reminders due')).toBeInViewport();
+		await page.keyboard.press('Escape');
+		await nav.getByRole('link', { name: 'Settings', exact: true }).last().tap();
+		await expect(page).toHaveURL('/settings');
+	});
+
 	test('mobile navigation sheet', async ({ page }, testInfo) => {
 		await visit(page, '/');
 		await openNav(page);
@@ -256,7 +379,9 @@ test.describe('modals', () => {
 
 	test('quick jump', async ({ page }, testInfo) => {
 		await visit(page, '/');
-		await page.keyboard.press('Control+k');
+		if (await page.getByRole('button', { name: 'Open navigation' }).isVisible())
+			await openNav(page);
+		await page.getByRole('button', { name: /Jump to ticket/ }).click();
 		await expect(page.getByRole('combobox', { name: 'Jump to ticket' })).toBeVisible();
 		await page.getByRole('combobox', { name: 'Jump to ticket' }).fill(LONG_WORD);
 		await expectFits(page, testInfo, 'quick-jump');
@@ -452,10 +577,13 @@ test.describe('modals', () => {
 		await page.keyboard.press('Escape');
 
 		await visit(page, taskUrl());
-		const control = page.getByRole('button', { name: /status$/ }).first();
-		if (await control.count()) {
-			await control.click();
-			await expectFits(page, testInfo, 'stage-status-control');
-		}
+		const controls = page.getByRole('radiogroup', { name: /status$/ });
+		await expect(controls).toHaveCount(3);
+		await controls.first().scrollIntoViewIfNeeded();
+		await expectFits(page, testInfo, 'stage-status-control');
+		await page.getByRole('button', { name: 'Remind me', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Custom…' }).tap();
+		await expect(dialog(page).getByLabel('Remind me at')).toBeVisible();
+		await expectFits(page, testInfo, 'custom-reminder');
 	});
 });

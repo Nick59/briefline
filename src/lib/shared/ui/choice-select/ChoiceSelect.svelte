@@ -32,8 +32,10 @@
 		}
 	}
 >
-	<Select.Trigger {id} class={cn('w-full', className)}>
-		<span class={cn(!selected && 'text-muted-foreground')}>{selected?.label ?? placeholder}</span>
+	<Select.Trigger {id} class={cn('w-full max-w-full min-w-0', className)}>
+		<span class={cn('truncate', !selected && 'text-muted-foreground')}
+			>{selected?.label ?? placeholder}</span
+		>
 	</Select.Trigger>
 	<Select.Content>
 		{#each options as option (option.value)}

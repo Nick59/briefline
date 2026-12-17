@@ -77,4 +77,14 @@ test('an invited person joins a team through the link and loses it when removed'
 	await expect(page.getByTestId('member').filter({ hasText: bob.name })).toHaveCount(0);
 	expect((await guest.goto(`/projects/${key}`))?.status()).toBe(404);
 	await context.close();
+
+	// Both team headings and their projects share the short landscape navigation list.
+	await page.setViewportSize({ width: 844, height: 390 });
+	await page.getByRole('button', { name: 'Open navigation' }).tap();
+	const nav = page.getByRole('dialog', { name: 'Navigation' });
+	await nav.getByRole('link', { name: /Storefront/ }).tap();
+	await expect(page).toHaveURL('/projects/SHOP');
+	await page.getByRole('button', { name: 'Open navigation' }).tap();
+	await nav.getByRole('link', { name: new RegExp('Shared ' + label) }).tap();
+	await expect(page).toHaveURL('/projects/' + key);
 });

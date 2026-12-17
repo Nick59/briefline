@@ -79,13 +79,13 @@
 {/if}
 
 {#if diff && previous && selected}
-	<div class="space-y-2">
+	<div class="min-w-0 space-y-2">
 		<p class="text-xs text-muted-foreground">
 			<span class="text-emerald-600 dark:text-emerald-400">+{added}</span>
 			<span class="text-red-600 dark:text-red-400">−{removed}</span>
 		</p>
 		{#if previous.title !== selected.title}
-			<p class="font-mono text-xs">
+			<p class="font-mono text-xs wrap-anywhere">
 				<span class="bg-red-500/15 px-1">- {previous.title}</span>
 				<span class="bg-emerald-500/15 px-1">+ {selected.title}</span>
 			</p>

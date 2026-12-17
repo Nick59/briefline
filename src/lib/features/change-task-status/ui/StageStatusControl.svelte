@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import {
 		STATUS_LABELS,
 		WORK_STATUSES,
@@ -25,7 +26,7 @@
 <div
 	title={disabled ? disabledReason : undefined}
 	class={cn(
-		'flex items-center justify-between gap-3 rounded-lg border p-2 pl-3 transition-colors',
+		'flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2 pl-3 transition-colors',
 		tone.border,
 		tone.soft,
 		'text-foreground'
@@ -35,19 +36,20 @@
 		><StageIcon {stage} />{STAGE_LABELS[stage]}</span
 	>
 	<div
-		class="flex rounded-md bg-muted p-0.5"
+		class="flex max-w-full flex-wrap rounded-md bg-muted p-0.5 max-sm:w-full"
 		role="radiogroup"
 		aria-label="{STAGE_LABELS[stage]} status"
 	>
 		{#each WORK_STATUSES as status (status)}
 			{@const active = task.stages[stage] === status}
-			<button
+			<Button
+				variant="ghost"
 				type="button"
 				role="radio"
 				aria-checked={active}
 				{disabled}
 				class={cn(
-					'flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:pointer-events-none disabled:opacity-60',
+					'h-auto min-h-8 flex-auto gap-1 rounded px-1 py-1 text-xs font-normal sm:gap-1.5 sm:px-2 pointer-coarse:min-h-11',
 					active
 						? cn('bg-card font-medium shadow-xs', toneClasses[statusTone[status]].text)
 						: 'text-muted-foreground hover:text-foreground'
@@ -56,7 +58,7 @@
 			>
 				<StatusIcon {status} size={12} />
 				{STATUS_LABELS[status]}
-			</button>
+			</Button>
 		{/each}
 	</div>
 </div>

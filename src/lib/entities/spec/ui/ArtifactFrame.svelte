@@ -31,7 +31,7 @@
 	<div class="mb-1.5 flex justify-end">
 		<a
 			href={resolve('/artifacts/[spec]', { spec: spec.id })}
-			class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+			class="flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
 		>
 			<Maximize2Icon class="size-3.5" aria-hidden="true" />Full screen
 		</a>
@@ -43,5 +43,5 @@
 	title={spec.title}
 	sandbox="allow-scripts allow-forms"
 	srcdoc={listening ? artifactSrcdoc(spec.content) : undefined}
-	class={cn('w-full bg-white', fill ? 'min-h-0 flex-1' : 'h-[70vh] rounded-lg border')}
+	class={cn('w-full bg-white', fill ? 'min-h-0 flex-1' : 'h-[70dvh] rounded-lg border')}
 ></iframe>

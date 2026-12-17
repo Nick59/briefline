@@ -29,8 +29,8 @@
 	{#if data.editable}
 		<div
 			class={cn(
-				'nodrag absolute top-1 right-1 flex opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-				selected && 'opacity-100'
+				'nodrag pointer-events-none absolute top-1 right-1 flex opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100',
+				selected && 'pointer-events-auto opacity-100'
 			)}
 		>
 			<Button
@@ -43,6 +43,7 @@
 				rel="noopener"
 				variant="ghost"
 				size="icon-xs"
+				class="pointer-coarse:size-8"
 				aria-label="Open {task.key} in a new tab"
 			>
 				<ExternalLinkIcon />
@@ -50,6 +51,7 @@
 			<Button
 				variant="ghost"
 				size="icon-xs"
+				class="pointer-coarse:size-8"
 				aria-label="Remove {task.key} from the board"
 				onclick={() => data.onremove?.(data.item.id)}
 			>

@@ -15,7 +15,7 @@
 	);
 </script>
 
-<div class="space-y-6">
+<div class="space-y-6 wrap-anywhere">
 	<div class="space-y-3">
 		<p class="text-base leading-relaxed text-pretty">{brief.summary}</p>
 		{#if brief.whyItMatters}
@@ -53,7 +53,7 @@
 			<h4 class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
 				Words you may meet
 			</h4>
-			<dl class="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+			<dl class="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
 				{#each brief.glossary as entry (entry.term)}
 					<dt class="font-mono text-xs leading-6 font-medium">{entry.term}</dt>
 					<dd class="text-muted-foreground">{entry.meaning}</dd>

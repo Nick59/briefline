@@ -14,7 +14,7 @@
 </script>
 
 <section class={cn('space-y-3', className)}>
-	<div class="flex min-h-8 items-center justify-between gap-2">
+	<div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
 		<h2 class="flex items-center gap-2 text-sm font-medium text-muted-foreground">
 			{title}
 			{#if count !== undefined}
@@ -22,7 +22,7 @@
 			{/if}
 		</h2>
 		{#if actions}
-			<div class="flex items-center gap-1">{@render actions()}</div>
+			<div class="flex max-w-full min-w-0 flex-wrap items-center gap-1">{@render actions()}</div>
 		{/if}
 	</div>
 	{@render children()}

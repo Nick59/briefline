@@ -89,7 +89,7 @@
 	{#if searching && !board.readOnly}
 		<div
 			role="search"
-			class="nodrag nowheel nopan absolute top-3 left-1/2 z-20 w-96 max-w-[calc(100%-6rem)] -translate-x-1/2 rounded-lg border bg-card p-2 shadow-md"
+			class="nodrag nowheel nopan absolute top-2 left-1/2 z-20 flex max-h-[calc(100%-4.5rem)] w-96 max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-lg border bg-card p-2 shadow-md lg:max-h-[calc(100%-1.5rem)] lg:max-w-[calc(100%-6rem)]"
 		>
 			<PinTaskPicker
 				onpin={(task) => {
@@ -102,12 +102,21 @@
 	{/if}
 	{#if !board.readOnly}
 		<BoardToolbar
-			class="absolute top-1/2 right-3 z-10 -translate-y-1/2"
+			class="absolute inset-x-1 bottom-1 z-10 lg:inset-x-auto lg:top-1/2 lg:right-3 lg:bottom-auto lg:-translate-y-1/2"
 			stamps={board.stamps}
 			removable={board.removable}
 			{searching}
-			bind:paletteOpen
-			onsearch={() => (searching = !searching)}
+			bind:paletteOpen={
+				() => paletteOpen,
+				(open) => {
+					paletteOpen = open;
+					if (open) searching = false;
+				}
+			}
+			onsearch={() => {
+				paletteOpen = false;
+				searching = !searching;
+			}}
 			onnote={() => (writing = true)}
 			onstamp={(stamp) => board.addStamp(stamp, centre())}
 			onsave={(stamp) => board.saveStamp(stamp)}

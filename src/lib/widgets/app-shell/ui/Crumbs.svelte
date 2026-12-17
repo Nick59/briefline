@@ -1,24 +1,21 @@
 <script lang="ts">
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import * as Breadcrumb from '#lib/shared/ui/primitives/breadcrumb/index.ts';
 
 	let { items }: { items: { label: string; href?: string; mono?: boolean }[] } = $props();
 </script>
 
-<nav aria-label="Breadcrumb">
-	<ol class="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+<Breadcrumb.Root aria-label="Breadcrumb">
+	<Breadcrumb.List class="gap-1">
 		{#each items as item, i (i)}
-			<li class="flex items-center gap-1">
-				{#if i > 0}<ChevronRightIcon class="size-3.5 opacity-60" aria-hidden="true" />{/if}
+			{@const style = item.mono ? 'font-mono text-xs' : ''}
+			{#if i > 0}<Breadcrumb.Separator class="opacity-60" />{/if}
+			<Breadcrumb.Item class="max-w-full min-w-0">
 				{#if item.href}
-					<a
-						href={item.href}
-						class="transition-colors hover:text-foreground {item.mono ? 'font-mono text-xs' : ''}"
-						>{item.label}</a
-					>
+					<Breadcrumb.Link href={item.href} class="truncate {style}">{item.label}</Breadcrumb.Link>
 				{:else}
-					<span aria-current="page" class={item.mono ? 'font-mono text-xs' : ''}>{item.label}</span>
+					<Breadcrumb.Page class="truncate {style}">{item.label}</Breadcrumb.Page>
 				{/if}
-			</li>
+			</Breadcrumb.Item>
 		{/each}
-	</ol>
-</nav>
+	</Breadcrumb.List>
+</Breadcrumb.Root>

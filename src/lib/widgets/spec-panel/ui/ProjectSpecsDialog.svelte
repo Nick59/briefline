@@ -40,7 +40,7 @@
 				>Context that applies to every epic: architecture, conventions, product goals.</Dialog.Description
 			>
 		</Dialog.Header>
-		<div class="min-h-0 overflow-y-auto overscroll-contain">
+		<div class="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
 			{#if specs.length === 0}
 				<EmptyState
 					title="No project specs yet"

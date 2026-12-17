@@ -4,6 +4,7 @@
 	import { STATUS_LABELS, type Stage, type WorkStatus } from '#lib/shared/domain/constants.ts';
 	import type { Task } from '#lib/shared/domain/types.ts';
 	import { stageTone } from '#lib/shared/config/tokens/index.ts';
+	import * as Menu from '#lib/shared/ui/primitives/dropdown-menu/index.js';
 	import type { Sortable } from '#lib/shared/lib/dnd/index.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import { StatusIcon } from '#lib/entities/work-status/index.ts';
@@ -18,9 +19,19 @@
 		projectKey: string;
 		epicKey: string;
 		sortable: Sortable;
+		onreorder: (taskId: string, beforeId: string | null) => Promise<void>;
 	}
 
-	let { stage, status, tasks, projectKey, epicKey, sortable, lockReason = null }: Props = $props();
+	let {
+		stage,
+		status,
+		tasks,
+		projectKey,
+		epicKey,
+		sortable,
+		onreorder,
+		lockReason = null
+	}: Props = $props();
 
 	const zone = $derived(`${stage}:${status}`);
 	const refusesDrop = $derived(
@@ -38,7 +49,7 @@
 
 <section
 	class={cn(
-		'relative flex min-h-48 flex-col gap-2 rounded-xl border border-transparent bg-sunken p-2 transition-colors duration-(--duration-fast)',
+		'relative flex min-h-28 min-w-0 flex-col gap-2 rounded-xl border border-transparent bg-sunken p-2 transition-colors duration-(--duration-fast) lg:min-h-48',
 		isTarget && 'border-brand/40 bg-brand/5'
 	)}
 	aria-label="{STATUS_LABELS[status]}: {tasks.length} tasks"
@@ -49,7 +60,7 @@
 		{STATUS_LABELS[status]}
 		<span class="font-mono text-muted-foreground tabular-nums">{tasks.length}</span>
 	</header>
-	{#each tasks as task (task.id)}
+	{#each tasks as task, index (task.id)}
 		{#if dropBefore === task.id}{@render dropLine()}{/if}
 		<TaskCard
 			{task}
@@ -65,7 +76,25 @@
 			{@attach sortable.item(task.id, zone)}
 		>
 			{#snippet actions()}
-				<StageStatusMenu {task} {stage} />
+				<StageStatusMenu {task} {stage}>
+					{#snippet actions()}
+						{#if tasks.length > 1}
+							<Menu.Separator />
+							<Menu.Item
+								disabled={index === 0}
+								onSelect={() => void onreorder(task.id, tasks[index - 1].id)}
+							>
+								Move up
+							</Menu.Item>
+							<Menu.Item
+								disabled={index === tasks.length - 1}
+								onSelect={() => void onreorder(task.id, tasks[index + 2]?.id ?? null)}
+							>
+								Move down
+							</Menu.Item>
+						{/if}
+					{/snippet}
+				</StageStatusMenu>
 			{/snippet}
 		</TaskCard>
 	{:else}
@@ -75,7 +104,7 @@
 				isTarget && 'border-brand/50 text-brand'
 			)}
 		>
-			{lockReason ? 'No tasks' : 'Drop tasks here'}
+			No tasks
 		</p>
 	{/each}
 	{#if tasks.length > 0 && dropBefore === null}{@render dropLine()}{/if}

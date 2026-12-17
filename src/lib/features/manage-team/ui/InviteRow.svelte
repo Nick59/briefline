@@ -22,18 +22,18 @@
 	data-testid="invite"
 >
 	<span
-		class="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium"
+		class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium sm:flex"
 		aria-hidden="true">{invite.email.charAt(0).toUpperCase()}</span
 	>
 	<div class="min-w-0 flex-1">
-		<p class="truncate text-sm font-medium">{invite.email}</p>
+		<p class="text-sm font-medium wrap-anywhere">{invite.email}</p>
 		<p class="text-xs text-muted-foreground">
 			Sent <RelativeTime value={invite.createdAt} /> · expires <RelativeTime
 				value={invite.expiresAt}
 			/>
 		</p>
 	</div>
-	<Badge variant="outline">Pending</Badge>
+	<Badge class="hidden sm:inline-flex" variant="outline">Pending</Badge>
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}

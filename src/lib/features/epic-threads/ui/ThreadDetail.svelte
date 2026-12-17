@@ -71,10 +71,10 @@
 	}
 </script>
 
-<div class="grid gap-4">
-	<div class="flex items-center justify-between gap-2">
+<div class="grid grid-cols-1 gap-4 wrap-anywhere">
+	<div class="flex flex-wrap items-center justify-between gap-2">
 		<Button variant="ghost" size="xs" onclick={onback}><ArrowLeftIcon />All threads</Button>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			<ToneBadge tone={tones[thread.status]}>{thread.status}</ToneBadge>
 			{#if thread.status === 'open'}
 				<Button
@@ -108,7 +108,7 @@
 				/>
 			</div>
 		{/if}
-		<p class="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+		<p class="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
 			{#if !thread.askedBy.agent}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
 			{authorLabel(thread.askedBy)} · <RelativeTime value={thread.createdAt} />
 		</p>
@@ -124,7 +124,7 @@
 						human ? 'border-brand bg-brand/5' : 'border-border bg-muted/40'
 					)}
 				>
-					<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<p class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
 						{#if human}<UserIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
 						<span class="font-medium text-foreground">{authorLabel(message.author)}</span>
 						<RelativeTime value={message.createdAt} />
