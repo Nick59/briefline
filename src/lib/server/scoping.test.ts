@@ -32,6 +32,12 @@ async function setup() {
 		},
 		'Tester'
 	);
+	const artifact = await app.specs.createForProject(
+		'AA',
+		{ title: 'A', kind: 'artifact', content: '<p>secret</p>' },
+		'Tester'
+	);
+	await app.artifacts.set(artifact.id, 'c', 'd', { v: 'secret' });
 	const comment = await app.comments.add('AA-1', { body: 'comment secret' }, 'Tester');
 	const spec = (await app.specs.listForEpic(epic.id))[0];
 	const [question] = await app.questions.add(
@@ -62,6 +68,7 @@ async function setup() {
 		epic,
 		comment,
 		spec,
+		artifact,
 		question,
 		upload,
 		connection,
@@ -134,6 +141,10 @@ const cases = (f: Fixture): Record<string, [Record<string, unknown>, Expectation
 	update_spec: [{ spec: f.spec.id, title: 'x' }, 'not_found'],
 	delete_spec: [{ spec: f.spec.id }, 'not_found'],
 	translate_spec: [{ spec: f.spec.id }, 'not_found'],
+	list_artifact_docs: [{ spec: f.artifact.id, collection: 'c' }, 'not_found'],
+	get_artifact_doc: [{ spec: f.artifact.id, collection: 'c', doc: 'd' }, 'not_found'],
+	set_artifact_doc: [{ spec: f.artifact.id, collection: 'c', doc: 'd', data: 1 }, 'not_found'],
+	delete_artifact_doc: [{ spec: f.artifact.id, collection: 'c', doc: 'd' }, 'not_found'],
 	get_user_profile: [{}, 'neutral'],
 	update_user_profile: [{ role: 'qa', codingLevel: 'none' }, 'neutral'],
 	list_ticket_providers: [{}, 'neutral'],
