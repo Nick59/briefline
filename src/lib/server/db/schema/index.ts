@@ -5,3 +5,4 @@ export * from './activity.ts';
 export * from './oauth.ts';
 export * from './boards.ts';
 export * from './reminders.ts';
+export * from './artifacts.ts';

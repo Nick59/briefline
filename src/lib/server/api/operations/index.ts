@@ -13,6 +13,7 @@ import { commentsOperations } from './comments.ts';
 import { attachmentsOperations } from './attachments.ts';
 import { questionsOperations } from './questions.ts';
 import { specsOperations } from './specs.ts';
+import { artifactsOperations } from './artifacts.ts';
 import { profileOperations } from './profile.ts';
 import { ticketingOperations } from './ticketing.ts';
 
@@ -31,6 +32,7 @@ export const operations: Operation[] = [
 	...attachmentsOperations,
 	...questionsOperations,
 	...specsOperations,
+	...artifactsOperations,
 	...profileOperations,
 	...ticketingOperations
 ];

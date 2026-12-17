@@ -9,7 +9,7 @@ export const specsOperations: Operation[] = [
 		method: 'POST',
 		path: '/specs',
 		tag: 'Specs',
-		summary: 'Attach a markdown spec to a project, epic or task',
+		summary: 'Attach a markdown spec or HTML artifact to a project, epic or task',
 		description:
 			'Send exactly one of project, epic or task. A `brief` is required (how_to specs). Content the user must act on goes in the task description, not a spec.',
 		input: createSpecSchema.extend({
