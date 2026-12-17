@@ -21,6 +21,7 @@
 	import { TaskCard } from '#lib/entities/task/index.ts';
 	import { applyDrop, byPosition, planDrop, type DropPlan } from '../model/drop.ts';
 	import { initialStage } from '../model/initial-stage.ts';
+	import { lockReason } from '../model/lock-reason.ts';
 	import BoardColumn from './BoardColumn.svelte';
 
 	let {
@@ -28,7 +29,7 @@
 		stage = $bindable(untrack(() => initialStage(epic.progress)))
 	}: { epic: EpicDetail; stage?: Stage | 'cancelled' } = $props();
 
-	const locked = $derived((epic.specsRequired && !epic.specsApprovedAt) || epic.openQuestions > 0);
+	const locked = $derived(lockReason(epic));
 
 	/** The last drop, shown right away and replaced by server data once it is saved. */
 	let pending = $state<{ taskId: string; stage: Stage; plan: DropPlan } | null>(null);
@@ -51,8 +52,8 @@
 		if (stage === 'cancelled' && cancelled.length === 0) stage = initialStage(epic.progress);
 	});
 
-	async function drop({ id, zone, beforeId }: DropEvent) {
-		if (locked) return;
+	async function drop({ id, zone, fromZone, beforeId }: DropEvent) {
+		if (locked && zone !== fromZone) return;
 		const [s, status] = zone.split(':') as [Stage, WorkStatus];
 		const plan = planDrop(tasks, id, s, status, beforeId);
 		if (!plan) return;
@@ -111,7 +112,7 @@
 			<div class="grid gap-3 lg:grid-cols-3">
 				{#each columns(s) as column (column.status)}
 					<BoardColumn
-						{locked}
+						lockReason={locked}
 						stage={s}
 						status={column.status}
 						tasks={column.tasks}
@@ -140,7 +141,7 @@
 </Tabs.Root>
 <p class="mt-2 text-xs text-muted-foreground">
 	{#if locked}
-		Dragging is disabled until specs are approved and open threads are resolved.
+		{locked}: cards can only be reordered within their column.
 	{:else}
 		Drag cards to move or reorder them (long-press on touch screens), or use the ··· menu on a card.
 	{/if}
