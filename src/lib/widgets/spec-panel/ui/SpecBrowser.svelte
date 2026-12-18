@@ -39,8 +39,14 @@
 	}
 </script>
 
-<div {id} class={cn('grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]', className)}>
-	<nav class="flex flex-col gap-0.5 lg:border-r lg:pr-3" aria-label="Specs">
+<div
+	{id}
+	class={cn('grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6', className)}
+>
+	<nav
+		class="flex min-w-0 flex-col gap-0.5 max-lg:max-h-64 max-lg:overflow-y-auto max-lg:rounded-md max-lg:border max-lg:p-1 lg:border-r lg:pr-3"
+		aria-label="Specs"
+	>
 		{#each specs as spec (spec.id)}
 			<SpecListItem
 				{spec}

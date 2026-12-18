@@ -1,7 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { operations } from '#lib/server/api/operations/index.ts';
 import { baseUrl } from '#lib/server/runtime.ts';
-import { operationActions } from '#lib/server/http/operation-actions.ts';
 
 export const load: PageServerLoad = ({ url }) => ({
 	origin: baseUrl(url),
@@ -13,5 +12,3 @@ export const load: PageServerLoad = ({ url }) => ({
 		tag
 	}))
 });
-
-export const actions = operationActions;

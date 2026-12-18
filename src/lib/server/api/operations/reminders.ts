@@ -6,8 +6,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const remindersOperations: Operation[] = [
 	defineOperation({
 		name: 'set_task_reminder',
-		method: 'POST',
-		path: '/tasks/{task}/reminder',
 		tag: 'Reminders',
 		summary: 'Set or clear your reminder on a task',
 		description:
@@ -21,8 +19,6 @@ export const remindersOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'list_reminders',
-		method: 'GET',
-		path: '/reminders',
 		tag: 'Reminders',
 		summary: 'List your task reminders',
 		description: 'Your reminders on tasks you can see, soonest first.',

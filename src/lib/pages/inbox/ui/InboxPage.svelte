@@ -52,13 +52,13 @@
 			description="Tasks and threads appear here when an agent changes them."
 		/>
 	{:else}
-		<ul class="grid gap-4">
+		<ul class="grid grid-cols-1 gap-4">
 			{#each items as item (item.key)}
 				<li class="space-y-3 rounded-lg border p-4">
-					<div class="flex items-start justify-between gap-3">
+					<div class="flex flex-col items-start justify-between gap-3 sm:flex-row">
 						<div class="min-w-0 flex-1">
 							<a
-								class="font-medium hover:underline"
+								class="font-medium wrap-anywhere hover:underline"
 								href={item.kind === 'epic'
 									? resolve('/projects/[project]/epics/[epic]', {
 											project: item.projectKey,

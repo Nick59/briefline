@@ -18,7 +18,7 @@
 	const end = $derived(session.endedAt ?? session.lastSeenAt);
 </script>
 
-<div class="space-y-2 text-sm">
+<div class="space-y-2 text-sm wrap-anywhere">
 	<p class="flex flex-wrap items-center gap-x-2 gap-y-1">
 		<BotIcon class="size-4 text-muted-foreground" />
 		<span class="font-medium">{session.actor}</span>

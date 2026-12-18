@@ -20,9 +20,13 @@
 	</Section>
 
 	<Section title="Profile">
-		<div class="flex items-center justify-between gap-4 rounded-xl border bg-card p-5">
+		<div
+			class="flex flex-col items-start justify-between gap-4 rounded-xl border bg-card p-5 sm:flex-row sm:items-center"
+		>
 			{#if profile}
-				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+				<dl
+					class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm wrap-anywhere"
+				>
 					<dt class="text-muted-foreground">Name</dt>
 					<dd>{profile.name}</dd>
 					<dt class="text-muted-foreground">Role</dt>

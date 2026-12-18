@@ -13,7 +13,7 @@ export function useEpicOrder<T extends { id: string }>(epics: () => T[]) {
 			return ordered;
 		},
 		async move(id: string, beforeId: string | null) {
-			if (planMove(epics(), id, beforeId) === undefined) return;
+			if (pending || planMove(epics(), id, beforeId) === undefined) return;
 			pending = { id, beforeId };
 			await runOperation('move_epic', { epic: id, beforeEpic: beforeId });
 			pending = null;

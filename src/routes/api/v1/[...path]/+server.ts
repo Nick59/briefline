@@ -1,10 +1,11 @@
 import type { RequestHandler } from './$types';
 import { actorFrom, execute } from '#lib/server/api/execute.ts';
 import { matchRoute } from '#lib/server/api/router.ts';
+import { currentViewer } from '#lib/server/core/viewer.ts';
 import { errorResponse, readJsonBody } from '#lib/server/http/responses.ts';
 import { app } from '#lib/server/runtime.ts';
 
-const handle: RequestHandler = async ({ request, params, url }) => {
+const handle: RequestHandler = async ({ request, params, url, locals }) => {
 	const match = matchRoute(request.method, `/${params.path}`);
 	if (!match)
 		return errorResponse(
@@ -33,7 +34,8 @@ const handle: RequestHandler = async ({ request, params, url }) => {
 	const input = { ...Object.fromEntries(url.searchParams), ...(body as object), ...match.params };
 	try {
 		const result = await execute(app(), match.op, input, {
-			actor: actorFrom(request.headers, 'api')
+			actor:
+				locals.restAuth === 'session' ? currentViewer().name : actorFrom(request.headers, 'api')
 		});
 		return Response.json(result, { status: match.op.successStatus ?? 200 });
 	} catch (error) {

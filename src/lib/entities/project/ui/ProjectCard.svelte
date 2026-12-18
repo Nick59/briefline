@@ -16,7 +16,7 @@
 
 <article
 	class={cn(
-		'group relative flex items-center gap-3 px-2 py-2.5 transition-colors hover:bg-sunken',
+		'group relative flex min-w-0 items-center gap-2 px-2 py-2.5 transition-colors hover:bg-sunken sm:gap-3',
 		className
 	)}
 	{...rest}
@@ -26,7 +26,7 @@
 	>
 		{project.key.slice(0, 4)}
 	</span>
-	<h3 class="min-w-0 shrink-0 font-medium">
+	<h3 class="min-w-0 truncate font-medium">
 		<a
 			{href}
 			class="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"

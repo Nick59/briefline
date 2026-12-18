@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SESSION_COOKIE } from '../http/principal.ts';
 import { operations } from './operations/index.ts';
 import { pathParams } from './operation.ts';
 
@@ -7,7 +8,7 @@ type JsonSchema = Record<string, unknown> & {
 	required?: string[];
 };
 
-export function inputJsonSchema(schema: z.ZodType): JsonSchema {
+export function toJsonSchema(schema: z.ZodType): JsonSchema {
 	const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema;
 	delete json.$schema;
 	return json;
@@ -24,7 +25,7 @@ function withoutKeys(schema: JsonSchema, keys: string[]): JsonSchema {
 export function buildOpenApi(origin: string) {
 	const paths: Record<string, Record<string, unknown>> = {};
 	for (const op of operations) {
-		const schema = inputJsonSchema(op.input);
+		const schema = toJsonSchema(op.input);
 		const params = pathParams(op.path);
 		const rest = withoutKeys(schema, params);
 		const isQuery = op.method === 'GET' || op.method === 'DELETE';
@@ -49,7 +50,7 @@ export function buildOpenApi(origin: string) {
 				in: 'header',
 				required: false,
 				schema: { type: 'string' },
-				description: 'Who is making the change, e.g. claude-code, codex or cursor'
+				description: 'Agent name in repo:name format for bearer-authenticated requests'
 			}
 		];
 
@@ -66,10 +67,11 @@ export function buildOpenApi(origin: string) {
 			responses: {
 				[String(op.successStatus ?? 200)]: {
 					description: 'Success',
-					content: { 'application/json': {} }
+					content: { 'application/json': op.output ? { schema: toJsonSchema(op.output) } : {} }
 				},
 				'400': { $ref: '#/components/responses/Error' },
 				'401': { $ref: '#/components/responses/Error' },
+				'403': { $ref: '#/components/responses/Error' },
 				'404': { $ref: '#/components/responses/Error' }
 			}
 		};
@@ -81,10 +83,10 @@ export function buildOpenApi(origin: string) {
 			title: 'AI Project Manager API',
 			version: '1.0.0',
 			description:
-				'Projects contain epics; epics contain tasks; tasks move through dev, test and deploy stages. The same operations are exposed as MCP tools at /mcp.'
+				'Projects contain epics, which contain tasks that move through dev, test and deploy stages. An Authorization header selects bearer authentication. The dashboard can use its login session with a same-origin Origin header on writes. MCP tools at /mcp use OAuth.'
 		},
 		servers: [{ url: origin }],
-		security: [{ oauth2: ['mcp'] }, { bearer: [] }],
+		security: [{ oauth2: ['mcp'] }, { bearer: [] }, { sessionCookie: [] }],
 		components: {
 			securitySchemes: {
 				oauth2: {
@@ -104,6 +106,12 @@ export function buildOpenApi(origin: string) {
 					type: 'http',
 					scheme: 'bearer',
 					description: `An OAuth access token issued for ${origin}/mcp`
+				},
+				sessionCookie: {
+					type: 'apiKey',
+					in: 'cookie',
+					name: SESSION_COOKIE,
+					description: 'Dashboard login session. Writes require a same-origin Origin header.'
 				}
 			},
 			responses: {

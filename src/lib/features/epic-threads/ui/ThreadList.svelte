@@ -37,7 +37,7 @@
 				)}
 			>
 				<span class="flex items-start justify-between gap-2">
-					<span class="min-w-0 font-semibold">{shorten(thread.question, 140)}</span>
+					<span class="min-w-0 font-semibold wrap-anywhere">{shorten(thread.question, 140)}</span>
 					<ToneBadge tone={tones[thread.status]}>{thread.status}</ToneBadge>
 				</span>
 				<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

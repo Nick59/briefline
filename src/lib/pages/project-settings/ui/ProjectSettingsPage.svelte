@@ -39,7 +39,7 @@
 
 	<Section title="Danger zone">
 		<div
-			class="flex items-center justify-between gap-4 rounded-xl border border-danger/30 bg-card p-5"
+			class="flex flex-col items-start justify-between gap-4 rounded-xl border border-danger/30 bg-card p-5 sm:flex-row sm:items-center"
 		>
 			<div>
 				<p class="text-sm font-medium">Delete this project</p>

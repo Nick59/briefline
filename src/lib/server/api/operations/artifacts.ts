@@ -9,8 +9,6 @@ const doc = z.object({ spec, collection: artifactNameSchema, doc: artifactNameSc
 export const artifactsOperations: Operation[] = [
 	defineOperation({
 		name: 'list_artifact_docs',
-		method: 'GET',
-		path: '/specs/{spec}/data/{collection}',
 		tag: 'Artifact data',
 		summary: 'List the documents of a collection kept by an HTML artifact',
 		description:
@@ -25,8 +23,6 @@ export const artifactsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_artifact_doc',
-		method: 'GET',
-		path: '/specs/{spec}/data/{collection}/{doc}',
 		tag: 'Artifact data',
 		summary: 'Get one document kept by an HTML artifact',
 		input: doc,
@@ -35,8 +31,6 @@ export const artifactsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'set_artifact_doc',
-		method: 'PUT',
-		path: '/specs/{spec}/data/{collection}/{doc}',
 		tag: 'Artifact data',
 		summary: 'Create or replace a document kept by an HTML artifact',
 		description: 'data is any JSON value, up to 100 KB; an artifact holds at most 2000 documents.',
@@ -46,8 +40,6 @@ export const artifactsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_artifact_doc',
-		method: 'DELETE',
-		path: '/specs/{spec}/data/{collection}/{doc}',
 		tag: 'Artifact data',
 		summary: 'Delete a document kept by an HTML artifact',
 		input: doc,

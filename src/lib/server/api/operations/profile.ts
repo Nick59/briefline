@@ -6,8 +6,6 @@ export const profileOperations: Operation[] = [
 	defineOperation({
 		name: 'get_user_profile',
 		mcp: { excluded: true },
-		method: 'GET',
-		path: '/profile',
 		tag: 'Profile',
 		summary: 'Who the user is and how to write for them',
 		description:
@@ -18,8 +16,6 @@ export const profileOperations: Operation[] = [
 	defineOperation({
 		name: 'update_user_profile',
 		mcp: { hidden: true },
-		method: 'PUT',
-		path: '/profile',
 		tag: 'Profile',
 		summary: 'Set the user profile',
 		description:

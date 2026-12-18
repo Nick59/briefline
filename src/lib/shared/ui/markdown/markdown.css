@@ -219,7 +219,24 @@
 	color: var(--foreground);
 }
 
-@media (hover: none) {
+@media (hover: none), (max-width: 48rem) {
+	.md .md-anchor {
+		position: static;
+		display: inline-block;
+		min-width: 1.5rem;
+		opacity: 1;
+	}
+
+	.md .md-code pre,
+	.md .md-code[data-lang]:not([data-lang='']) pre {
+		padding-top: 2.75rem;
+	}
+
+	.md .md-copy {
+		min-height: 2rem;
+		opacity: 1;
+	}
+
 	.md .md-mermaid-zoom {
 		opacity: 1;
 	}

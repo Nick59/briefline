@@ -40,22 +40,21 @@ export function useEpicNav(
 	);
 	const hasDone = $derived(epicOrder.epics.some(isDone));
 
-	const sortable = new Sortable({
-		ondrop: ({ id, beforeId }) => {
-			if (beforeId !== null) return epicOrder.move(id, beforeId);
-			// An end-of-list drop lands right after the last visible epic, ahead of any hidden ones after it.
-			const lastVisible = visibleEpics.at(-1);
-			const full = epicOrder.epics;
-			const next = lastVisible
-				? full[full.findIndex((e) => e.id === lastVisible.id) + 1]
-				: undefined;
-			return epicOrder.move(id, next?.id ?? null);
-		}
-	});
+	function move(id: string, beforeId: string | null) {
+		if (beforeId !== null) return epicOrder.move(id, beforeId);
+		// An end-of-list drop lands right after the last visible epic, ahead of any hidden ones after it.
+		const lastVisible = visibleEpics.at(-1);
+		const full = epicOrder.epics;
+		const next = lastVisible ? full[full.findIndex((e) => e.id === lastVisible.id) + 1] : undefined;
+		return epicOrder.move(id, next?.id ?? null);
+	}
+
+	const sortable = new Sortable({ ondrop: ({ id, beforeId }) => move(id, beforeId) });
 	const dropBefore = $derived(sortable.active ? sortable.over?.beforeId : undefined);
 
 	return {
 		sortable,
+		move,
 		get epics() {
 			return epicOrder.epics;
 		},

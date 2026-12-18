@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import BanIcon from '@lucide/svelte/icons/ban';
 	import * as Tabs from '#lib/shared/ui/primitives/tabs/index.js';
@@ -18,12 +17,12 @@
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import { StageIcon } from '#lib/entities/work-status/index.ts';
-	import { TaskCard } from '#lib/entities/task/index.ts';
 	import { applyDrop, byPosition, planDrop, type DropPlan } from '../model/drop.ts';
 	import { initialStage } from '../model/initial-stage.ts';
 	import { lockReason } from '../model/lock-reason.ts';
 	import { reachedStage } from '../model/reached-stage.ts';
 	import BoardColumn from './BoardColumn.svelte';
+	import CancelledTasks from './CancelledTasks.svelte';
 
 	let {
 		epic,
@@ -54,10 +53,10 @@
 	});
 
 	async function drop({ id, zone, fromZone, beforeId }: DropEvent) {
-		if (locked && zone !== fromZone) return;
+		if (pending || (locked && zone !== fromZone)) return;
 		const [s, status] = zone.split(':') as [Stage, WorkStatus];
 		const plan = planDrop(
-			tasks.filter((t) => reachedStage(t, s)),
+			tasks.filter((t) => !t.cancelledAt && reachedStage(t, s)),
 			id,
 			s,
 			status,
@@ -87,7 +86,9 @@
 </script>
 
 <Tabs.Root bind:value={stage} class="gap-4">
-	<Tabs.List class="h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0 sm:w-auto">
+	<Tabs.List
+		class="w-full flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:w-auto"
+	>
 		{#each STAGES as s (s)}
 			{@const counts = epic.progress.stages[s]}
 			<Tabs.Trigger
@@ -116,7 +117,7 @@
 	</Tabs.List>
 	{#each STAGES as s (s)}
 		<Tabs.Content value={s}>
-			<div class="grid gap-3 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
 				{#each columns(s) as column (column.status)}
 					<BoardColumn
 						lockReason={locked}
@@ -126,30 +127,24 @@
 						projectKey={epic.project.key}
 						epicKey={epic.key}
 						{sortable}
+						onreorder={(id, beforeId) =>
+							drop({
+								id,
+								fromZone: `${s}:${column.status}`,
+								zone: `${s}:${column.status}`,
+								beforeId
+							})}
 					/>
 				{/each}
 			</div>
 		</Tabs.Content>
 	{/each}
 	<Tabs.Content value="cancelled">
-		<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-			{#each cancelled as task (task.id)}
-				<TaskCard
-					{task}
-					href={resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
-						project: epic.project.key,
-						epic: epic.key,
-						task: task.key
-					})}
-				/>
-			{/each}
-		</div>
+		<CancelledTasks tasks={cancelled} projectKey={epic.project.key} epicKey={epic.key} />
 	</Tabs.Content>
 </Tabs.Root>
-<p class="mt-2 text-xs text-muted-foreground">
-	{#if locked}
-		{locked}: cards can only be reordered within their column.
-	{:else}
-		Drag cards to move or reorder them (long-press on touch screens), or use the ··· menu on a card.
-	{/if}
-</p>
+{#if locked}
+	<p class="mt-2 text-xs text-muted-foreground">
+		{locked}. Cards can be reordered within their column.
+	</p>
+{/if}

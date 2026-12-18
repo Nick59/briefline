@@ -16,13 +16,8 @@
 		((page.data.reminders ?? []) as TaskReminder[]).filter((r) => isDue(r, reminderClock.now))
 	);
 
-	// The root page owns a `run` action on every signed-in route.
 	const dismiss = (reminder: TaskReminder) =>
-		runOperation(
-			'set_task_reminder',
-			{ task: reminder.taskId, remindAt: null },
-			{ action: '/?/run' }
-		);
+		runOperation('set_task_reminder', { task: reminder.taskId, remindAt: null });
 </script>
 
 <Popover.Root>
@@ -45,7 +40,11 @@
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="start" class="w-80 p-2">
+	<Popover.Content
+		align="start"
+		collisionPadding={8}
+		class="max-h-(--bits-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-2"
+	>
 		{#if due.length === 0}
 			<p class="px-2 py-3 text-center text-sm text-muted-foreground">No reminders due</p>
 		{:else}

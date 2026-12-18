@@ -96,7 +96,7 @@
 					{ success: 'Spec saved' }
 				)
 			: await runOperation<Spec>(
-					`add_${owner.type}_spec`,
+					'add_spec',
 					{ [owner.type]: owner.id, ...fields },
 					{ success: 'Spec added', refresh: false }
 				);
@@ -119,13 +119,13 @@
 	</Dialog.Trigger>
 	<Dialog.Content class="sm:max-w-4xl">
 		<form class="grid gap-4" onsubmit={submit}>
-			<Dialog.Header>
+			<Dialog.Header class="pr-10">
 				<Dialog.Title>{spec ? 'Edit spec' : 'Add spec'}</Dialog.Title>
 				<Dialog.Description
 					>Markdown written by you or by an agent. Editing the content clears the human brief.</Dialog.Description
 				>
 			</Dialog.Header>
-			<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
 				<Field label="Title" for="spec-title"
 					><Input id="spec-title" bind:value={title} required maxlength={200} /></Field
 				>
@@ -137,7 +137,7 @@
 					/>
 				</Field>
 			</div>
-			<Tabs.Root bind:value={tab}>
+			<Tabs.Root bind:value={tab} class="min-w-0">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<Tabs.List>
 						<Tabs.Trigger value="write">Write</Tabs.Trigger>

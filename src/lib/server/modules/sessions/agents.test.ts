@@ -6,7 +6,13 @@ import { handleMcpRequest } from '../../mcp/handler.ts';
 import { testApp, type TestApp } from '../../testing/app.ts';
 
 type App = TestApp;
-type Reply = { result: { content: { text: string }[]; isError?: boolean } };
+type Reply = {
+	result: {
+		content: { text: string }[];
+		structuredContent?: Record<string, unknown>;
+		isError?: boolean;
+	};
+};
 
 const rpc = (app: App, actor: string, method: string, params?: object, session?: string | null) =>
 	handleMcpRequest(app, { jsonrpc: '2.0', id: 1, method, params }, actor, session);
@@ -246,12 +252,15 @@ describe('meanwhile', () => {
 		const seen = await call(app, 'claude', a, 'list_projects');
 		expect(seen.result.content).toHaveLength(2);
 		const { meanwhile } = JSON.parse(seen.result.content[1].text);
+		expect(seen.result.structuredContent).toEqual({ items: expect.any(Array), meanwhile });
 		expect(meanwhile.andMore).toBe(0);
 		expect(meanwhile.items).toEqual([
 			expect.objectContaining({ actor: 'codex', message: 'Created project Agents' })
 		]);
 
-		expect((await call(app, 'claude', a, 'list_projects')).result.content).toHaveLength(1);
+		const quiet = await call(app, 'claude', a, 'list_projects');
+		expect(quiet.result.content).toHaveLength(1);
+		expect(quiet.result.structuredContent).not.toHaveProperty('meanwhile');
 		expect((await call(app, 'codex', b, 'list_projects')).result.content).toHaveLength(1);
 	});
 

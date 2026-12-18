@@ -45,7 +45,7 @@
 </script>
 
 <div class="space-y-6">
-	<PageHeader title={epic.title}>
+	<PageHeader title={epic.title} class="wrap-anywhere">
 		{#snippet eyebrow()}
 			<KeyChip value={displayKey(epic)} title={displayKeyTitle(epic)} />
 			<StatusBadge status={epic.progress.status} />
@@ -116,7 +116,7 @@
 	</PageHeader>
 
 	<div
-		class="grid gap-6 rounded-xl border bg-card p-5 md:grid-cols-[auto_1fr_auto] md:items-center"
+		class="grid grid-cols-1 gap-4 rounded-xl border bg-card p-3 sm:gap-6 sm:p-5 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center"
 	>
 		<div class="flex items-center gap-4">
 			<ProgressRing
@@ -134,7 +134,7 @@
 		</div>
 		<StageProgressList progress={epic.progress} />
 		{#if epic.targetDate}
-			<div class="flex items-center gap-2 text-sm md:flex-col md:items-end md:gap-0.5">
+			<div class="flex flex-wrap items-center gap-2 text-sm lg:flex-col lg:items-end lg:gap-0.5">
 				<span class="inline-flex items-center gap-1.5 text-muted-foreground"
 					><CalendarIcon class="size-3.5" />Target</span
 				>

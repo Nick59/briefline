@@ -81,14 +81,14 @@
 						human ? 'border-brand bg-brand/5' : 'border-border bg-muted/40'
 					)}
 				>
-					<div class="flex items-center justify-between gap-2">
-						<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<p class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
 							{#if human}<UserIcon
 									class="size-3"
 								/>{:else if comment.authorKind === 'internal'}<CogIcon
 									class="size-3"
 								/>{:else}<BotIcon class="size-3" />{/if}
-							<span class="font-medium text-foreground"
+							<span class="font-medium wrap-anywhere text-foreground"
 								>{comment.agent ??
 									comment.author?.name ??
 									comment.authorNickname ??
@@ -135,7 +135,7 @@
 							aria-label="Edit comment"
 							onsubmit={() => save(comment)}
 						/>
-						<div class="flex justify-end gap-2">
+						<div class="flex flex-wrap justify-end gap-2">
 							<FormatToolbar view={editEl} class="mr-auto" />
 							<AddImageButton view={editEl} target={imageTarget} />
 							<Button variant="outline" size="sm" onclick={() => (editingId = null)}>Cancel</Button>

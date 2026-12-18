@@ -12,8 +12,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'list_ticket_providers',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/ticketing/providers',
 		tag: 'Ticketing',
 		summary: 'List the external ticketing systems this server can update',
 		input: z.object({}),
@@ -22,8 +20,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'list_ticketing_connections',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/ticketing/connections',
 		tag: 'Ticketing',
 		summary: 'List ticketing connections and the projects synced through each',
 		description:
@@ -34,8 +30,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'get_ticketing_connection',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/ticketing/connections/{connection}',
 		tag: 'Ticketing',
 		summary: 'Get a ticketing connection',
 		input: z.object({ connection }),
@@ -44,8 +38,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'create_ticketing_connection',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/ticketing/connections',
 		tag: 'Ticketing',
 		summary: 'Create a ticketing connection',
 		description:
@@ -57,8 +49,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'update_ticketing_connection',
 		mcp: { hidden: true },
-		method: 'PATCH',
-		path: '/ticketing/connections/{connection}',
 		tag: 'Ticketing',
 		summary: 'Update a ticketing connection',
 		description:
@@ -69,8 +59,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'delete_ticketing_connection',
 		mcp: { hidden: true },
-		method: 'DELETE',
-		path: '/ticketing/connections/{connection}',
 		tag: 'Ticketing',
 		summary: 'Delete a ticketing connection',
 		description: 'Refused while a team uses the connection for its ticketing sync.',
@@ -83,8 +71,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'test_ticketing_connection',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/ticketing/connections/{connection}/test',
 		tag: 'Ticketing',
 		summary: 'Check that the connection can authenticate',
 		description: 'Returns { ok, message }. A failing check is a result, not an error.',
@@ -95,8 +81,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'list_ticketing_states',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/teams/{team}/ticketing/states',
 		tag: 'Ticketing',
 		summary: 'List the states of the external project that statuses can be mapped to',
 		description:
@@ -113,8 +97,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'list_ticketing_projects',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/ticketing/connections/{connection}/projects',
 		tag: 'Ticketing',
 		summary: 'List the projects of the external system behind a connection',
 		description:
@@ -126,8 +108,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'get_team_ticketing',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/teams/{team}/ticketing',
 		tag: 'Ticketing',
 		summary: 'Get the ticketing sync of a team',
 		description:
@@ -138,8 +118,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'configure_team_ticketing',
 		mcp: { excluded: true },
-		method: 'PUT',
-		path: '/teams/{team}/ticketing',
 		tag: 'Ticketing',
 		summary: 'Choose the team ticketing connection, target and status mapping',
 		description:
@@ -150,8 +128,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'clear_team_ticketing',
 		mcp: { excluded: true },
-		method: 'DELETE',
-		path: '/teams/{team}/ticketing',
 		tag: 'Ticketing',
 		summary: 'Disconnect the team from its ticketing system',
 		description: 'Owner only. Linked tickets stay linked but no longer sync.',
@@ -164,8 +140,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'pull_project_tickets',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/projects/{project}/pull',
 		tag: 'Ticketing',
 		summary: 'Pull the linked tickets of a project now',
 		description:
@@ -176,8 +150,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'sync_epic_ticket',
 		mcp: { excluded: true },
-		method: 'POST',
-		path: '/epics/{epic}/sync',
 		tag: 'Ticketing',
 		summary: 'Push the epic status to its linked external ticket now',
 		input: z.object({ epic }),
@@ -186,8 +158,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'list_sync_jobs',
 		mcp: { hidden: true },
-		method: 'GET',
-		path: '/projects/{project}/sync-jobs',
 		tag: 'Ticketing',
 		summary: 'List ticket sync attempts with their result',
 		input: z.object({
@@ -207,8 +177,6 @@ export const ticketingOperations: Operation[] = [
 	defineOperation({
 		name: 'retry_sync_job',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/sync-jobs/{job}/retry',
 		tag: 'Ticketing',
 		summary: 'Retry a failed ticket sync',
 		input: z.object({ job: z.string().min(1) }),

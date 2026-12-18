@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { Container } from '../container.ts';
 import type { Transport } from '../core/events.ts';
 
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+import { apiRoutes, type HttpMethod, type OperationName } from '#lib/shared/domain/api-routes.ts';
 
 export type McpContent =
 	{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
@@ -23,6 +23,8 @@ export interface Operation<S extends z.ZodObject = z.ZodObject> {
 	summary: string;
 	description?: string;
 	input: S;
+	/** Schema of the value `run` returns. */
+	output?: z.ZodType;
 	/** Rules that only apply to MCP tool calls; the REST API and dashboard are unaffected. */
 	mcp?: {
 		/** Hidden from tools/list unless the client connects with ?tools=all; still callable. */
@@ -42,9 +44,13 @@ export interface Operation<S extends z.ZodObject = z.ZodObject> {
 }
 
 export function defineOperation<S extends z.ZodObject>(
-	op: Omit<Operation<S>, 'readOnly'> & { readOnly?: boolean }
+	op: Omit<Operation<S>, 'readOnly' | 'method' | 'path'> & {
+		name: OperationName;
+		readOnly?: boolean;
+	}
 ): Operation {
-	return { readOnly: op.method === 'GET', ...op } as unknown as Operation;
+	const route = apiRoutes[op.name];
+	return { readOnly: route.method === 'GET', ...route, ...op } as unknown as Operation;
 }
 
 export function pathParams(path: string): string[] {

@@ -2,9 +2,10 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { runAs } from '#lib/server/core/viewer.ts';
 import { errorResponse } from '#lib/server/http/responses.ts';
-import { bearerViewer, sessionViewer, unauthorized } from '#lib/server/http/principal.ts';
+import { apiPrincipal, isSafeMethod, sessionViewer } from '#lib/server/http/principal.ts';
 import { baseUrl, startApp } from '#lib/server/runtime.ts';
 
+const isRestEndpoint = (path: string) => path === '/api/v1' || path.startsWith('/api/v1/');
 const isMachineEndpoint = (path: string) => path.startsWith('/api/') || path === '/mcp';
 
 // OAuth clients are programs without a browser session; they authenticate with codes and tokens.
@@ -40,13 +41,16 @@ const respond: Handle = async ({ event, resolve }) => {
 	// The dev server re-evaluates modules without running init again.
 	const app = await startApp();
 	const path = event.url.pathname;
+	// Match the resolved endpoint even when the browser encoded part of its URL.
+	const endpoint = event.route.id ?? path;
 	event.locals.viewer = null;
+	event.locals.restAuth = null;
 
 	// Replaces SvelteKit's own check (kit.csrf.trustedOrigins is '*'), which also rejects the origin-less form posts of OAuth clients.
 	const contentType = event.request.headers.get('content-type');
 	if (
-		!['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
-		!isMachineEndpoint(path) &&
+		!isSafeMethod(event.request.method) &&
+		!isMachineEndpoint(endpoint) &&
 		!OAUTH_CLIENT_PATHS.includes(path) &&
 		(!contentType || FORM_TYPE.test(contentType)) &&
 		event.request.headers.get('origin') !== event.url.origin
@@ -54,7 +58,7 @@ const respond: Handle = async ({ event, resolve }) => {
 		return errorResponse(403, 'forbidden_origin', 'Cross-site form submissions are forbidden');
 	}
 
-	if (!isMachineEndpoint(path)) {
+	if (!isMachineEndpoint(endpoint)) {
 		const viewer = await sessionViewer(app, event.cookies);
 		event.locals.viewer = viewer;
 		if (viewer) return await runAs(viewer, () => resolve(event));
@@ -63,19 +67,11 @@ const respond: Handle = async ({ event, resolve }) => {
 		redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
 
-	// Agents do not send Origin; browsers do. A foreign Origin means another site is calling us.
-	const origin = event.request.headers.get('origin');
-	if (origin && origin !== event.url.origin) {
-		return errorResponse(403, 'forbidden_origin', `Requests from ${origin} are not allowed`);
-	}
-	const self = baseUrl(event.url);
-	const viewer = await bearerViewer(app, event.request.headers, self);
-	if (!viewer) {
-		return unauthorized(
-			self,
-			/^Bearer\s+\S/i.test(event.request.headers.get('authorization') ?? '')
-		);
-	}
+	const rest = isRestEndpoint(endpoint);
+	const principal = await apiPrincipal(app, event, baseUrl(event.url), rest);
+	if (principal instanceof Response) return principal;
+	const { viewer, auth } = principal;
 	event.locals.viewer = viewer;
+	if (rest) event.locals.restAuth = auth;
 	return await runAs(viewer, () => resolve(event));
 };

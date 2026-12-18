@@ -6,8 +6,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const sessionsOperations: Operation[] = [
 	defineOperation({
 		name: 'register_agent',
-		method: 'POST',
-		path: '/agents/register',
 		tag: 'Sessions',
 		summary: 'Name this MCP session as an agent working in a GitHub project',
 		description:
@@ -31,8 +29,6 @@ export const sessionsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_last_session',
-		method: 'GET',
-		path: '/sessions/last',
 		tag: 'Sessions',
 		summary: 'The previous agent session, for context on work already done',
 		description:
@@ -60,8 +56,6 @@ export const sessionsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'set_session_summary',
-		method: 'PUT',
-		path: '/sessions/summary',
 		tag: 'Sessions',
 		summary: 'Write the recap of a session',
 		description:

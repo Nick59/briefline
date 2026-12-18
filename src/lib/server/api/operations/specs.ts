@@ -6,8 +6,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const specsOperations: Operation[] = [
 	defineOperation({
 		name: 'add_spec',
-		method: 'POST',
-		path: '/specs',
 		tag: 'Specs',
 		summary: 'Attach a markdown spec or HTML artifact to a project, epic or task',
 		description:
@@ -29,8 +27,6 @@ export const specsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_spec',
-		method: 'GET',
-		path: '/specs/{spec}',
 		tag: 'Specs',
 		summary: 'Get a spec with its markdown content and human brief',
 		input: z.object({ spec }),
@@ -39,8 +35,6 @@ export const specsOperations: Operation[] = [
 	defineOperation({
 		name: 'list_spec_versions',
 		mcp: { excluded: true },
-		method: 'GET',
-		path: '/specs/{spec}/versions',
 		tag: 'Specs',
 		summary: 'List the versions of a spec, newest first, the current one included',
 		input: z.object({ spec }),
@@ -48,8 +42,6 @@ export const specsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_spec',
-		method: 'PATCH',
-		path: '/specs/{spec}',
 		tag: 'Specs',
 		summary: 'Edit a spec',
 		description:
@@ -60,8 +52,6 @@ export const specsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_spec',
-		method: 'DELETE',
-		path: '/specs/{spec}',
 		tag: 'Specs',
 		summary: 'Delete a spec',
 		input: z.object({ spec }),
@@ -73,8 +63,6 @@ export const specsOperations: Operation[] = [
 	defineOperation({
 		name: 'translate_spec',
 		mcp: { excluded: true },
-		method: 'POST',
-		path: '/specs/{spec}/brief',
 		tag: 'Specs',
 		summary: 'Translate a spec into a plain-language brief for humans',
 		description:
