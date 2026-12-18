@@ -3,7 +3,9 @@ import {
 	type CreateProjectInput,
 	createProjectSchema,
 	moveProjectSchema,
-	updateProjectSchema
+	updateProjectSchema,
+	projectDetailResult,
+	projectListResult
 } from '#lib/shared/domain/schemas.ts';
 import { InvalidInputError } from '../../core/errors.ts';
 import { project, pick } from './shared.ts';
@@ -15,6 +17,7 @@ export const projectsOperations: Operation[] = [
 		tag: 'Projects',
 		summary: 'List projects with their overall progress',
 		input: z.object({}),
+		output: projectListResult,
 		run: (app) => app.projects.list()
 	}),
 	defineOperation({
@@ -30,6 +33,7 @@ export const projectsOperations: Operation[] = [
 				.describe('Only list the epics ready to work on'),
 			archived: z.boolean().optional().describe('List archived epics instead of active ones')
 		}),
+		output: projectDetailResult,
 		run: async (app, { project, ready, archived }) => ({
 			...(await app.projects.get(project)),
 			epics: ready

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { createEpicSchema, moveEpicSchema, updateEpicSchema } from '#lib/shared/domain/schemas.ts';
+import {
+	createEpicSchema,
+	epicDetailResult,
+	moveEpicSchema,
+	updateEpicSchema
+} from '#lib/shared/domain/schemas.ts';
 import { project, epic, pick, BRIEF_REQUIRED } from './shared.ts';
 import { defineOperation, type Operation } from '../operation.ts';
 
@@ -29,6 +34,7 @@ export const epicsOperations: Operation[] = [
 		description:
 			'Question threads carry their replies in `messages`; `openQuestions` counts the open ones; `specsApprovedAt` shows the approval gate.',
 		input: z.object({ epic }),
+		output: epicDetailResult,
 		run: (app, { epic }) => app.epics.detail(epic)
 	}),
 	defineOperation({

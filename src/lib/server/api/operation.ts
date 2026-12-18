@@ -23,6 +23,8 @@ export interface Operation<S extends z.ZodObject = z.ZodObject> {
 	summary: string;
 	description?: string;
 	input: S;
+	/** Schema of the value `run` returns. */
+	output?: z.ZodType;
 	/** Rules that only apply to MCP tool calls; the REST API and dashboard are unaffected. */
 	mcp?: {
 		/** Hidden from tools/list unless the client connects with ?tools=all; still callable. */

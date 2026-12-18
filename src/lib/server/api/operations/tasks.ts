@@ -6,6 +6,7 @@ import {
 	moveTaskSchema,
 	setStageStatusSchema,
 	stageSchema,
+	taskDetailResult,
 	updateTaskSchema,
 	workStatusSchema
 } from '#lib/shared/domain/schemas.ts';
@@ -28,6 +29,7 @@ export const tasksOperations: Operation[] = [
 		tag: 'Tasks',
 		summary: 'Get a task with its epic and specs',
 		input: z.object({ task }),
+		output: taskDetailResult,
 		run: (app, { task }) => app.tasks.detail(task)
 	}),
 	defineOperation({

@@ -1,6 +1,7 @@
+import type { z } from 'zod';
 import type { Container } from '../container.ts';
 import { execute, toFailure } from '../api/execute.ts';
-import { inputJsonSchema } from '../api/openapi.ts';
+import { toJsonSchema } from '../api/openapi.ts';
 import type { McpContent, Operation } from '../api/operation.ts';
 import { codingLevelPhrase, roleLabel } from '#lib/shared/domain/profile-guidance.ts';
 import { operations, operationsByName } from '../api/operations/index.ts';
@@ -60,9 +61,21 @@ export function compactSchema(node: unknown, inItems = false): unknown {
 }
 
 function toolInputSchema(op: Operation) {
-	const schema = compactSchema(inputJsonSchema(op.input)) as ReturnType<typeof inputJsonSchema>;
+	const schema = compactSchema(toJsonSchema(op.input)) as ReturnType<typeof toJsonSchema>;
 	const required = [...new Set([...(schema.required ?? []), ...(op.mcp?.required ?? [])])];
 	return required.length ? { ...schema, required } : schema;
+}
+
+function toolOutputSchema(output: z.ZodType) {
+	const schema = compactSchema(toJsonSchema(output)) as ReturnType<typeof toJsonSchema>;
+	const meanwhile = { type: 'object', description: 'What others changed since your last call' };
+	if (schema.type !== 'array')
+		return { ...schema, properties: { ...schema.properties, meanwhile } };
+	return {
+		type: 'object',
+		properties: { items: schema, meanwhile },
+		required: ['items']
+	};
 }
 
 function tools(options: McpOptions) {
@@ -72,6 +85,7 @@ function tools(options: McpOptions) {
 			name: op.name,
 			description: [op.summary, op.description].filter(Boolean).join('\n'),
 			inputSchema: toolInputSchema(op),
+			...(op.output && { outputSchema: toolOutputSchema(op.output) }),
 			annotations: {
 				readOnlyHint: op.readOnly,
 				destructiveHint: op.method === 'DELETE',
@@ -148,8 +162,12 @@ async function dispatch(
 							(await app.sessions.actorOf(sessionId)) ?? actor
 						)
 					: null;
-			if (meanwhile)
-				called.result?.content.push({ type: 'text', text: JSON.stringify({ meanwhile }, null, 2) });
+			if (meanwhile && called.result) {
+				called.result.content.push({ type: 'text', text: JSON.stringify({ meanwhile }, null, 2) });
+				// Claude Code drops the text blocks of a result that has structuredContent.
+				if ('structuredContent' in called.result)
+					called.result.structuredContent = { ...called.result.structuredContent, meanwhile };
+			}
 			return reply(called);
 		}
 		default:

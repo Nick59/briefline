@@ -8,7 +8,7 @@ type JsonSchema = Record<string, unknown> & {
 	required?: string[];
 };
 
-export function inputJsonSchema(schema: z.ZodType): JsonSchema {
+export function toJsonSchema(schema: z.ZodType): JsonSchema {
 	const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema;
 	delete json.$schema;
 	return json;
@@ -25,7 +25,7 @@ function withoutKeys(schema: JsonSchema, keys: string[]): JsonSchema {
 export function buildOpenApi(origin: string) {
 	const paths: Record<string, Record<string, unknown>> = {};
 	for (const op of operations) {
-		const schema = inputJsonSchema(op.input);
+		const schema = toJsonSchema(op.input);
 		const params = pathParams(op.path);
 		const rest = withoutKeys(schema, params);
 		const isQuery = op.method === 'GET' || op.method === 'DELETE';
@@ -67,7 +67,7 @@ export function buildOpenApi(origin: string) {
 			responses: {
 				[String(op.successStatus ?? 200)]: {
 					description: 'Success',
-					content: { 'application/json': {} }
+					content: { 'application/json': op.output ? { schema: toJsonSchema(op.output) } : {} }
 				},
 				'400': { $ref: '#/components/responses/Error' },
 				'401': { $ref: '#/components/responses/Error' },
