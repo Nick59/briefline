@@ -8,8 +8,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const attachmentsOperations: Operation[] = [
 	defineOperation({
 		name: 'upload_attachment',
-		method: 'POST',
-		path: '/attachments',
 		tag: 'Attachments',
 		summary: 'Upload an image and get markdown to embed it',
 		description:
@@ -21,8 +19,6 @@ export const attachmentsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'list_attachments',
-		method: 'GET',
-		path: '/attachments',
 		tag: 'Attachments',
 		summary: 'List the images uploaded to a project, task or spec',
 		description:
@@ -49,8 +45,6 @@ export const attachmentsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_attachment',
-		method: 'GET',
-		path: '/attachments/{attachment}',
 		tag: 'Attachments',
 		summary: 'Get an uploaded image',
 		description: 'Over MCP returns the image itself; ids come from list_attachments.',
@@ -83,8 +77,6 @@ export const attachmentsOperations: Operation[] = [
 	defineOperation({
 		name: 'delete_attachment',
 		mcp: { excluded: true },
-		method: 'DELETE',
-		path: '/attachments/{attachment}',
 		tag: 'Attachments',
 		summary: 'Delete an uploaded image',
 		description: 'Markdown that still points at the image will show a broken image.',

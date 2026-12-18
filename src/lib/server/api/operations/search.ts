@@ -4,8 +4,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const searchOperations: Operation[] = [
 	defineOperation({
 		name: 'find_tickets',
-		method: 'GET',
-		path: '/tickets/search',
 		tag: 'Search',
 		summary: 'Find tasks, epics and projects by key, linked ticket number or title',
 		description:

@@ -99,7 +99,7 @@ Anyone else gets a new account with its own team.
 Briefline works with any MCP client. Connect it once per agent, with `X-Actor` set to `repo:name` (any other value
 is ignored). Authentication is OAuth 2.1: the first use opens your browser to sign in and approve the client, and the
 agent then acts as you, with access to all your teams' projects. Revoke a client under **Settings, Connected apps**.
-`/mcp` and `/api/v1` accept OAuth access tokens only, never the login cookie. Examples use `http://localhost:5173/mcp`; in Docker, use
+`/mcp` requires an OAuth access token. Examples use `http://localhost:5173/mcp`. In Docker, use
 `http://briefline.localhost/mcp` (or your `BRIEFLINE_DOMAIN`). The in-app page **API & MCP** (`/docs`) shows the same
 snippets with your server's address filled in.
 
@@ -206,15 +206,23 @@ Claude Code reads `CLAUDE.md` rather than `AGENTS.md`, so make `CLAUDE.md` conta
 **REST:** `GET /api/v1` lists every operation, and `GET /api/v1/openapi.json` describes them in OpenAPI 3.1.
 The in-app page **API & MCP** (`/docs`) shows the same list with copy-paste examples.
 
+Agents send an OAuth access token issued for `/mcp` in the `Authorization: Bearer` header. The dashboard uses its
+`briefline_session` login cookie. The presence of an `Authorization` header selects bearer authentication. REST
+requests authenticated by a cookie require a same-origin `Origin` header on writes and are attributed to the
+signed-in person. `POST /api/v1/specs/{spec}/viewed` requires a dashboard session and records that a person opened
+the spec.
+
 ```bash
 # Plan a whole epic in one call
-curl -X POST localhost:5173/api/v1/projects/SHOP/epics -H 'content-type: application/json' -H 'x-actor: my-agent' -d '{
+curl -X POST localhost:5173/api/v1/projects/SHOP/epics \
+  -H "authorization: Bearer $ACCESS_TOKEN" -H 'content-type: application/json' -H 'x-actor: shop:my-agent' -d '{
   "title": "Search v2",
   "tasks": [{ "title": "Search endpoint", "specs": [{ "title": "API spec", "content": "# ..." }] }]
 }'
 
 # Report progress (move_task also reorders: {"stage":"dev","status":"done","beforeTask":"SHOP-3"})
-curl -X PUT localhost:5173/api/v1/tasks/SHOP-7/stages/dev -H 'content-type: application/json' -d '{"status":"done","note":"Merged #128"}'
+curl -X PUT localhost:5173/api/v1/tasks/SHOP-7/stages/dev \
+  -H "authorization: Bearer $ACCESS_TOKEN" -H 'content-type: application/json' -d '{"status":"done","note":"Merged #128"}'
 ```
 
 Cancelling: `update_task` with `cancelled: true` (`PATCH /api/v1/tasks/{task}`, optional `cancelReason`) keeps a task on the board but leaves it out of epic, project and ticket progress; its stage statuses are kept and stage changes are refused until `cancelled: false` restores it.
@@ -371,10 +379,10 @@ lib/shared/    domain (types, zod schemas, progress math), config/tokens, ui (sh
 lib/server/    Backend (server-only): db, modules/<domain>/{repository,service}, api, mcp, http
 ```
 
-**One operations catalog** (`src/lib/server/api/operations/`) defines every operation once — name, HTTP route,
-zod input, handler. The REST router (`/api/v1/[...path]`), the MCP tools, the OpenAPI document and the dashboard all
-run through it, so validation and business rules are identical for humans and agents. The dashboard calls operations
-through a single form action (`run`, see `shared/lib/run-operation.ts`).
+The shared route map (`src/lib/shared/domain/api-routes.ts`) defines each operation's name, HTTP method and path.
+The server catalog (`src/lib/server/api/operations/`) adds the Zod input and handler used by REST and MCP. OpenAPI
+is generated from the catalog. The dashboard's `runOperation` helper builds requests from the shared map and calls
+the same REST endpoints, so validation and business rules are shared by humans and agents.
 
 Services emit **domain events**; the activity log and ticket sync subscribe to them.
 

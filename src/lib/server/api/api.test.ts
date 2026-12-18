@@ -1,3 +1,4 @@
+import { apiRoutes } from '#lib/shared/domain/api-routes.ts';
 import { describe, expect, it } from 'vitest';
 import { newTeammate, testApp, type TestApp } from '../testing/app.ts';
 import { currentViewer, runAs } from '../core/viewer.ts';
@@ -9,6 +10,10 @@ import { execute } from './execute.ts';
 import { one } from '../db/connection.ts';
 
 describe('router', () => {
+	it('implements every dashboard route exactly once', () => {
+		expect(operations.map((op) => op.name).sort()).toEqual(Object.keys(apiRoutes).sort());
+	});
+
 	it('matches operations and reports allowed methods', () => {
 		const match = matchRoute('PUT', '/tasks/PMA-1/stages/dev');
 		expect(match && 'op' in match && [match.op.name, match.params]).toEqual([

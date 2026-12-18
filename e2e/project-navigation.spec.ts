@@ -13,7 +13,9 @@ test('create a project from Sessions using the navigation sheet', async ({ page 
 	await dialog.getByLabel('Name').fill(name);
 	await dialog.getByLabel('Key').fill(key);
 	const submitted = page.waitForResponse(
-		(response) => response.request().method() === 'POST' && response.url().endsWith('?/run')
+		(response) =>
+			response.request().method() === 'PUT' &&
+			new URL(response.url()).pathname === '/api/v1/projects'
 	);
 	await dialog.getByRole('button', { name: 'Create project' }).tap();
 	const response = await submitted;

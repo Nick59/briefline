@@ -41,7 +41,7 @@
 		const outcome = await runOperation<Project>(
 			'save_project',
 			{ name, key: effectiveKey, description, teamId: team || undefined },
-			{ action: '/?/run', success: 'Project created', refresh: false }
+			{ success: 'Project created', refresh: false }
 		);
 		busy = false;
 		if (outcome.ok) {

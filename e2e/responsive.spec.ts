@@ -449,6 +449,20 @@ test.describe('modals', () => {
 			.click();
 		await expect(dialog(page).getByRole('tab', { name: 'Write' })).toBeVisible();
 		await expectFits(page, testInfo, 'project-spec-new');
+		await dialog(page).getByLabel('Title').fill('Mobile project spec');
+		const submitted = page.waitForResponse(
+			(response) =>
+				response.request().method() === 'POST' && response.url() === BASE_URL + '/api/v1/specs'
+		);
+		await dialog(page).getByRole('button', { name: 'Add spec', exact: true }).click();
+		const response = await submitted;
+		expect(response.status()).toBe(201);
+		const { id } = await response.json();
+		try {
+			await expect(page).toHaveURL((url) => url.searchParams.get('spec') === id);
+		} finally {
+			await page.request.delete('/api/v1/specs/' + id, { headers: bearerHeaders() });
+		}
 	});
 
 	test('spec editor new, edit, preview and read mode', async ({ page }, testInfo) => {

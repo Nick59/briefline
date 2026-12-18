@@ -11,7 +11,7 @@ export default async function globalSetup(_config: FullConfig) {
 	const page = await context.newPage();
 	await register(page, USER);
 	await context.storageState({ path: STATE_FILE });
-	// API seeding uses a bearer from the real OAuth flow; the cookie is ignored on /api and /mcp.
+	// Seed through OAuth so the tests also exercise the external client path.
 	const tokens = await connectApp(page, 'E2E setup');
 	await mkdir(DATA_DIR, { recursive: true });
 	await writeFile(TOKEN_FILE, JSON.stringify(tokens));

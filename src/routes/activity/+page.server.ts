@@ -2,7 +2,6 @@ import type { PageServerLoad } from './$types';
 import { ACTIVITY_WHO, type ActivityWho } from '#lib/shared/domain/actors.ts';
 import { app } from '#lib/server/runtime.ts';
 import { loadPage } from '#lib/server/http/pagination.ts';
-import { operationActions } from '#lib/server/http/operation-actions.ts';
 
 const ACTIVITY_PAGE_SIZE = 50;
 
@@ -24,5 +23,3 @@ export const load: PageServerLoad = async ({ url }) => {
 		)
 	};
 };
-
-export const actions = operationActions;

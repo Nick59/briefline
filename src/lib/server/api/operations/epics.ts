@@ -6,8 +6,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const epicsOperations: Operation[] = [
 	defineOperation({
 		name: 'create_epic',
-		method: 'POST',
-		path: '/projects/{project}/epics',
 		tag: 'Epics',
 		summary: 'Create an epic, optionally with its full plan',
 		description:
@@ -26,8 +24,6 @@ export const epicsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_epic',
-		method: 'GET',
-		path: '/epics/{epic}',
 		tag: 'Epics',
 		summary: 'Get an epic with its tasks, specs, questions and progress',
 		description:
@@ -37,8 +33,6 @@ export const epicsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_epic',
-		method: 'PATCH',
-		path: '/epics/{epic}',
 		tag: 'Epics',
 		summary: 'Update an epic, including its linked external ticket',
 		description:
@@ -48,8 +42,6 @@ export const epicsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'archive_done_epics',
-		method: 'POST',
-		path: '/projects/{project}/epics/archive-done',
 		tag: 'Epics',
 		summary: 'Archive every completed epic of a project',
 		input: z.object({ project }),
@@ -59,8 +51,6 @@ export const epicsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'approve_epic_specs',
-		method: 'POST',
-		path: '/epics/{epic}/specs/approve',
 		tag: 'Epics',
 		summary: 'Approve the specs of an epic',
 		description:
@@ -71,8 +61,6 @@ export const epicsOperations: Operation[] = [
 	defineOperation({
 		name: 'move_epic',
 		mcp: { excluded: true },
-		method: 'POST',
-		path: '/epics/{epic}/move',
 		tag: 'Epics',
 		summary: 'Reorder epics: place an epic before another one of the same project, or last',
 		description:
@@ -82,8 +70,6 @@ export const epicsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_epic',
-		method: 'DELETE',
-		path: '/epics/{epic}',
 		tag: 'Epics',
 		summary: 'Delete an epic with its tasks and specs',
 		input: z.object({ epic }),

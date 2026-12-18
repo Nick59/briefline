@@ -5,8 +5,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const inboxOperations: Operation[] = [
 	defineOperation({
 		name: 'get_inbox',
-		method: 'GET',
-		path: '/inbox',
 		tag: 'Inbox',
 		summary: 'Tasks and epics that others changed since you last acknowledged them',
 		description:
@@ -16,8 +14,6 @@ export const inboxOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'ack_inbox',
-		method: 'POST',
-		path: '/inbox/ack',
 		tag: 'Inbox',
 		summary: 'Acknowledge inbox items once handled',
 		description:
@@ -37,8 +33,6 @@ export const inboxOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'mark_inbox_seen',
-		method: 'POST',
-		path: '/inbox/seen',
 		tag: 'Inbox',
 		summary: 'Mark inbox items seen by the person',
 		description:

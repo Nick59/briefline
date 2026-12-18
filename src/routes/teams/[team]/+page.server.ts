@@ -2,7 +2,6 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { formFailure } from '#lib/server/http/form-action.ts';
 import { orHttpError } from '#lib/server/http/load.ts';
-import { operationActions } from '#lib/server/http/operation-actions.ts';
 import { app, baseUrl } from '#lib/server/runtime.ts';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -17,7 +16,6 @@ export const load: PageServerLoad = async ({ params }) => {
 
 // Membership is managed here and nowhere else: these are not API operations, so an OAuth token cannot reach them.
 export const actions: Actions = {
-	...operationActions,
 	rename: async ({ params, request }) => {
 		try {
 			await app().teams.rename(params.team, String((await request.formData()).get('name') ?? ''));

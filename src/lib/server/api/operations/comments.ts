@@ -6,8 +6,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const commentsOperations: Operation[] = [
 	defineOperation({
 		name: 'add_task_comment',
-		method: 'POST',
-		path: '/tasks/{task}/comments',
 		tag: 'Comments',
 		summary: 'Comment on a task',
 		description:
@@ -18,8 +16,6 @@ export const commentsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_task_comment',
-		method: 'PATCH',
-		path: '/task-comments/{comment}',
 		tag: 'Comments',
 		summary: 'Edit a task comment',
 		description:
@@ -30,8 +26,6 @@ export const commentsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_task_comment',
-		method: 'DELETE',
-		path: '/task-comments/{comment}',
 		tag: 'Comments',
 		summary: 'Delete a task comment',
 		description:

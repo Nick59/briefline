@@ -145,10 +145,11 @@ curl -X PUT ${origin}/api/v1/tasks/SHOP-3/stages/dev \\
   -d '{"status":"done","note":"Merged in #128"}'
 \`\`\`
 
-- \`ACCESS_TOKEN\` is an OAuth access token for \`${origin}/mcp\`, issued to the person it acts for. A cookie is not accepted here.
+- \`ACCESS_TOKEN\` is an OAuth access token for \`${origin}/mcp\`, issued to the person it acts for. An \`Authorization\` header selects bearer authentication.
+- The signed-in dashboard uses its \`briefline_session\` cookie for REST requests. Session writes require a same-origin \`Origin\` header and are attributed to the signed-in person.
 - OpenAPI 3.1: [\`/api/v1/openapi.json\`](${origin}/api/v1/openapi.json)
 - Ids and keys are interchangeable: \`SHOP\`, \`SHOP-E1\` and \`SHOP-12\` work wherever an id is expected.
-- Send \`X-Actor\` as \`repo:name\` so the activity log and ticket comments show which agent made the change. Any other value is ignored.
+- On bearer-authenticated requests, send \`X-Actor\` as \`repo:name\` so the activity log and ticket comments show which agent made the change.
 - Upload an image with \`upload_attachment\` (\`POST /api/v1/attachments\`, base64 \`data\`) and paste the returned \`markdown\` (\`![name](/attachments/<id>)\`) into a spec, task description or comment. PNG, JPEG, GIF or WebP, up to 10 MB. To see an image, MCP agents call \`list_attachments\` then \`get_attachment\` (\`GET /api/v1/attachments/<id>\` returns base64 \`data\`).
 - Errors are JSON: \`{ "error": { "code", "message", "issues" } }\`.
 

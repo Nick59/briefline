@@ -3,7 +3,6 @@ import type { PageServerLoad } from './$types';
 import { app } from '#lib/server/runtime.ts';
 import { orHttpError } from '#lib/server/http/load.ts';
 import { firstPage } from '#lib/server/http/pagination.ts';
-import { operationActions } from '#lib/server/http/operation-actions.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const services = app();
@@ -39,5 +38,3 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			: null
 	};
 };
-
-export const actions = operationActions;

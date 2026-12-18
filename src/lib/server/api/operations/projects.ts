@@ -12,8 +12,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const projectsOperations: Operation[] = [
 	defineOperation({
 		name: 'list_projects',
-		method: 'GET',
-		path: '/projects',
 		tag: 'Projects',
 		summary: 'List projects with their overall progress',
 		input: z.object({}),
@@ -21,8 +19,6 @@ export const projectsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_project',
-		method: 'GET',
-		path: '/projects/{project}',
 		tag: 'Projects',
 		summary: 'Get a project with its epics and specs',
 		description: "ready: true lists only the epics you can start, in the user's order.",
@@ -44,8 +40,6 @@ export const projectsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'save_project',
-		method: 'PUT',
-		path: '/projects',
 		tag: 'Projects',
 		summary: 'Create a project, or update one',
 		description:
@@ -65,8 +59,6 @@ export const projectsOperations: Operation[] = [
 	defineOperation({
 		name: 'move_project',
 		mcp: { hidden: true },
-		method: 'POST',
-		path: '/projects/{project}/move',
 		tag: 'Projects',
 		summary: 'Reorder projects: place a project before another one, or last',
 		description:
@@ -77,8 +69,6 @@ export const projectsOperations: Operation[] = [
 	defineOperation({
 		name: 'delete_project',
 		mcp: { hidden: true },
-		method: 'DELETE',
-		path: '/projects/{project}',
 		tag: 'Projects',
 		summary: 'Delete a project and everything in it',
 		input: z.object({ project }),

@@ -96,7 +96,7 @@
 					{ success: 'Spec saved' }
 				)
 			: await runOperation<Spec>(
-					`add_${owner.type}_spec`,
+					'add_spec',
 					{ [owner.type]: owner.id, ...fields },
 					{ success: 'Spec added', refresh: false }
 				);

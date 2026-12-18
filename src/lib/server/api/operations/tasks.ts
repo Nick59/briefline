@@ -17,8 +17,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const tasksOperations: Operation[] = [
 	defineOperation({
 		name: 'create_task',
-		method: 'POST',
-		path: '/epics/{epic}/tasks',
 		tag: 'Tasks',
 		summary: 'Create a task in an epic',
 		input: createTaskSchema.extend({ epic }),
@@ -27,8 +25,6 @@ export const tasksOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'get_task',
-		method: 'GET',
-		path: '/tasks/{task}',
 		tag: 'Tasks',
 		summary: 'Get a task with its epic and specs',
 		input: z.object({ task }),
@@ -36,8 +32,6 @@ export const tasksOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_task',
-		method: 'PATCH',
-		path: '/tasks/{task}',
 		tag: 'Tasks',
 		summary: 'Update a task, or cancel, restore, block and unblock it',
 		description:
@@ -84,8 +78,6 @@ export const tasksOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'set_task_stage_status',
-		method: 'PUT',
-		path: '/tasks/{task}/stages/{stage}',
 		tag: 'Tasks',
 		summary: 'Move a task to todo, in_progress or done in one stage (dev, test, deploy)',
 		description:
@@ -99,8 +91,6 @@ export const tasksOperations: Operation[] = [
 	defineOperation({
 		name: 'move_task',
 		mcp: { excluded: true },
-		method: 'POST',
-		path: '/tasks/{task}/move',
 		tag: 'Tasks',
 		summary: 'Move a task on the board: change a stage status and/or reorder it',
 		description:
@@ -110,8 +100,6 @@ export const tasksOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_task',
-		method: 'DELETE',
-		path: '/tasks/{task}',
 		tag: 'Tasks',
 		summary: 'Delete a task and its specs',
 		input: z.object({ task }),

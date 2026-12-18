@@ -50,7 +50,7 @@
 	};
 
 	async function run(
-		op: string,
+		op: 'reply_to_question' | 'update_question',
 		input: Record<string, unknown>,
 		{ clear = false, done = false } = {}
 	) {
