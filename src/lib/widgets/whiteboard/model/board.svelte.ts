@@ -63,7 +63,11 @@ export class BoardModel {
 		);
 	}
 
-	async #changeStamps(op: string, { label, color }: StampSpec, next: StampSpec[]) {
+	async #changeStamps(
+		op: 'save_board_stamp' | 'forget_board_stamp',
+		{ label, color }: StampSpec,
+		next: StampSpec[]
+	) {
 		const before = this.savedStamps;
 		this.savedStamps = next;
 		const result = await runOperation(op, { label, color }, { refresh: false });
@@ -125,7 +129,11 @@ export class BoardModel {
 		return this.#change('remove_board_item', { item }, false);
 	}
 
-	async #change(op: string, input: Record<string, unknown>, withBoard = true) {
+	async #change(
+		op: 'add_board_item' | 'clean_board' | 'update_board_item' | 'remove_board_item',
+		input: Record<string, unknown>,
+		withBoard = true
+	) {
 		const board = this.selected;
 		const result = await runOperation(op, withBoard ? { ...input, board } : input, {
 			refresh: false

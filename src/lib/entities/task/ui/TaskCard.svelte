@@ -36,7 +36,7 @@
 	{...rest}
 >
 	<div class="mb-1.5 flex items-center justify-between gap-2">
-		<div class="flex items-center gap-2">
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<KeyChip value={displayKey(task)} title={displayKeyTitle(task)} />
 			<TaskStageStrip stages={task.stages} size={12} />
 			{#if task.cancelledAt}
@@ -46,11 +46,14 @@
 			{/if}
 		</div>
 		{#if actions}
-			<div class="relative z-10 flex items-center">{@render actions()}</div>
+			<div class="relative z-10 flex shrink-0 items-center">{@render actions()}</div>
 		{/if}
 	</div>
 	<h3
-		class={cn('text-sm leading-snug font-medium text-pretty', task.cancelledAt && 'line-through')}
+		class={cn(
+			'text-sm leading-snug font-medium text-pretty wrap-anywhere',
+			task.cancelledAt && 'line-through'
+		)}
 	>
 		<a
 			{href}
@@ -61,12 +64,15 @@
 		</a>
 	</h3>
 	{#if task.summary}
-		<p class="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.summary}</p>
+		<p class="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{task.summary}</p>
 	{/if}
 	<div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
 		<PriorityBadge priority={task.priority} />
 		{#if task.assignee}
-			<span class="inline-flex items-center gap-1"><UserIcon class="size-3" />{task.assignee}</span>
+			<span class="inline-flex min-w-0 items-center gap-1"
+				><UserIcon class="size-3 shrink-0" /><span class="wrap-anywhere">{task.assignee}</span
+				></span
+			>
 		{/if}
 		{#if task.commentCount > 0}
 			<span

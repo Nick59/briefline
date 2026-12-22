@@ -176,7 +176,7 @@ test.describe('accounts', () => {
 		expect((await page.goto('/projects/SHOP'))?.status()).toBe(404);
 		expect((await page.request.get('/projects/SHOP/events')).status()).toBe(404);
 		expect((await page.request.get('/attachments/does-not-matter')).status()).toBe(404);
-		expect((await page.request.get('/quick-jump?query=SHOP')).status()).toBe(200);
-		expect(await (await page.request.get('/quick-jump?query=SHOP')).json()).toEqual([]);
+		expect((await page.request.get('/api/v1/tickets/search?query=SHOP')).status()).toBe(200);
+		expect(await (await page.request.get('/api/v1/tickets/search?query=SHOP')).json()).toEqual([]);
 	});
 });

@@ -11,6 +11,7 @@
 	import { relativeTime } from '#lib/shared/lib/format.ts';
 	import { PRESENCE_SHOWN } from '#lib/shared/lib/live-activity/presence.ts';
 	import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
+	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { cn } from '#lib/shared/lib/utils.ts';
 
 	let { onnavigate }: { onnavigate?: () => void } = $props();
@@ -62,26 +63,30 @@
 					>{` · ${online} online`}</span
 				>{/if}
 		</p>
-		<button
+		<Button
+			variant="ghost"
+			size="icon-sm"
 			type="button"
 			onclick={toggleCollapsed}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? 'Expand agents panel' : 'Collapse agents panel'}
 			title={collapsed ? 'Expand' : 'Collapse'}
-			class="relative z-10 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+			class="relative z-10 text-muted-foreground max-lg:size-9"
 		>
 			<ChevronDownIcon class={cn('size-3.5 transition-transform', collapsed && '-rotate-90')} />
-		</button>
-		<button
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon-sm"
 			type="button"
 			onclick={() => live.toggleMuted()}
 			aria-pressed={live.muted}
 			aria-label={live.muted ? 'Unmute notifications' : 'Mute notifications'}
 			title={live.muted ? 'Notifications muted' : 'Mute notifications'}
-			class="relative z-10 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+			class="relative z-10 text-muted-foreground max-lg:size-9"
 		>
 			{#if live.muted}<BellOffIcon class="size-3.5" />{:else}<BellIcon class="size-3.5" />{/if}
-		</button>
+		</Button>
 	</div>
 
 	{#if !collapsed}
@@ -122,7 +127,9 @@
 
 		{#if latest}
 			<p class="mt-1 text-muted-foreground">
-				<span class="line-clamp-2">{actorLabel(latest.actor)} · {liveLabel(latest)}</span>
+				<span class="line-clamp-2 wrap-anywhere"
+					>{actorLabel(latest.actor)} · {liveLabel(latest)}</span
+				>
 				<span class="tabular-nums">{ago(latest.at)}</span>
 			</p>
 			{#if previous.length}

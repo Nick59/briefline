@@ -1,3 +1,4 @@
+import { apiRoutes } from '#lib/shared/domain/api-routes.ts';
 import { describe, expect, it } from 'vitest';
 import { newTeammate, testApp, type TestApp } from '../testing/app.ts';
 import { currentViewer, runAs } from '../core/viewer.ts';
@@ -9,6 +10,10 @@ import { execute } from './execute.ts';
 import { one } from '../db/connection.ts';
 
 describe('router', () => {
+	it('implements every dashboard route exactly once', () => {
+		expect(operations.map((op) => op.name).sort()).toEqual(Object.keys(apiRoutes).sort());
+	});
+
 	it('matches operations and reports allowed methods', () => {
 		const match = matchRoute('PUT', '/tasks/PMA-1/stages/dev');
 		expect(match && 'op' in match && [match.op.name, match.params]).toEqual([
@@ -27,6 +32,18 @@ describe('openapi', () => {
 			Object.values(methods).map((m) => (m as { operationId: string }).operationId)
 		);
 		expect(ids.sort()).toEqual(operations.map((o) => o.name).sort());
+	});
+
+	it('describes the success response of operations with an output schema', () => {
+		const { paths } = buildOpenApi('http://localhost') as {
+			paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+		};
+		const schemaOf = (path: string) =>
+			(paths[path].get.responses['200'] as { content: Record<string, { schema?: object }> })
+				.content['application/json'].schema;
+		expect(schemaOf('/api/v1/tasks/{task}')).toMatchObject({ type: 'object' });
+		expect(schemaOf('/api/v1/projects')).toMatchObject({ type: 'array' });
+		expect(schemaOf('/api/v1/agents')).toBeUndefined();
 	});
 });
 
@@ -63,7 +80,7 @@ describe('mcp', () => {
 	});
 
 	describe('tool list', () => {
-		type Tool = { name: string; description: string; inputSchema: object };
+		type Tool = { name: string; description: string; inputSchema: object; outputSchema?: object };
 		const list = async (allTools?: boolean) => {
 			const { app } = await testApp();
 			return (await call(app, 'tools/list', undefined, 1, { allTools })).result.tools as Tool[];
@@ -136,9 +153,25 @@ describe('mcp', () => {
 		});
 
 		it('stays within the size budget', async () => {
-			expect(JSON.stringify(await list()).length, 'tools/list grew past budget').toBeLessThan(
-				31000
-			);
+			const tools = (await list()).map(({ outputSchema: _, ...tool }) => tool);
+			expect(JSON.stringify(tools).length, 'tools/list grew past budget').toBeLessThan(31000);
+			const outputs = (await list()).map((tool) => tool.outputSchema);
+			expect(JSON.stringify(outputs).length, 'output schemas grew past budget').toBeLessThan(18500);
+		});
+
+		it('declares an output schema only on the four planning reads', async () => {
+			const withOutput = (await list(true)).filter((tool) => tool.outputSchema);
+			expect(withOutput.map((tool) => tool.name).sort()).toEqual([
+				'get_epic',
+				'get_project',
+				'get_task',
+				'list_projects'
+			]);
+			for (const tool of withOutput) expect(tool.outputSchema).toMatchObject({ type: 'object' });
+			expect(withOutput.find((t) => t.name === 'list_projects')?.outputSchema).toMatchObject({
+				properties: { items: { type: 'array' }, meanwhile: { type: 'object' } },
+				required: ['items']
+			});
 		});
 	});
 

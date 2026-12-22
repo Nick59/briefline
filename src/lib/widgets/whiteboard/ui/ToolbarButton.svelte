@@ -21,7 +21,7 @@
 				variant="ghost"
 				size="icon-sm"
 				aria-label={label}
-				class={cn('nodrag nowheel nopan', className)}
+				class={cn('nodrag nowheel nopan size-10 lg:pointer-fine:size-7', className)}
 			>
 				<Icon />
 			</Button>

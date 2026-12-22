@@ -65,8 +65,6 @@ function addBoardItem(app: Container, input: AddItem) {
 export const boardsOperations: Operation[] = [
 	defineOperation({
 		name: 'get_board',
-		method: 'GET',
-		path: '/board',
 		tag: 'Boards',
 		summary: 'Read a whiteboard',
 		description:
@@ -76,8 +74,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'add_board_item',
-		method: 'POST',
-		path: '/board/items',
 		tag: 'Boards',
 		summary: 'Add an item to a whiteboard',
 		description:
@@ -88,8 +84,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'save_board_stamp',
-		method: 'POST',
-		path: '/board/saved-stamps',
 		tag: 'Boards',
 		summary: 'Save a stamp in your palette',
 		description:
@@ -103,8 +97,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'forget_board_stamp',
-		method: 'POST',
-		path: '/board/saved-stamps/forget',
 		tag: 'Boards',
 		summary: 'Remove a stamp from your palette',
 		description:
@@ -118,8 +110,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'save_board_view',
-		method: 'POST',
-		path: '/board/view',
 		tag: 'Boards',
 		summary: 'Remember where you left a whiteboard',
 		description: 'Stores your pan (`x`, `y`) and `zoom` of a board; it reopens there.',
@@ -132,8 +122,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'clean_board',
-		method: 'POST',
-		path: '/board/clean',
 		tag: 'Boards',
 		summary: 'Start an empty whiteboard version',
 		description: 'Starts an empty version; the old one stays read-only.',
@@ -143,8 +131,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_board_item',
-		method: 'PATCH',
-		path: '/board/items/{item}',
 		tag: 'Boards',
 		summary: 'Edit a board item',
 		description:
@@ -154,8 +140,6 @@ export const boardsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'remove_board_item',
-		method: 'DELETE',
-		path: '/board/items/{item}',
 		tag: 'Boards',
 		summary: 'Remove an item from a whiteboard',
 		description: 'Unpins a task or deletes a note or stamp.',

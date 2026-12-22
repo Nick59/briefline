@@ -27,8 +27,13 @@
 	);
 </script>
 
-<div class="flex items-center gap-2">
-	<ChoiceSelect class="w-48" {options} value={String(shown)} onchange={(v) => onview(Number(v))} />
+<div class="flex min-w-0 flex-wrap items-center gap-2">
+	<ChoiceSelect
+		class="w-auto max-w-full min-w-0 flex-1 sm:w-48 sm:flex-none"
+		{options}
+		value={String(shown)}
+		onchange={(v) => onview(Number(v))}
+	/>
 	<ConfirmAction
 		title="Clean board"
 		description="Start an empty board? The current one is kept as version {board.current} and stays viewable."

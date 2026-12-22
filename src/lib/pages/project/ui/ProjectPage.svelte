@@ -66,7 +66,7 @@
 	</EpicFormDialog>
 {/snippet}
 
-<div class="space-y-8">
+<div class="min-w-0 space-y-8">
 	<PageHeader title={project.name}>
 		{#snippet titleAddon()}
 			{#if pullStatus}<TicketPullStatus projectId={project.id} initial={pullStatus} />{/if}
@@ -78,7 +78,7 @@
 				>{/if}
 		{/snippet}
 		{#snippet description()}
-			{project.description}
+			<div class="wrap-anywhere">{project.description}</div>
 			<div class="mt-3">
 				<ProjectSpecsDialog projectId={project.id} {specs} selected={selectedSpec} />
 			</div>
@@ -118,7 +118,7 @@
 		</div>
 	{/if}
 
-	<div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+	<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<Section title="Epics" count={epics.length}>
 			{#if epics.length === 0}
 				<EmptyState
@@ -158,7 +158,7 @@
 				</details>
 			{/if}
 		</Section>
-		<div class="space-y-8">
+		<div class="min-w-0 space-y-8">
 			<ActivityFeed
 				items={activity.items}
 				page={activity.page}

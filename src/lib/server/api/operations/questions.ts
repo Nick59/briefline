@@ -12,8 +12,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const questionsOperations: Operation[] = [
 	defineOperation({
 		name: 'add_epic_questions',
-		method: 'POST',
-		path: '/epics/{epic}/questions',
 		tag: 'Questions',
 		summary: 'Ask one or more questions on an epic',
 		description:
@@ -24,8 +22,6 @@ export const questionsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'reply_to_question',
-		method: 'POST',
-		path: '/questions/{question}/replies',
 		tag: 'Questions',
 		summary: 'Reply in a question thread',
 		description:
@@ -37,8 +33,6 @@ export const questionsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'update_question',
-		method: 'PATCH',
-		path: '/questions/{question}',
 		tag: 'Questions',
 		summary: 'Edit a question, and answer, ignore or reopen it',
 		description:
@@ -67,8 +61,6 @@ export const questionsOperations: Operation[] = [
 	}),
 	defineOperation({
 		name: 'delete_question',
-		method: 'DELETE',
-		path: '/questions/{question}',
 		tag: 'Questions',
 		summary: 'Delete a question',
 		input: z.object({ question }),

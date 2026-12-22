@@ -7,6 +7,7 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			viewer: Viewer | null;
+			restAuth: 'session' | 'bearer' | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

@@ -1,4 +1,5 @@
-import type { HttpMethod, Operation } from './operation.ts';
+import type { HttpMethod } from '#lib/shared/domain/api-routes.ts';
+import type { Operation } from './operation.ts';
 import { operations } from './operations/index.ts';
 
 interface Route {

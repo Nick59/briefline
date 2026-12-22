@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { displayKey } from '#lib/shared/domain/display-key.ts';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import * as DropdownMenu from '#lib/shared/ui/primitives/dropdown-menu/index.js';
@@ -15,7 +16,13 @@
 	import { StatusIcon } from '#lib/entities/work-status/index.ts';
 	import { moveTask } from '../model/move-task.ts';
 
-	let { task, stage }: { task: Task; stage?: Stage } = $props();
+	interface Props {
+		task: Task;
+		stage?: Stage;
+		actions?: Snippet;
+	}
+
+	let { task, stage, actions }: Props = $props();
 	const stages = $derived(stage ? [stage] : STAGES);
 </script>
 
@@ -27,7 +34,7 @@
 				variant="ghost"
 				size="icon-xs"
 				aria-label="Change status of {displayKey(task)}"
-				class="opacity-60 group-hover:opacity-100"
+				class="size-10 sm:pointer-fine:size-7"
 			>
 				<EllipsisIcon />
 			</Button>
@@ -50,5 +57,6 @@
 				{/each}
 			</DropdownMenu.Group>
 		{/each}
+		{@render actions?.()}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

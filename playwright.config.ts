@@ -26,6 +26,7 @@ export default defineConfig({
 		storageState: STATE_FILE
 	},
 	projects: [
+		{ name: 'compact', use: chromium(320, 568), testMatch: /responsive\.spec\.ts/ },
 		{ name: 'mobile', use: chromium(360, 740) },
 		{ name: 'phone', use: chromium(390, 844) },
 		{ name: 'tablet', use: { ...chromium(768, 1024) } }

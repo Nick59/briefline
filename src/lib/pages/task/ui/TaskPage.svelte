@@ -59,8 +59,9 @@
 
 <div class="space-y-10">
 	<div class="space-y-4">
-		<Button href={epicHref} variant="ghost" size="xs" class="-ml-2"
-			><ArrowLeftIcon />{displayKey(task.epic)} · {task.epic.title}</Button
+		<Button href={epicHref} variant="ghost" size="xs" class="-ml-2 max-w-full"
+			><ArrowLeftIcon /><span class="truncate">{displayKey(task.epic)} · {task.epic.title}</span
+			></Button
 		>
 		<Crumbs
 			items={[
@@ -69,7 +70,7 @@
 				{ label: displayKey(task), mono: true }
 			]}
 		/>
-		<PageHeader title={task.title}>
+		<PageHeader title={task.title} class="wrap-anywhere">
 			{#snippet eyebrow()}
 				<KeyChip value={displayKey(task)} title={displayKeyTitle(task)} />
 				{#if task.cancelledAt}
@@ -81,8 +82,8 @@
 						>{/if}
 				{/if}
 				<PriorityBadge priority={task.priority} />
-				{#if task.assignee}<span class="inline-flex items-center gap-1 text-xs"
-						><UserIcon class="size-3" />{task.assignee}</span
+				{#if task.assignee}<span class="inline-flex min-w-0 items-center gap-1 text-xs"
+						><UserIcon class="size-3 shrink-0" /><span>{task.assignee}</span></span
 					>{/if}
 				{#if task.specs.length > 0}
 					<Button variant="outline" size="xs" onclick={scrollToSpecs}
@@ -109,7 +110,7 @@
 				class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
 			>
 				<HandIcon class="mt-0.5 size-4 shrink-0" />
-				<p>
+				<p class="min-w-0 wrap-anywhere">
 					<span class="font-medium"
 						>Blocked by {authorLabel(task.blockedBy)}
 						{relativeTime(task.blockedAt)}{task.blockReason ? ':' : '.'}</span
@@ -126,7 +127,7 @@
 				This task is cancelled and not counted in progress. Restore it to change its stages.
 			</p>
 		{/if}
-		<div class="grid gap-2 lg:grid-cols-3">
+		<div class="grid grid-cols-1 gap-2 xl:grid-cols-3">
 			{#each STAGES as stage (stage)}
 				<StageStatusControl
 					{task}
@@ -142,20 +143,18 @@
 
 	{#if task.description || task.summary}
 		<Section title="Description">
-			<div class="rounded-xl border bg-card p-5">
+			<div class="rounded-xl border bg-card p-3 sm:p-5">
 				<MarkdownViewer source={task.description || task.summary} />
 			</div>
 		</Section>
 	{/if}
 
-	<div id="task-specs" class="scroll-mt-4">
+	<div id="task-specs" class="scroll-mt-16 lg:scroll-mt-4">
 		<SpecPanel specs={task.specs} selected={selectedSpec} owner={{ type: 'task', id: task.id }} />
 	</div>
 
-	<div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
-		<div class="min-w-0 space-y-10">
-			<TaskComments taskId={task.id} comments={task.comments} />
-		</div>
+	<div class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+		<TaskComments taskId={task.id} comments={task.comments} />
 		<ActivityFeed
 			items={activity.items}
 			page={activity.page}

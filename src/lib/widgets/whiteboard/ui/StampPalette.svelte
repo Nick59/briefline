@@ -54,7 +54,7 @@
 					<Button
 						variant="ghost"
 						size="icon-xs"
-						class="opacity-0 group-focus-within/stamp:opacity-100 group-hover/stamp:opacity-100"
+						class="size-9 group-focus-within/stamp:opacity-100 group-hover/stamp:opacity-100 pointer-fine:opacity-0 sm:pointer-fine:size-6"
 						aria-label="Forget the {stamp.label} stamp"
 						onclick={() => onforget(stamp)}
 					>

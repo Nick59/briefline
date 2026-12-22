@@ -14,8 +14,13 @@
 	let { title, description, children, footer, class: className }: Props = $props();
 </script>
 
-<div class="grid min-h-dvh place-items-center px-4">
-	<div class={cn('grid w-full max-w-sm gap-4 rounded-xl border bg-card p-6', className)}>
+<div class="grid min-h-dvh grid-cols-1 place-items-center p-4">
+	<div
+		class={cn(
+			'grid w-full max-w-sm grid-cols-1 gap-4 rounded-xl border bg-card p-6 wrap-anywhere',
+			className
+		)}
+	>
 		<div class="space-y-1">
 			<div class="mb-5"><Brand /></div>
 			<h1 class="text-lg font-semibold">{title}</h1>

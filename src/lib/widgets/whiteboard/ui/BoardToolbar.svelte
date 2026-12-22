@@ -47,14 +47,22 @@
 </script>
 
 <Tooltip.Provider delayDuration={300}>
-	<div class={cn('flex items-start gap-2', className)}>
+	<div class={cn('flex flex-col items-center gap-2 lg:flex-row lg:items-start', className)}>
 		{#if paletteOpen}
-			<StampPalette id={paletteId} {stamps} {removable} onplace={onstamp} {onsave} {onforget} />
+			<StampPalette
+				class="max-h-[35dvh] lg:max-h-[60dvh]"
+				id={paletteId}
+				{stamps}
+				{removable}
+				onplace={onstamp}
+				{onsave}
+				{onforget}
+			/>
 		{/if}
 		<div
 			role="group"
 			aria-label="Whiteboard tools"
-			class="flex flex-col gap-1 rounded-lg border bg-card p-1 shadow-md"
+			class="flex max-w-full flex-wrap justify-center gap-0.5 rounded-lg border bg-card p-1 shadow-md lg:flex-col lg:flex-nowrap lg:gap-1"
 		>
 			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={onnote} />
 			<ToolbarButton
@@ -70,7 +78,7 @@
 				aria-controls={paletteOpen ? paletteId : undefined}
 				onclick={() => (paletteOpen = !paletteOpen)}
 			/>
-			<div class="mx-1 h-px bg-border" aria-hidden="true"></div>
+			<div class="my-1 w-px bg-border lg:mx-1 lg:my-0 lg:h-px lg:w-auto" aria-hidden="true"></div>
 			<ToolbarButton label="Zoom in" icon={ZoomInIcon} onclick={onzoomin} />
 			<ToolbarButton label="Zoom out" icon={ZoomOutIcon} onclick={onzoomout} />
 			<ToolbarButton label="Center all cards" icon={ScanIcon} onclick={onfit} />

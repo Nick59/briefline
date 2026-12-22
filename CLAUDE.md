@@ -60,8 +60,10 @@ The server is cut into slices. Each slice owns its tables:
 
 - Operations live in `api/operations/<domain>.ts`, one file per domain, gathered in `index.ts`.
   Never put two domains in one file.
-- Routes stay thin. A `+page.server.ts` calls `app().<service>` or `operationActions` and contains
-  no business rule and no SQL.
+- Define each operation's HTTP method and path in `shared/domain/api-routes.ts`. The dashboard and
+  server catalog both use this map.
+- Routes stay thin. A `+page.server.ts` delegates to `app().<service>`. Keep business rules in
+  services and SQL in repositories.
 - Membership management (teams, invites) stays out of the operations catalog on purpose, so an
   OAuth token cannot reach it. Keep it in form actions.
 - Errors are `core/errors.ts` classes (`NotFoundError`, `ConflictError`, `ForbiddenError`,
@@ -82,6 +84,9 @@ The server is cut into slices. Each slice owns its tables:
   stored.
 - After the first auth step, an email comes from a token or the sealed cookie, never from a form
   field or an API payload. An invite is accepted only by the account whose email it was sent to.
+- REST accepts OAuth bearer credentials or a browser session. An `Authorization` header selects
+  bearer authentication. Session writes require a matching `Origin` and use the signed-in person
+  as the actor. MCP requires OAuth.
 - Every redirect built from user input goes through `safeNext`.
 - A URL stored from user input is rendered as `href` only after a scheme check (`http:` or
   `https:` only).
@@ -100,8 +105,8 @@ Layers, from lowest to highest: `shared` → `entities` → `features` → `widg
 2. Client code never imports `#lib/server`.
 3. Import a slice through its `index.ts`, never through its inner files.
 4. **No `fetch()` in a component.** Put data access in `model/*.ts`, or in `model/*.svelte.ts` when
-   it holds runes state. Form actions go through the existing `postAction` or `runOperation`
-   helpers.
+   it holds runes state. Use `postAction` for form actions and `runOperation` for REST
+   operations.
    **check:** `grep -rn "fetch(" src/lib --include=*.svelte`
 5. Use the house components before native widgets or new ones: `shared/ui/primitives` (shadcn),
    `Field`, `ConfirmAction`, `EmptyState`, `RelativeTime`, `PageHeader`, `PasswordInput`.
@@ -154,8 +159,9 @@ rejected.
   lint rule). A lower-layer component receives an already resolved `href`.
 - Load data in `+page.server.ts` and pass it down as props. A page component (`src/lib/pages`)
   receives data as props, and a route file only renders it.
-- Mutations go through form actions (`use:enhance`, `postAction`) or `runOperation`. After a
-  mutation, refresh with `invalidateAll()` rather than patching local copies of server data.
+- Call catalog operations with `runOperation`, which uses REST and refreshes page data after a
+  successful mutation by default. Use form actions (`use:enhance`, `postAction`) for dashboard forms
+  outside the operations catalog.
 - Use `<svelte:head><title>… · Briefline</title></svelte:head>` in every route `+page.svelte`.
 - Keep server-only code in `$lib/server` or `*.server.ts`, never in a universal `+page.ts`.
 

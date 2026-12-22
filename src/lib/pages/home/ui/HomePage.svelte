@@ -6,6 +6,7 @@
 	import type { Activity, Board, PageView, ProjectSummary } from '#lib/shared/domain/types.ts';
 	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
+	import { ReorderMenu } from '#lib/shared/ui/reorder-menu/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
 	import { ProjectCard } from '#lib/entities/project/index.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
@@ -58,7 +59,7 @@
 			{:else}
 				<div class="divide-y divide-border border-y" {@attach sortable.zone(PROJECT_ZONE)}>
 					{#each order.projects as project, index (project.id)}
-						<div class="relative">
+						<div class="relative flex min-w-0 items-center">
 							{#if dropBefore === project.id}{@render dropBar()}{/if}
 							<ProjectCard
 								{project}
@@ -69,6 +70,18 @@
 								)}
 								{@attach sortable.item(project.id, PROJECT_ZONE)}
 							/>
+							{#if order.projects.length > 1}
+								<ReorderMenu
+									label="Reorder {project.name}"
+									canUp={index > 0}
+									canDown={index < order.projects.length - 1}
+									onmove={(direction) =>
+										order.move(
+											project.id,
+											order.projects[index + (direction === -1 ? -1 : 2)]?.id ?? null
+										)}
+								/>
+							{/if}
 							{#if dropBefore === null && index === order.projects.length - 1}
 								<div
 									class="absolute inset-x-0 -bottom-px z-10 h-0.5 bg-brand"

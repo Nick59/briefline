@@ -51,14 +51,24 @@
 	{/if}
 	{#if data.editable && !editing}
 		<div
-			class="nodrag absolute top-1 right-1 flex opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+			class={cn(
+				'nodrag pointer-events-none absolute top-1 right-1 flex opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100',
+				selected && 'pointer-events-auto opacity-100'
+			)}
 		>
-			<Button variant="ghost" size="icon-xs" aria-label="Edit note" onclick={startEdit}>
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				class="pointer-coarse:size-8"
+				aria-label="Edit note"
+				onclick={startEdit}
+			>
 				<PencilIcon />
 			</Button>
 			<Button
 				variant="ghost"
 				size="icon-xs"
+				class="pointer-coarse:size-8"
 				aria-label="Remove note"
 				onclick={() => data.onremove?.(data.item.id)}
 			>

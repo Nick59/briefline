@@ -117,7 +117,7 @@
 </script>
 
 {#snippet sidebar(onnavigate?: () => void)}
-	<div class="flex h-full flex-col gap-3 p-2.5">
+	<div class="flex h-full min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-2.5">
 		<a
 			href={resolve('/')}
 			onclick={onnavigate}
@@ -134,7 +134,7 @@
 					onclick={onnavigate}
 					aria-current={active ? 'page' : undefined}
 					class={cn(
-						'flex items-center gap-2.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground',
+						'flex min-h-10 items-center gap-2.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground lg:pointer-fine:min-h-0',
 						active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
 					)}
 				>
@@ -156,10 +156,10 @@
 
 <ReminderWatcher />
 <div
-	class="min-h-dvh md:grid md:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]"
+	class="min-h-dvh lg:grid lg:grid-cols-[min(var(--sidebar-w),40vw)_minmax(0,1fr)]"
 	style="--sidebar-w: {sidebarWidth}px"
 >
-	<aside class="sticky top-0 hidden h-dvh border-r bg-sidebar md:block" aria-label="Sidebar">
+	<aside class="sticky top-0 hidden h-dvh border-r bg-sidebar lg:block" aria-label="Sidebar">
 		{@render sidebar()}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
@@ -186,17 +186,17 @@
 
 	<div class="flex min-w-0 flex-col">
 		<header
-			class="sticky top-0 z-40 flex h-12 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur md:hidden"
+			class="sticky top-0 z-40 flex h-12 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur lg:hidden"
 		>
 			<Sheet.Root bind:open={mobileOpen}>
 				<Sheet.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost" size="icon-sm" aria-label="Open navigation"
+						<Button {...props} variant="ghost" size="icon-lg" aria-label="Open navigation"
 							><MenuIcon /></Button
 						>
 					{/snippet}
 				</Sheet.Trigger>
-				<Sheet.Content side="left" class="w-72 bg-sidebar p-0">
+				<Sheet.Content side="left" class="bg-sidebar p-0 data-[side=left]:w-[min(20rem,90vw)]">
 					<Sheet.Title class="sr-only">Navigation</Sheet.Title>
 					{@render sidebar(() => (mobileOpen = false))}
 				</Sheet.Content>

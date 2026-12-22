@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ReorderMenu } from '#lib/shared/ui/reorder-menu/index.ts';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import { useEpicOrder } from '#lib/features/reorder-epics/index.ts';
 	import { resolve } from '$app/paths';
@@ -10,14 +11,15 @@
 	let { epics, projectKey }: { epics: (EpicSummary & { tasks: Task[] })[]; projectKey: string } =
 		$props();
 	const epicOrder = useEpicOrder(() => epics);
+	async function moveTask(id: string, zone: string, beforeId: string | null) {
+		await runOperation(
+			'move_task',
+			{ task: id, epic: zone, beforeTask: beforeId },
+			{ success: 'Task moved' }
+		);
+	}
 	const taskSortable = new Sortable({
-		ondrop: async ({ id, zone, beforeId }) => {
-			await runOperation(
-				'move_task',
-				{ task: id, epic: zone, beforeTask: beforeId },
-				{ success: 'Task moved' }
-			);
-		}
+		ondrop: ({ id, zone, beforeId }) => moveTask(id, zone, beforeId)
 	});
 	const zone = 'project-epics';
 	const sortable = new Sortable({ ondrop: drop });
@@ -39,33 +41,23 @@
 			aria-label={epic.title}
 			data-epic-id={epic.id}
 			{@attach sortable.item(epic.id, zone)}
-			class="relative rounded-md bg-background pl-8 {sortable.active?.id === epic.id
+			class="relative min-w-0 rounded-md bg-background sm:pl-6 {sortable.active?.id === epic.id
 				? 'opacity-40'
 				: ''}"
 		>
-			<div class="absolute top-1 left-0 flex flex-col">
+			<div class="absolute top-1 left-0 hidden sm:block">
 				<span
 					class="cursor-grab touch-manipulation px-1 text-muted-foreground select-none [-webkit-touch-callout:none]"
 					title="Drag to reorder"
 					aria-hidden="true"><GripVerticalIcon class="size-4" /></span
-				>
-				<button
-					class="cursor-grab px-1 text-xs text-muted-foreground disabled:opacity-25"
-					aria-label="Move {epic.title} up"
-					disabled={index === 0}
-					onclick={() => epicOrder.move(epic.id, ordered[index - 1].id)}>↑</button
-				>
-				<button
-					class="cursor-grab px-1 text-xs text-muted-foreground disabled:opacity-25"
-					aria-label="Move {epic.title} down"
-					disabled={index === ordered.length - 1}
-					onclick={() => epicOrder.move(epic.id, ordered[index + 2]?.id ?? null)}>↓</button
 				>
 			</div>
 			<ol>
 				<TimelineEpic
 					{epic}
 					{taskSortable}
+					{moveTask}
+					destinations={ordered}
 					{index}
 					{projectKey}
 					isLast={index === ordered.length - 1}
@@ -73,7 +65,19 @@
 						project: projectKey,
 						epic: epic.key
 					})}
-				/>
+				>
+					{#snippet actions()}
+						{#if ordered.length > 1}
+							<ReorderMenu
+								label="Reorder {epic.title}"
+								canUp={index > 0}
+								canDown={index < ordered.length - 1}
+								onmove={(direction) =>
+									epicOrder.move(epic.id, ordered[index + (direction === -1 ? -1 : 2)]?.id ?? null)}
+							/>
+						{/if}
+					{/snippet}
+				</TimelineEpic>
 			</ol>
 		</div>
 	{/each}

@@ -63,7 +63,7 @@
 	<Section title="Danger zone">
 		<div class="space-y-4 rounded-xl border border-danger/30 bg-card p-5">
 			{#if owner}
-				<div class="flex items-center justify-between gap-4">
+				<div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
 					<div>
 						<p class="text-sm font-medium">Delete this team</p>
 						<p class="text-sm text-muted-foreground">
@@ -81,7 +81,7 @@
 					</ConfirmAction>
 				</div>
 			{:else}
-				<div class="flex items-center justify-between gap-4">
+				<div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
 					<div>
 						<p class="text-sm font-medium">Leave this team</p>
 						<p class="text-sm text-muted-foreground">You lose access to its projects.</p>

@@ -14,7 +14,12 @@
 	import type { Project } from '#lib/shared/domain/types.ts';
 	import type { Snippet } from 'svelte';
 
-	let { trigger }: { trigger?: Snippet<[{ props: Record<string, unknown> }]> } = $props();
+	interface Props {
+		trigger?: Snippet<[{ props: Record<string, unknown> }]>;
+		onnavigate?: () => void;
+	}
+
+	let { trigger, onnavigate }: Props = $props();
 
 	let open = $state(false);
 	let name = $state('');
@@ -41,7 +46,10 @@
 		busy = false;
 		if (outcome.ok) {
 			open = false;
-			await goto(resolve('/projects/[project]', { project: outcome.result.key }));
+			onnavigate?.();
+			await goto(resolve('/projects/[project]', { project: outcome.result.key }), {
+				refreshAll: true
+			});
 		}
 	}
 </script>

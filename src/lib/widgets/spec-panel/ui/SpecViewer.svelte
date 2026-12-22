@@ -39,14 +39,14 @@
 <article class="min-w-0 space-y-4">
 	<header class="flex flex-wrap items-start justify-between gap-3">
 		<div class="min-w-0 space-y-1">
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				<SpecKindBadge kind={spec.kind} /><span class="text-xs text-muted-foreground"
 					>Updated <RelativeTime value={spec.updatedAt} /></span
 				>
 			</div>
-			<h3 class="text-lg font-semibold tracking-tight">{spec.title}</h3>
+			<h3 class="text-lg font-semibold tracking-tight wrap-anywhere">{spec.title}</h3>
 		</div>
-		<div class="flex items-center gap-1">
+		<div class="flex min-w-0 flex-wrap items-center gap-1">
 			<SpecReadModeButton
 				{spec}
 				{extensions}
@@ -74,8 +74,8 @@
 
 	{#if spec.kind === 'artifact'}<ArtifactFrame {spec} />{/if}
 
-	<Tabs.Root bind:value={view}>
-		<Tabs.List>
+	<Tabs.Root bind:value={view} class="min-w-0">
+		<Tabs.List class="max-w-full max-sm:h-10 max-sm:w-full">
 			<Tabs.Trigger value="brief"><SparklesIcon />Human brief</Tabs.Trigger>
 			<Tabs.Trigger value="source"><FileCodeIcon />AI source</Tabs.Trigger>
 		</Tabs.List>

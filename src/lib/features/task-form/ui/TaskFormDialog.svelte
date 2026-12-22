@@ -110,7 +110,7 @@
 	{/if}
 	<Dialog.Content class="sm:max-w-2xl">
 		<form class="grid gap-4" onsubmit={submit}>
-			<Dialog.Header>
+			<Dialog.Header class="pr-10 wrap-anywhere">
 				<Dialog.Title>{task ? `Edit ${displayKey(task)}` : 'New task'}</Dialog.Title>
 			</Dialog.Header>
 			<Field label="Title" for="task-title">
@@ -123,7 +123,7 @@
 			>
 				<Textarea id="task-summary" bind:value={summary} maxlength={500} rows={2} />
 			</Field>
-			<div class="grid gap-3 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<Field label="Priority" for="task-priority">
 					<ChoiceSelect
 						id="task-priority"

@@ -79,7 +79,7 @@
 
 	{#if epic.summary}
 		<Section title="Description">
-			<div class="rounded-xl border bg-card p-5">
+			<div class="rounded-xl border bg-card p-3 sm:p-5">
 				<MarkdownViewer source={epic.summary} />
 			</div>
 		</Section>
@@ -135,7 +135,7 @@
 	</Section>
 
 	<div class="space-y-10">
-		<div id="epic-specs" class="scroll-mt-6">
+		<div id="epic-specs" class="scroll-mt-16 lg:scroll-mt-6">
 			<SpecPanel
 				specs={epic.specs}
 				approval={epic.specsRequired
@@ -146,7 +146,7 @@
 				{ownerLabel}
 			/>
 		</div>
-		<div class="grid gap-10 lg:grid-cols-2">
+		<div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
 			<ActivityFeed
 				items={activity.items}
 				page={activity.page}

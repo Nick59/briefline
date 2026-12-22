@@ -4,8 +4,6 @@ import { defineOperation, type Operation } from '../operation.ts';
 export const activityOperations: Operation[] = [
 	defineOperation({
 		name: 'list_agents',
-		method: 'GET',
-		path: '/agents',
 		tag: 'Activity',
 		summary: 'Agents that have used the API or MCP, with when they were last seen',
 		description:

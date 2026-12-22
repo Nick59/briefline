@@ -123,7 +123,7 @@
 <Dialog.Root bind:open={quickJump.open}>
 	<Dialog.Content
 		showCloseButton={false}
-		class="top-[20%] max-w-[calc(100%_-_2rem)] -translate-y-0 gap-0 p-0 sm:max-w-xl"
+		class="top-[10dvh] max-w-[calc(100%_-_2rem)] -translate-y-0 gap-0 p-0 sm:top-[15dvh] sm:max-w-xl"
 	>
 		<Dialog.Title class="sr-only">Jump to ticket</Dialog.Title>
 		<Dialog.Description class="sr-only">
@@ -145,7 +145,7 @@
 			spellcheck="false"
 			class="h-12 w-full rounded-t-xl border-b bg-transparent px-4 text-base outline-none placeholder:text-muted-foreground md:text-sm"
 		/>
-		<div class="max-h-[min(24rem,60dvh)] overflow-y-auto p-1.5">
+		<div class="max-h-[min(24rem,60dvh)] overflow-y-auto p-1.5 wrap-anywhere">
 			{#if !trimmed && items.length > 0}
 				<p class="px-2 pt-1 pb-1.5 text-[11px] font-medium text-muted-foreground">Recent</p>
 			{/if}
@@ -174,7 +174,7 @@
 							</span>
 						</span>
 						{#if hit.externalKey}
-							<Badge variant="outline" class="shrink-0 font-mono">{hit.externalKey}</Badge>
+							<Badge variant="outline" class="max-w-1/3 font-mono">{hit.externalKey}</Badge>
 						{/if}
 					</li>
 				{/each}
