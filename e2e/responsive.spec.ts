@@ -209,6 +209,94 @@ async function openNav(page: Page) {
 	await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
 }
 
+const DELIVERY_SPEC_SUMMARY =
+	'The delivery dashboard shows the latest shipment status and explains which orders need attention before the carrier pickup. Operators can review delayed orders and assign follow-up work during their shift.';
+
+function deliverySpecs() {
+	return Array.from({ length: 12 }, (_, index) => ({
+		title: `${index + 1}. Review delivery exceptions, reconcile outstanding carrier handoffs, and prepare operator guidance for the next fulfillment shift ${LONG_WORD.slice(0, 48)}`,
+		content: `# Delivery handoff
+
+${DELIVERY_SPEC_SUMMARY}
+
+Carrier tracking reference: \`${LONG_WORD}\`
+
+| Tracking reference | Origin warehouse | Destination warehouse | Estimated pickup time | Carrier exception status | Assigned operator |
+| --- | --- | --- | --- | --- | --- |
+| ${LONG_WORD} | West fulfillment center | Downtown distribution center | Tuesday morning | Awaiting carrier confirmation | Dispatch lead |`,
+		brief: {
+			summary: DELIVERY_SPEC_SUMMARY,
+			whyItMatters: 'The next shift can follow up on delayed orders before pickup.',
+			whatChanges: [`The dashboard displays the original carrier tracking reference ${LONG_WORD}`],
+			acceptance: ['An operator can find delayed orders and assign someone to follow up.'],
+			risks: [],
+			openQuestions: [],
+			glossary: [],
+			effort: 'M',
+			readingMinutes: 2
+		}
+	}));
+}
+
+async function tapStageTabs(page: Page) {
+	const stages = ['Tests', 'Deploy', 'Dev'].map((name) =>
+		page.getByRole('tab', { name: new RegExp(`^${name} `) })
+	);
+	await stages[0].evaluate((tab) => {
+		const tabList = tab.closest('[role="tablist"]')!;
+		window.scrollBy(0, tabList.getBoundingClientRect().top - window.innerHeight / 3);
+	});
+	const top = await stages[0].evaluate((tab) => tab.getBoundingClientRect().top);
+	for (const tab of stages) {
+		await expect(tab).toBeInViewport({ ratio: 1 });
+		expect(await tab.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top);
+	}
+	for (const tab of stages) {
+		await tab.tap();
+		await expect(tab).toHaveAttribute('aria-selected', 'true');
+		expect(await page.evaluate(() => window.scrollX)).toBe(0);
+	}
+}
+
+test('keeps stage tabs visible and tappable on mobile with long specs', async ({
+	page
+}, testInfo) => {
+	const headers = bearerHeaders();
+	const response = await page.request.post(`/api/v1/projects/${keys.project}/epics`, {
+		headers,
+		data: { title: 'Review delivery exceptions', specs: deliverySpecs() }
+	});
+	expect(response.ok()).toBeTruthy();
+	const { key } = await response.json();
+	try {
+		await visit(page, `/projects/${keys.project}/epics/${key}`);
+		const specs = page.getByRole('navigation', { name: 'Specs', exact: true }).getByRole('link');
+		await expect(specs).toHaveCount(12);
+		await expectFits(page, testInfo, 'epic-many-specs');
+		await tapStageTabs(page);
+
+		const spec = specs.nth(1);
+		await spec.tap();
+		await expect(spec).toHaveAttribute('aria-current', 'true');
+		await expect(
+			page
+				.getByRole('tabpanel', { name: 'Human brief' })
+				.getByText(DELIVERY_SPEC_SUMMARY, { exact: true })
+		).toBeVisible();
+		await expectFits(page, testInfo, 'epic-long-spec-brief');
+
+		await page.getByRole('tab', { name: 'AI source' }).tap();
+		await expect(page.locator('code').filter({ hasText: LONG_WORD })).toBeVisible();
+		await expect(page.getByRole('table')).toBeVisible();
+		await expectFits(page, testInfo, 'epic-long-spec-source');
+		await tapStageTabs(page);
+		await expect(spec).toHaveAttribute('aria-current', 'true');
+	} finally {
+		const deleted = await page.request.delete(`/api/v1/epics/${key}`, { headers });
+		expect(deleted.ok()).toBeTruthy();
+	}
+});
+
 test.describe('screens', () => {
 	const screens: [string, () => string][] = [
 		['home', () => '/'],
