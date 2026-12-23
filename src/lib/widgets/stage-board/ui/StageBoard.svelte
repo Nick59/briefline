@@ -23,6 +23,7 @@
 	import { reachedStage } from '../model/reached-stage.ts';
 	import BoardColumn from './BoardColumn.svelte';
 	import CancelledTasks from './CancelledTasks.svelte';
+	import PhoneStageSelect from './PhoneStageSelect.svelte';
 
 	let {
 		epic,
@@ -86,16 +87,17 @@
 </script>
 
 <Tabs.Root bind:value={stage} class="gap-4">
+	<PhoneStageSelect bind:stage counts={epic.progress.stages} cancelledCount={cancelled.length} />
 	<Tabs.List
-		class="w-full flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto max-sm:grid max-sm:grid-cols-3 max-sm:items-stretch sm:w-auto"
+		class="hidden w-auto flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:inline-flex"
 	>
 		{#each STAGES as s (s)}
 			{@const counts = epic.progress.stages[s]}
 			<Tabs.Trigger
 				value={s}
-				class="h-auto flex-none gap-2 rounded-lg border border-transparent px-3 py-2 max-sm:min-w-0 max-sm:flex-col max-sm:gap-0 max-sm:px-1 max-sm:wrap-anywhere max-sm:whitespace-normal data-active:border-border data-active:bg-card data-active:shadow-xs"
+				class="h-auto flex-none gap-2 rounded-lg border border-transparent px-3 py-2 data-active:border-border data-active:bg-card data-active:shadow-xs"
 			>
-				<StageIcon stage={s} class="max-sm:hidden" />
+				<StageIcon stage={s} />
 				<span class="font-medium">{STAGE_LABELS[s]}</span>
 				<span class={cn('font-mono text-[11px] tabular-nums', toneClasses[stageTone[s]].text)}>
 					{counts.done}/{counts.total}
@@ -105,7 +107,7 @@
 		{#if cancelled.length > 0}
 			<Tabs.Trigger
 				value="cancelled"
-				class="h-auto flex-none gap-2 rounded-lg border border-transparent px-3 py-2 max-sm:col-span-3 max-sm:w-fit data-active:border-border data-active:bg-card data-active:shadow-xs"
+				class="h-auto flex-none gap-2 rounded-lg border border-transparent px-3 py-2 data-active:border-border data-active:bg-card data-active:shadow-xs"
 			>
 				<BanIcon class="size-4" />
 				<span class="font-medium">Cancelled</span>

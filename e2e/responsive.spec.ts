@@ -238,42 +238,59 @@ Carrier tracking reference: \`${LONG_WORD}\`
 	}));
 }
 
-async function tapStageTabs(page: Page) {
-	const stages = ['Tests', 'Deploy', 'Dev'].map((name) =>
-		page.getByRole('tab', { name: new RegExp(`^${name} `) })
-	);
-	await stages[0].evaluate((tab) => {
-		const tabList = tab.closest('[role="tablist"]')!;
-		window.scrollBy(0, tabList.getBoundingClientRect().top - window.innerHeight / 3);
-	});
-	const top = await stages[0].evaluate((tab) => tab.getBoundingClientRect().top);
-	for (const tab of stages) {
-		await expect(tab).toBeInViewport({ ratio: 1 });
-		expect(await tab.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top);
-	}
-	for (const tab of stages) {
-		await tab.tap();
-		await expect(tab).toHaveAttribute('aria-selected', 'true');
+async function switchBoardStages(page: Page) {
+	const phone = page.viewportSize()!.width < 640;
+	const picker = page.getByRole('combobox', { name: 'Board stage' });
+	const dev = page.getByRole('tab', { name: /^Dev / });
+	await expect(phone ? dev : picker).toBeHidden();
+	if (phone) await expect(picker).toContainText('0/1');
+
+	for (const name of ['Tests', 'Deploy', 'Cancelled', 'Dev']) {
+		const label = new RegExp(`^${name}\\b`);
+		if (phone) {
+			await picker.tap();
+			const option = page.getByRole('option', { name: label });
+			await expect(option).toBeInViewport({ ratio: 1 });
+			await option.tap();
+			await expect(picker).toContainText(name);
+		} else {
+			const tab = page.getByRole('tab', { name: label });
+			await tab.tap();
+			await expect(tab).toHaveAttribute('aria-selected', 'true');
+		}
+		await expect(page.getByRole('link', { name: /Review active shipment/ })).toBeVisible({
+			visible: name === 'Dev'
+		});
+		await expect(page.getByRole('link', { name: /Review retired shipment/ })).toBeVisible({
+			visible: name === 'Cancelled'
+		});
 		expect(await page.evaluate(() => window.scrollX)).toBe(0);
 	}
 }
 
-test('keeps stage tabs visible and tappable on mobile with long specs', async ({
-	page
-}, testInfo) => {
+test('switches board stages by touch on an epic with long specs', async ({ page }, testInfo) => {
 	const headers = bearerHeaders();
 	const response = await page.request.post(`/api/v1/projects/${keys.project}/epics`, {
 		headers,
-		data: { title: 'Review delivery exceptions', specs: deliverySpecs() }
+		data: {
+			title: 'Review delivery exceptions',
+			specs: deliverySpecs(),
+			tasks: [{ title: 'Review active shipment' }, { title: 'Review retired shipment' }]
+		}
 	});
 	expect(response.ok()).toBeTruthy();
-	const { key } = await response.json();
+	const { key, tasks } = await response.json();
 	try {
+		const cancelled = await page.request.patch(`/api/v1/tasks/${tasks[1].key}`, {
+			headers,
+			data: { cancelled: true }
+		});
+		expect(cancelled.ok()).toBeTruthy();
 		await visit(page, `/projects/${keys.project}/epics/${key}`);
 		const specs = page.getByRole('navigation', { name: 'Specs', exact: true }).getByRole('link');
 		await expect(specs).toHaveCount(12);
 		await expectFits(page, testInfo, 'epic-many-specs');
-		await tapStageTabs(page);
+		await switchBoardStages(page);
 
 		const spec = specs.nth(1);
 		await spec.tap();
@@ -289,7 +306,7 @@ test('keeps stage tabs visible and tappable on mobile with long specs', async ({
 		await expect(page.locator('code').filter({ hasText: LONG_WORD })).toBeVisible();
 		await expect(page.getByRole('table')).toBeVisible();
 		await expectFits(page, testInfo, 'epic-long-spec-source');
-		await tapStageTabs(page);
+		await switchBoardStages(page);
 		await expect(spec).toHaveAttribute('aria-current', 'true');
 	} finally {
 		const deleted = await page.request.delete(`/api/v1/epics/${key}`, { headers });
