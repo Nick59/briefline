@@ -37,7 +37,7 @@
 	>
 		<span class="flex items-center gap-2">{@render stageLabel(stage)}</span>
 	</Select.Trigger>
-	<Select.Content align="start" class="sm:hidden">
+	<Select.Content align="end" class="sm:hidden">
 		{#each STAGES as value (value)}
 			<Select.Item {value} label={STAGE_LABELS[value]} class="min-h-11 px-2">
 				{@render stageLabel(value)}

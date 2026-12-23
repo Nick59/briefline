@@ -5,7 +5,6 @@
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import HandIcon from '@lucide/svelte/icons/hand';
 	import UserIcon from '@lucide/svelte/icons/user-round';
-	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { STAGES } from '#lib/shared/domain/constants.ts';
 	import { taskOverallStatus } from '#lib/shared/domain/progress.ts';
@@ -29,9 +28,7 @@
 	import { ExternalTicketBadge } from '#lib/entities/epic/index.ts';
 	import { StageStatusControl } from '#lib/features/change-task-status/index.ts';
 	import { TaskComments } from '#lib/features/task-comments/index.ts';
-	import { DeleteButton } from '#lib/features/delete-entity/index.ts';
-	import TaskActions from './TaskActions.svelte';
-	import TaskEditMenu from './TaskEditMenu.svelte';
+	import TaskHeaderActions from './TaskHeaderActions.svelte';
 	import { Crumbs } from '#lib/widgets/app-shell/index.ts';
 	import { SpecPanel } from '#lib/widgets/spec-panel/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
@@ -57,9 +54,9 @@
 	);
 </script>
 
-<div class="space-y-10">
-	<div class="space-y-4">
-		<Button href={epicHref} variant="ghost" size="xs" class="-ml-2 max-w-full"
+<div class="space-y-6 sm:space-y-10">
+	<div class="space-y-2 sm:space-y-4">
+		<Button href={epicHref} variant="ghost" size="xs" class="-ml-2 hidden max-w-full sm:inline-flex"
 			><ArrowLeftIcon /><span class="truncate">{displayKey(task.epic)} · {task.epic.title}</span
 			></Button
 		>
@@ -86,22 +83,14 @@
 						><UserIcon class="size-3 shrink-0" /><span>{task.assignee}</span></span
 					>{/if}
 				{#if task.specs.length > 0}
-					<Button variant="outline" size="xs" onclick={scrollToSpecs}
+					<Button variant="outline" size="xs" class="hidden sm:inline-flex" onclick={scrollToSpecs}
 						><FileTextIcon />Specs · {task.specs.length}</Button
 					>
 				{/if}
 				{#if task.externalRef}<ExternalTicketBadge ref={task.externalRef} url={ticketUrl} />{/if}
 			{/snippet}
 			{#snippet actions()}
-				<TaskEditMenu {task} {project} epics={page.data.activeEpics} />
-				<TaskActions {task} {reminder} />
-				<DeleteButton
-					operation="delete_task"
-					input={{ task: task.id }}
-					what="task {displayKey(task)}"
-					consequence="Its specs are deleted too."
-					redirectTo={epicHref}
-				/>
+				<TaskHeaderActions {task} {project} {reminder} {epicHref} onopenspecs={scrollToSpecs} />
 			{/snippet}
 		</PageHeader>
 		{#if task.blockedAt}
@@ -153,7 +142,7 @@
 		<SpecPanel specs={task.specs} selected={selectedSpec} owner={{ type: 'task', id: task.id }} />
 	</div>
 
-	<div class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+	<div class="grid grid-cols-1 gap-6 sm:gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<TaskComments taskId={task.id} comments={task.comments} />
 		<ActivityFeed
 			items={activity.items}

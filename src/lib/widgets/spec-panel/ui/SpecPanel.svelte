@@ -5,6 +5,7 @@
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
+	import { ActionGroup } from '#lib/shared/ui/action-group/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
@@ -43,26 +44,33 @@
 	}
 </script>
 
+{#snippet addSpec()}
+	<SpecEditorDialog {owner}>
+		{#snippet trigger({ props })}
+			<Button {...props} variant="ghost" size="xs"><PlusIcon />Spec</Button>
+		{/snippet}
+	</SpecEditorDialog>
+{/snippet}
+
 <Section title="Specs" count={specs.length}>
 	{#snippet actions()}
-		{#if approval}
-			{#if approval.approvedAt}
+		{#if approval && !approval.approvedAt}
+			<ActionGroup label="Specs actions" class="gap-1">
+				<Button size="sm" onclick={approve} disabled={approving}
+					><CheckIcon />{approving ? 'Approving…' : 'Approve specs'}</Button
+				>
+				{@render addSpec()}
+			</ActionGroup>
+		{:else}
+			{#if approval?.approvedAt}
 				<span
 					class="flex items-center gap-1 text-xs text-muted-foreground"
 					title={`Approved by ${authorLabel(approval.approvedBy)}`}
 					><CheckIcon class="size-3.5" />Specs approved</span
 				>
-			{:else}
-				<Button size="sm" onclick={approve} disabled={approving}
-					><CheckIcon />{approving ? 'Approving…' : 'Approve specs'}</Button
-				>
 			{/if}
+			{@render addSpec()}
 		{/if}
-		<SpecEditorDialog {owner}>
-			{#snippet trigger({ props })}
-				<Button {...props} variant="ghost" size="xs"><PlusIcon />Spec</Button>
-			{/snippet}
-		</SpecEditorDialog>
 	{/snippet}
 
 	{#if specs.length === 0}

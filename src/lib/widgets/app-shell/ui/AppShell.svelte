@@ -186,13 +186,17 @@
 
 	<div class="flex min-w-0 flex-col">
 		<header
-			class="sticky top-0 z-40 flex h-12 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur lg:hidden"
+			class="sticky top-0 z-40 flex h-12 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur lg:hidden"
 		>
 			<Sheet.Root bind:open={mobileOpen}>
 				<Sheet.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost" size="icon-lg" aria-label="Open navigation"
-							><MenuIcon /></Button
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-lg"
+							class="size-11"
+							aria-label="Open navigation"><MenuIcon /></Button
 						>
 					{/snippet}
 				</Sheet.Trigger>
@@ -203,7 +207,7 @@
 			</Sheet.Root>
 			<a href={resolve('/')} aria-label="Briefline home"><Brand compact /></a>
 		</header>
-		<main class="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 md:px-8 md:py-8">
+		<main class="mx-auto w-full max-w-[1280px] flex-1 px-4 py-4 sm:py-6 md:px-8 md:py-8">
 			{@render children()}
 		</main>
 	</div>

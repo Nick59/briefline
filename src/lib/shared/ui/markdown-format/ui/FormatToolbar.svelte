@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ActionGroup } from '#lib/shared/ui/action-group/index.ts';
 	import type { StateCommand } from '@codemirror/state';
 	import type { EditorView } from '@codemirror/view';
 	import BoldIcon from '@lucide/svelte/icons/bold';
@@ -65,17 +66,21 @@
 </script>
 
 <div role="toolbar" aria-label="Formatting" class={cn('flex flex-wrap items-center', className)}>
-	{#each buttons as { label, title, icon: Icon, run } (label)}
-		<button
-			type="button"
-			class={button}
-			aria-label={label}
-			{title}
-			disabled={!view}
-			onmousedown={(event) => event.preventDefault()}
-			onclick={() => apply(run)}
-		>
-			<Icon />
-		</button>
-	{/each}
+	<ActionGroup label="Formatting options" triggerText="Format" class="contents">
+		{#each buttons as { label, title, icon: Icon, run } (label)}
+			<button
+				type="button"
+				data-slot="button"
+				class={button}
+				aria-label={label}
+				data-action-label={label}
+				{title}
+				disabled={!view}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => apply(run)}
+			>
+				<Icon />
+			</button>
+		{/each}
+	</ActionGroup>
 </div>

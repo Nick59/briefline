@@ -1,3 +1,4 @@
+import { openActions, taskEditAction } from './actions.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { BASE_URL } from './env.ts';
 import { bearerHeaders } from './oauth.ts';
@@ -314,6 +315,37 @@ test('switches board stages by touch on an epic with long specs', async ({ page 
 	}
 });
 
+test('phone actions stay at the right edge beside their headings', async ({ page }, testInfo) => {
+	test.skip(testInfo.project.name !== 'compact', 'Runs its own phone widths');
+	test.setTimeout(60_000);
+	for (const width of [320, 375, 414]) {
+		await page.setViewportSize({ width, height: 812 });
+		for (const [label, url] of [
+			['Project', `/projects/${keys.project}`],
+			['Epic', epicUrl()],
+			['Task', taskUrl()]
+		]) {
+			await visit(page, url);
+			const button = page.getByRole('button', { name: label + ' actions', exact: true });
+			const heading = page.getByRole('heading', { level: 1 }).first();
+			const rect = (await button.boundingBox())!;
+			const title = (await heading.boundingBox())!;
+			expect(Math.abs(rect.x + rect.width - (width - 16))).toBeLessThan(1);
+			expect(rect.height).toBeGreaterThanOrEqual(44);
+			expect(title.y).toBeLessThan(rect.y + rect.height);
+			expect(title.x + title.width).toBeLessThanOrEqual(rect.x);
+			await expectFits(page, testInfo, label + '-' + width);
+			if (label !== 'Epic') continue;
+			const board = page.getByRole('combobox', { name: 'Board stage' });
+			const boardRect = (await board.boundingBox())!;
+			expect(boardRect.x + boardRect.width).toBeCloseTo(rect.x + rect.width, 0);
+			await button.tap();
+			await expectFits(page, testInfo, 'epic-actions-' + width);
+			await page.keyboard.press('Escape');
+		}
+	}
+});
+
 test.describe('screens', () => {
 	const screens: [string, () => string][] = [
 		['home', () => '/'],
@@ -399,9 +431,16 @@ test.describe('screens', () => {
 test.describe('modals', () => {
 	test('profile values and theme controls fit their cards', async ({ page }) => {
 		await visit(page, '/settings');
-		const theme = page.getByRole('radiogroup', { name: 'Theme' });
-		await theme.getByRole('radio', { name: 'Dark' }).click();
-		await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked();
+		const phone = page.viewportSize()!.width < 640;
+		const theme = page.getByRole(phone ? 'combobox' : 'radiogroup', { name: 'Theme' });
+		if (phone) {
+			await theme.tap();
+			await page.getByRole('option', { name: 'Dark' }).tap();
+			await expect(theme).toHaveText('Dark');
+		} else {
+			await theme.getByRole('radio', { name: 'Dark' }).click();
+			await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked();
+		}
 		expect(
 			await theme.evaluate(
 				(el) =>
@@ -434,6 +473,12 @@ test.describe('modals', () => {
 	test('whiteboard tools and note editor', async ({ page }, testInfo) => {
 		await visit(page, '/');
 		await page.getByRole('button', { name: 'Open the whiteboard to edit it' }).click();
+		if (page.viewportSize()!.width < 640) {
+			const boards = dialog(page).getByRole('combobox', { name: 'Whiteboard', exact: true });
+			await boards.tap();
+			await page.getByRole('option', { name: 'Personal' }).tap();
+		}
+		await openActions(page, 'Whiteboard tools');
 		await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
 		await expectFits(page, testInfo, 'whiteboard');
 		await page.getByRole('button', { name: 'Add note' }).click();
@@ -442,12 +487,14 @@ test.describe('modals', () => {
 		await dialog(page).getByRole('button', { name: 'Cancel' }).click();
 		const viewport = page.viewportSize()!;
 		await page.setViewportSize({ width: viewport.height, height: viewport.width });
+		await openActions(page, 'Whiteboard tools');
 		await page.getByRole('button', { name: 'Search a task to add' }).tap();
 		const search = page.getByRole('search');
 		await search.getByRole('textbox').fill(keys.project);
 		const last = search.getByRole('button').last();
 		await last.scrollIntoViewIfNeeded();
 		await expect(last).toBeInViewport({ ratio: 1 });
+		await openActions(page, 'Whiteboard tools');
 		await page.getByRole('button', { name: 'Stamp', exact: true }).tap();
 		await expect(search).toBeHidden();
 		await expect(page.getByRole('button', { name: 'New stamp' })).toBeVisible();
@@ -520,6 +567,8 @@ test.describe('modals', () => {
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'connection-new');
 		await page.keyboard.press('Escape');
+		const actions = page.getByRole('button', { name: /^Actions for / }).first();
+		if (await actions.isVisible()) await actions.tap();
 		const edit = page.getByRole('button', { name: /^Edit / }).first();
 		if (await edit.count()) {
 			await edit.click();
@@ -530,14 +579,22 @@ test.describe('modals', () => {
 
 	test('new and edit epic', async ({ page }, testInfo) => {
 		await visit(page, `/projects/${keys.project}`);
+		await openActions(page, 'Project actions');
 		await page.getByRole('button', { name: 'New epic' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'epic-new');
 		await dialog(page).getByLabel('Title').fill(LONG_WORD);
 		await expectFits(page, testInfo, 'epic-new-long');
+		const viewport = page.viewportSize()!;
+		if (viewport.width < 640) {
+			await page.setViewportSize({ width: 768, height: viewport.width });
+			await expect(dialog(page).getByLabel('Title')).toHaveValue(LONG_WORD);
+			await page.setViewportSize(viewport);
+		}
 		await page.keyboard.press('Escape');
 
 		await visit(page, epicUrl());
+		await openActions(page, 'Epic actions');
 		await page.getByRole('button', { name: 'Edit', exact: true }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'epic-edit');
@@ -545,6 +602,7 @@ test.describe('modals', () => {
 
 	test('project specs dialog and spec editor', async ({ page }, testInfo) => {
 		await visit(page, `/projects/${keys.project}`);
+		await openActions(page, 'Project actions');
 		await page.getByRole('button', { name: /^Specs/ }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expect(dialog(page).getByText('Project fixture').first()).toBeVisible();
@@ -572,6 +630,8 @@ test.describe('modals', () => {
 
 	test('spec editor new, edit, preview and read mode', async ({ page }, testInfo) => {
 		await visit(page, epicUrl());
+		if (await page.getByRole('button', { name: 'Specs actions' }).isVisible())
+			await openActions(page, 'Specs actions');
 		await page.getByRole('button', { name: 'Spec', exact: true }).click();
 		await expect(dialog(page).getByRole('tab', { name: 'Write' })).toBeVisible();
 		await expectFits(page, testInfo, 'spec-new');
@@ -580,6 +640,7 @@ test.describe('modals', () => {
 		const fixture = page.getByRole('link', { name: /Responsive fixture/ }).first();
 		await fixture.click();
 		await expect(fixture).toHaveAttribute('aria-current', 'true');
+		await openActions(page, 'Spec actions');
 		await page.getByRole('button', { name: 'Edit spec' }).click();
 		await expect(dialog(page).getByRole('tab', { name: 'Write' })).toBeVisible();
 		await expectFits(page, testInfo, 'spec-edit');
@@ -587,6 +648,7 @@ test.describe('modals', () => {
 		await expectFits(page, testInfo, 'spec-edit-preview');
 		await page.keyboard.press('Escape');
 
+		await openActions(page, 'Spec actions');
 		await page.getByRole('button', { name: 'Read mode' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'spec-read-mode');
@@ -607,6 +669,7 @@ test.describe('modals', () => {
 
 	test('threads, new thread and thread detail', async ({ page }, testInfo) => {
 		await visit(page, epicUrl());
+		await openActions(page, 'Epic actions');
 		await page.getByRole('button', { name: /^Threads/ }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'threads');
@@ -618,6 +681,7 @@ test.describe('modals', () => {
 		await page.keyboard.press('Escape');
 		await page.keyboard.press('Escape');
 
+		await openActions(page, 'Epic actions');
 		await page.getByRole('button', { name: 'New thread' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'thread-new');
@@ -625,6 +689,7 @@ test.describe('modals', () => {
 
 	test('link ticket dialog', async ({ page }, testInfo) => {
 		await visit(page, epicUrl());
+		await openActions(page, 'Epic actions');
 		await page
 			.getByRole('button', { name: /Link ticket|^Ticket/ })
 			.first()
@@ -633,15 +698,18 @@ test.describe('modals', () => {
 		await expectFits(page, testInfo, 'link-ticket-epic');
 		await page.keyboard.press('Escape');
 		await visit(page, taskUrl());
-		await page.getByRole('button', { name: 'Edit', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Link ticket' }).click();
+		await taskEditAction(page, 'Link ticket');
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'link-ticket-task');
 	});
 
 	test('new task, with long content', async ({ page }, testInfo) => {
 		await visit(page, epicUrl());
-		await page.getByRole('button', { name: 'New task' }).click();
+		const create = page.getByRole('button', { name: 'New task' });
+		if (page.viewportSize()!.width < 640) await expect(create).toBeHidden();
+		await openActions(page, 'Epic actions');
+		await expectFits(page, testInfo, 'epic-actions');
+		await create.tap();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'task-new');
 		const d = dialog(page);
@@ -650,12 +718,14 @@ test.describe('modals', () => {
 		await d.locator('.cm-content').first().click();
 		await page.keyboard.type(LONG_WORD);
 		await expectFits(page, testInfo, 'task-new-long');
+		await openActions(page, 'Formatting options');
+		await page.getByRole('button', { name: 'Bold', exact: true }).tap();
+		await expect(d.locator('.cm-content').first()).toContainText('**');
 	});
 
 	test('edit task, with long content', async ({ page }, testInfo) => {
 		await visit(page, taskUrl());
-		await page.getByRole('button', { name: 'Edit', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Edit task' }).click();
+		await taskEditAction(page, 'Edit task');
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'task-edit');
 		const d = dialog(page);
@@ -667,19 +737,23 @@ test.describe('modals', () => {
 
 	test('cancel task, archive epic and delete confirmations', async ({ page }, testInfo) => {
 		await visit(page, taskUrl());
+		await openActions(page, 'Task actions');
 		await page.getByRole('button', { name: 'Cancel task' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'cancel-task');
 		await page.keyboard.press('Escape');
+		await openActions(page, 'Task actions');
 		await page.getByRole('button', { name: /^Delete task/ }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'delete-task');
 
 		await visit(page, epicUrl());
+		await openActions(page, 'Epic actions');
 		await page.getByRole('button', { name: 'Archive' }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'archive-epic');
 		await page.keyboard.press('Escape');
+		await openActions(page, 'Epic actions');
 		await page.getByRole('button', { name: /^Delete epic/ }).click();
 		await expect(dialog(page)).toBeVisible();
 		await expectFits(page, testInfo, 'delete-epic');
@@ -696,10 +770,13 @@ test.describe('modals', () => {
 		await page.keyboard.press('Escape');
 
 		await visit(page, taskUrl());
-		const controls = page.getByRole('radiogroup', { name: /status$/ });
+		const controls = page.getByRole(page.viewportSize()!.width < 640 ? 'combobox' : 'radiogroup', {
+			name: /status$/
+		});
 		await expect(controls).toHaveCount(3);
 		await controls.first().scrollIntoViewIfNeeded();
 		await expectFits(page, testInfo, 'stage-status-control');
+		await openActions(page, 'Task actions');
 		await page.getByRole('button', { name: 'Remind me', exact: true }).tap();
 		await page.getByRole('menuitem', { name: 'Custom…' }).tap();
 		await expect(dialog(page).getByLabel('Remind me at')).toBeVisible();

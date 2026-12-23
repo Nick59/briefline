@@ -20,7 +20,7 @@
 	import { MarkdownViewer } from '#lib/shared/ui/markdown/index.ts';
 	import { Crumbs } from '#lib/widgets/app-shell/index.ts';
 	import { EpicHeader } from '#lib/widgets/epic-header/index.ts';
-	import { StageBoard } from '#lib/widgets/stage-board/index.ts';
+	import EpicBoard from './EpicBoard.svelte';
 	import { OpenThreadsAlert } from '#lib/features/epic-threads/index.ts';
 	import { SpecPanel } from '#lib/widgets/spec-panel/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
@@ -37,14 +37,6 @@
 
 	let { project, epic, selectedSpec, activity, syncJobs, ticketUrl }: Props = $props();
 	const needsApproval = $derived(epic.specsRequired && !epic.specsApprovedAt);
-	const boardLocked = $derived(needsApproval || epic.openQuestions > 0);
-	const boardLockReason = $derived(
-		needsApproval && epic.openQuestions > 0
-			? 'Approve specs and resolve open threads before starting tasks.'
-			: needsApproval
-				? 'Approve specs before starting tasks.'
-				: 'Resolve open threads before starting tasks.'
-	);
 	let questionsOpen = $state(false);
 	let focusQuestion = $state<string | null>(null);
 
@@ -66,8 +58,8 @@
 		spec.taskId ? (taskKeys.get(spec.taskId) ?? null) : null;
 </script>
 
-<div class="space-y-10">
-	<div class="space-y-4">
+<div class="space-y-6 sm:space-y-10">
+	<div class="space-y-2 sm:space-y-4">
 		<Crumbs
 			items={[
 				{ label: project.name, href: resolve('/projects/[project]', { project: project.key }) },
@@ -112,29 +104,11 @@
 		</div>
 	{/if}
 
-	<Section title="Board">
-		{#snippet actions()}
-			{#if boardLocked}
-				<span
-					role="status"
-					title={boardLockReason}
-					class="inline-flex items-center gap-1.5 rounded-md border bg-muted/50 px-2 py-1 text-xs font-medium text-muted-foreground"
-				>
-					<LockKeyholeIcon class="size-3.5" aria-hidden="true" />Tasks locked
-				</span>
-			{/if}
-		{/snippet}
-		{#if boardLocked}
-			<p class="text-xs text-muted-foreground">
-				{boardLockReason} Work already in progress can continue.
-			</p>
-		{/if}
-		{#key epic.id}
-			<StageBoard {epic} />
-		{/key}
-	</Section>
+	{#key epic.id}
+		<EpicBoard {epic} {needsApproval} />
+	{/key}
 
-	<div class="space-y-10">
+	<div class="space-y-6 sm:space-y-10">
 		<div id="epic-specs" class="scroll-mt-16 lg:scroll-mt-6">
 			<SpecPanel
 				specs={epic.specs}
@@ -146,7 +120,7 @@
 				{ownerLabel}
 			/>
 		</div>
-		<div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
+		<div class="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-2">
 			<ActivityFeed
 				items={activity.items}
 				page={activity.page}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import SettingsIcon from '@lucide/svelte/icons/settings-2';
+	import ProjectHeader from './ProjectHeader.svelte';
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import { resolve } from '$app/paths';
 	import type {
@@ -20,19 +20,15 @@
 	import { ProgressRing } from '#lib/shared/ui/progress/index.ts';
 	import { StageProgressList } from '#lib/entities/epic/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
-	import { PageHeader } from '#lib/shared/ui/page-header/index.ts';
+	import { KeyChip } from '#lib/shared/ui/key-chip/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
-	import { KeyChip } from '#lib/shared/ui/key-chip/index.ts';
-	import { ToneBadge } from '#lib/shared/ui/tone-badge/index.ts';
 	import type { PullStatus } from '#lib/shared/domain/pull-status.ts';
-	import { TicketPullStatus } from '#lib/features/pull-tickets/index.ts';
-	import { ArchiveDoneEpicsButton, RestoreEpicButton } from '#lib/features/archive-epics/index.ts';
+	import { RestoreEpicButton } from '#lib/features/archive-epics/index.ts';
 	import { EpicFormDialog } from '#lib/features/epic-form/index.ts';
 	import { ActivityFeed } from '#lib/widgets/activity-feed/index.ts';
 	import { SyncLog } from '#lib/widgets/sync-log/index.ts';
 	import { ProjectTimeline } from '#lib/widgets/project-timeline/index.ts';
-	import { ProjectSpecsDialog } from '#lib/widgets/spec-panel/index.ts';
 
 	interface Props {
 		project: Project;
@@ -66,39 +62,19 @@
 	</EpicFormDialog>
 {/snippet}
 
-<div class="min-w-0 space-y-8">
-	<PageHeader title={project.name}>
-		{#snippet titleAddon()}
-			{#if pullStatus}<TicketPullStatus projectId={project.id} initial={pullStatus} />{/if}
-		{/snippet}
-		{#snippet eyebrow()}
-			<KeyChip value={project.key} />
-			{#if project.ticketing.provider}<ToneBadge tone="neutral" variant="dot"
-					>Tickets synced with {project.ticketing.provider}</ToneBadge
-				>{/if}
-		{/snippet}
-		{#snippet description()}
-			<div class="wrap-anywhere">{project.description}</div>
-			<div class="mt-3">
-				<ProjectSpecsDialog projectId={project.id} {specs} selected={selectedSpec} />
-			</div>
-		{/snippet}
-		{#snippet actions()}
-			<ArchiveDoneEpicsButton
-				projectKey={project.key}
-				count={epics.filter((e) => e.progress.status === 'done').length}
-			/>
-			<Button
-				href={resolve('/projects/[project]/settings', { project: project.key })}
-				variant="outline"><SettingsIcon />Settings</Button
-			>
-			{@render newEpic()}
-		{/snippet}
-	</PageHeader>
+<div class="min-w-0 space-y-6 sm:space-y-8">
+	<ProjectHeader
+		{project}
+		{pullStatus}
+		{specs}
+		{selectedSpec}
+		{newEpic}
+		doneCount={epics.filter((e) => e.progress.status === 'done').length}
+	/>
 
 	{#if tasks.length > 0}
 		<div
-			class="grid gap-6 rounded-xl border bg-card p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
+			class="grid gap-4 rounded-xl border bg-card p-3 sm:gap-6 sm:p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
 		>
 			<div class="flex items-center gap-4">
 				<ProgressRing
@@ -158,7 +134,7 @@
 				</details>
 			{/if}
 		</Section>
-		<div class="min-w-0 space-y-8">
+		<div class="min-w-0 space-y-6 sm:space-y-8">
 			<ActivityFeed
 				items={activity.items}
 				page={activity.page}

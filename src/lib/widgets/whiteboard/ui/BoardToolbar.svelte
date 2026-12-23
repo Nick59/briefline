@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { IsMobile } from '#lib/shared/lib/hooks/is-mobile.svelte.ts';
+	import { ActionGroup } from '#lib/shared/ui/action-group/index.ts';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import StampIcon from '@lucide/svelte/icons/stamp';
 	import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
@@ -43,10 +45,11 @@
 		class: className
 	}: Props = $props();
 
+	const phone = new IsMobile(640);
 	const paletteId = $props.id();
 </script>
 
-<Tooltip.Provider delayDuration={300}>
+<Tooltip.Provider delayDuration={300} disabled={phone.current}>
 	<div class={cn('flex flex-col items-center gap-2 lg:flex-row lg:items-start', className)}>
 		{#if paletteOpen}
 			<StampPalette
@@ -59,9 +62,9 @@
 				{onforget}
 			/>
 		{/if}
-		<div
-			role="group"
-			aria-label="Whiteboard tools"
+		<ActionGroup
+			label="Whiteboard tools"
+			triggerText="Tools"
 			class="flex max-w-full flex-wrap justify-center gap-0.5 rounded-lg border bg-card p-1 shadow-md lg:flex-col lg:flex-nowrap lg:gap-1"
 		>
 			<ToolbarButton label="Add note" icon={StickyNoteIcon} onclick={onnote} />
@@ -78,10 +81,13 @@
 				aria-controls={paletteOpen ? paletteId : undefined}
 				onclick={() => (paletteOpen = !paletteOpen)}
 			/>
-			<div class="my-1 w-px bg-border lg:mx-1 lg:my-0 lg:h-px lg:w-auto" aria-hidden="true"></div>
+			<div
+				class="my-1 hidden w-px bg-border sm:block lg:mx-1 lg:my-0 lg:h-px lg:w-auto"
+				aria-hidden="true"
+			></div>
 			<ToolbarButton label="Zoom in" icon={ZoomInIcon} onclick={onzoomin} />
 			<ToolbarButton label="Zoom out" icon={ZoomOutIcon} onclick={onzoomout} />
 			<ToolbarButton label="Center all cards" icon={ScanIcon} onclick={onfit} />
-		</div>
+		</ActionGroup>
 	</div>
 </Tooltip.Provider>

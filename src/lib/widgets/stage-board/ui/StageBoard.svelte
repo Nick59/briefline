@@ -23,7 +23,6 @@
 	import { reachedStage } from '../model/reached-stage.ts';
 	import BoardColumn from './BoardColumn.svelte';
 	import CancelledTasks from './CancelledTasks.svelte';
-	import PhoneStageSelect from './PhoneStageSelect.svelte';
 
 	let {
 		epic,
@@ -87,7 +86,6 @@
 </script>
 
 <Tabs.Root bind:value={stage} class="gap-4">
-	<PhoneStageSelect bind:stage counts={epic.progress.stages} cancelledCount={cancelled.length} />
 	<Tabs.List
 		class="hidden w-auto flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:inline-flex"
 	>

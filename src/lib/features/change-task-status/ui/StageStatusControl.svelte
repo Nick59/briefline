@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChoiceSelect } from '#lib/shared/ui/choice-select/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import {
 		STATUS_LABELS,
@@ -19,6 +20,7 @@
 		disabledReason
 	}: { task: Task; stage: Stage; disabled?: boolean; disabledReason?: string } = $props();
 
+	const options = WORK_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }));
 	const current = $derived(task.stages[stage]);
 	const tone = $derived(toneClasses[statusTone[current]]);
 </script>
@@ -35,8 +37,20 @@
 	<span class="flex items-center gap-2 text-sm font-medium"
 		><StageIcon {stage} />{STAGE_LABELS[stage]}</span
 	>
+	<ChoiceSelect
+		label="{STAGE_LABELS[stage]} status"
+		class="w-36 bg-card data-[size=default]:h-11 sm:hidden"
+		{options}
+		{disabled}
+		bind:value={
+			() => current,
+			(status) => {
+				if (status !== current) void moveTask(task.id, stage, status);
+			}
+		}
+	/>
 	<div
-		class="flex max-w-full flex-wrap rounded-md bg-muted p-0.5 max-sm:w-full"
+		class="hidden max-w-full flex-wrap rounded-md bg-muted p-0.5 sm:flex"
 		role="radiogroup"
 		aria-label="{STAGE_LABELS[stage]} status"
 	>
