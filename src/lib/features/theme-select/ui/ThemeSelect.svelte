@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChoiceSelect } from '#lib/shared/ui/choice-select/index.ts';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import SunIcon from '@lucide/svelte/icons/sun';
@@ -13,11 +14,14 @@
 	] as const;
 </script>
 
-<div
-	role="radiogroup"
-	aria-label="Theme"
-	class="grid grid-cols-3 gap-1 rounded-lg border p-1 sm:inline-flex"
->
+<ChoiceSelect
+	label="Theme"
+	class="w-fit data-[size=default]:h-11 sm:hidden"
+	{options}
+	bind:value={() => userPrefersMode.current ?? 'system', setMode}
+/>
+
+<div role="radiogroup" aria-label="Theme" class="hidden gap-1 rounded-lg border p-1 sm:inline-flex">
 	{#each options as option (option.value)}
 		{@const checked = userPrefersMode.current === option.value}
 		<Button
@@ -27,7 +31,7 @@
 			aria-checked={checked}
 			onclick={() => setMode(option.value)}
 			class={cn(
-				'h-auto flex-col gap-1 px-1 py-2 font-normal text-muted-foreground sm:flex-row sm:gap-2 sm:px-3 sm:py-1.5',
+				'h-auto gap-2 px-3 py-1.5 font-normal text-muted-foreground',
 				checked && 'bg-muted font-medium text-foreground'
 			)}
 		>

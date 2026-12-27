@@ -22,7 +22,11 @@
 			{/if}
 		</h2>
 		{#if actions}
-			<div class="flex max-w-full min-w-0 flex-wrap items-center gap-1">{@render actions()}</div>
+			<div
+				class="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1 max-sm:[&_button]:min-h-11"
+			>
+				{@render actions()}
+			</div>
 		{/if}
 	</div>
 	{@render children()}

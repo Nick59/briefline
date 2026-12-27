@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ActionGroup } from '#lib/shared/ui/action-group/index.ts';
 	import CableIcon from '@lucide/svelte/icons/cable';
 	import type {
 		SecretSource,
@@ -83,16 +84,17 @@
 								{/if}
 							</div>
 						</div>
-						<div class="flex items-center gap-1.5">
+						<ActionGroup label="Actions for {connection.name}" class="flex items-center gap-1.5">
 							<TestConnectionButton connectionId={connection.id} name={connection.name} />
 							<ConnectionDialog {providers} {connection} {secretsAvailable} />
 							<DeleteButton
 								operation="delete_ticketing_connection"
+								actionLabel="Delete connection"
 								input={{ connection: connection.id }}
 								what="connection {connection.name}"
 								consequence="Teams can no longer use it. A connection that a team still syncs through cannot be deleted."
 							/>
-						</div>
+						</ActionGroup>
 					</div>
 					<p class="text-xs text-muted-foreground">
 						{#if connection.usedBy.length === 0}

@@ -87,7 +87,7 @@
 
 <Tabs.Root bind:value={stage} class="gap-4">
 	<Tabs.List
-		class="w-full flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:w-auto"
+		class="hidden w-auto flex-wrap justify-start gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:inline-flex"
 	>
 		{#each STAGES as s (s)}
 			{@const counts = epic.progress.stages[s]}

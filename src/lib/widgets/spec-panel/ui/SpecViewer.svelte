@@ -4,6 +4,7 @@
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import FileCodeIcon from '@lucide/svelte/icons/file-code-2';
 	import * as Tabs from '#lib/shared/ui/primitives/tabs/index.js';
+	import { ActionGroup } from '#lib/shared/ui/action-group/index.ts';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import type { MarkdownExtension } from '#lib/shared/ui/markdown/index.ts';
 	import { EmptyState } from '#lib/shared/ui/empty-state/index.ts';
@@ -37,7 +38,7 @@
 </script>
 
 <article class="min-w-0 space-y-4">
-	<header class="flex flex-wrap items-start justify-between gap-3">
+	<header class="flex items-start justify-between gap-3 sm:flex-wrap">
 		<div class="min-w-0 space-y-1">
 			<div class="flex flex-wrap items-center gap-2">
 				<SpecKindBadge kind={spec.kind} /><span class="text-xs text-muted-foreground"
@@ -46,7 +47,7 @@
 			</div>
 			<h3 class="text-lg font-semibold tracking-tight wrap-anywhere">{spec.title}</h3>
 		</div>
-		<div class="flex min-w-0 flex-wrap items-center gap-1">
+		<ActionGroup label="Spec actions" iconOnly class="gap-1">
 			<SpecReadModeButton
 				{spec}
 				{extensions}
@@ -58,8 +59,12 @@
 			<TranslateSpecButton specId={spec.id} hasBrief={spec.brief !== null} />
 			<SpecEditorDialog {owner} {spec}>
 				{#snippet trigger({ props })}
-					<Button {...props} variant="ghost" size="icon-sm" aria-label="Edit spec"
-						><PencilIcon /></Button
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Edit spec"
+						data-action-label="Edit spec"><PencilIcon /></Button
 					>
 				{/snippet}
 			</SpecEditorDialog>
@@ -67,9 +72,10 @@
 				operation="delete_spec"
 				input={{ spec: spec.id }}
 				what="spec “{spec.title}”"
+				actionLabel="Delete spec"
 				consequence="The markdown and its human brief are removed."
 			/>
-		</div>
+		</ActionGroup>
 	</header>
 
 	{#if spec.kind === 'artifact'}<ArtifactFrame {spec} />{/if}

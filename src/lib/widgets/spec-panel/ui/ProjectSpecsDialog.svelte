@@ -12,13 +12,14 @@
 		projectId: string;
 		specs: SpecSummary[];
 		selected: Spec | null;
+		open?: boolean;
 	}
 
-	let { projectId, specs, selected }: Props = $props();
+	let { projectId, specs, selected, open = $bindable(false) }: Props = $props();
 	const owner = $derived({ type: 'project' as const, id: projectId });
 </script>
 
-<Dialog.Root>
+<Dialog.Root bind:open>
 	<Dialog.Trigger>
 		{#snippet child({ props })}
 			<Button {...props} variant="outline" size="sm"><FileTextIcon />Specs · {specs.length}</Button>

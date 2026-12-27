@@ -6,6 +6,8 @@
 		value: T;
 		options: readonly { value: T; label: string }[];
 		id?: string;
+		label?: string;
+		disabled?: boolean;
 		placeholder?: string;
 		class?: string;
 		onchange?: (value: T) => void;
@@ -15,6 +17,8 @@
 		value = $bindable(),
 		options,
 		id,
+		label,
+		disabled = false,
 		placeholder = 'Select…',
 		class: className,
 		onchange
@@ -24,6 +28,7 @@
 
 <Select.Root
 	type="single"
+	{disabled}
 	bind:value={
 		() => value,
 		(v) => {
@@ -32,14 +37,16 @@
 		}
 	}
 >
-	<Select.Trigger {id} class={cn('w-full max-w-full min-w-0', className)}>
+	<Select.Trigger {id} aria-label={label} class={cn('w-full max-w-full min-w-0', className)}>
 		<span class={cn('truncate', !selected && 'text-muted-foreground')}
 			>{selected?.label ?? placeholder}</span
 		>
 	</Select.Trigger>
 	<Select.Content>
 		{#each options as option (option.value)}
-			<Select.Item value={option.value} label={option.label}>{option.label}</Select.Item>
+			<Select.Item class="max-sm:min-h-11" value={option.value} label={option.label}
+				>{option.label}</Select.Item
+			>
 		{/each}
 	</Select.Content>
 </Select.Root>

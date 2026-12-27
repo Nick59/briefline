@@ -20,10 +20,26 @@
 	let linking = $state(false);
 </script>
 
+<Button
+	variant="outline"
+	size="sm"
+	class="sm:hidden"
+	aria-haspopup="dialog"
+	onclick={() => (editing = true)}><PencilIcon />Edit task</Button
+>
+<Button
+	variant="outline"
+	size="sm"
+	class="sm:hidden"
+	aria-haspopup="dialog"
+	onclick={() => (linking = true)}><LinkIcon />Link ticket</Button
+>
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant="outline" size="sm"><PencilIcon />Edit<ChevronDownIcon /></Button>
+			<Button {...props} variant="outline" size="sm" class="hidden sm:inline-flex"
+				><PencilIcon />Edit<ChevronDownIcon /></Button
+			>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end">

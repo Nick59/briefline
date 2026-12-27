@@ -11,9 +11,13 @@
 			{#if i > 0}<Breadcrumb.Separator class="opacity-60" />{/if}
 			<Breadcrumb.Item class="max-w-full min-w-0">
 				{#if item.href}
-					<Breadcrumb.Link href={item.href} class="truncate {style}">{item.label}</Breadcrumb.Link>
+					<Breadcrumb.Link
+						href={item.href}
+						class="block truncate max-sm:py-3 max-sm:leading-5 {style}"
+						>{item.label}</Breadcrumb.Link
+					>
 				{:else}
-					<Breadcrumb.Page class="truncate {style}">{item.label}</Breadcrumb.Page>
+					<Breadcrumb.Page class="block truncate {style}">{item.label}</Breadcrumb.Page>
 				{/if}
 			</Breadcrumb.Item>
 		{/each}

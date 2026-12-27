@@ -18,9 +18,10 @@
 		/** Where to go after deleting; stays on the page when omitted. */
 		redirectTo?: string;
 		label?: string;
+		actionLabel?: string;
 	}
 
-	let { operation, input, what, consequence, redirectTo, label }: Props = $props();
+	let { operation, input, what, consequence, redirectTo, label, actionLabel }: Props = $props();
 
 	async function remove() {
 		const outcome = await runOperation(operation, input, {
@@ -39,6 +40,7 @@
 			size={label ? 'sm' : 'icon-sm'}
 			class="text-muted-foreground hover:text-danger"
 			aria-label="Delete {what}"
+			data-action-label={actionLabel}
 		>
 			<Trash2Icon />{label}
 		</Button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CommentActions from './CommentActions.svelte';
 	import {
 		AddImageButton,
 		imageCommand,
@@ -12,11 +13,8 @@
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import CogIcon from '@lucide/svelte/icons/cog';
 	import { INTERNAL_LABEL } from '#lib/shared/domain/actors.ts';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import UserIcon from '@lucide/svelte/icons/user-round';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
-	import { ConfirmAction } from '#lib/shared/ui/confirm-action/index.ts';
 	import { MarkdownViewer } from '#lib/shared/ui/markdown/index.ts';
 	import { RelativeTime } from '#lib/shared/ui/relative-time/index.ts';
 	import { Section } from '#lib/shared/ui/section/index.ts';
@@ -99,30 +97,7 @@
 							{#if comment.updatedAt !== comment.createdAt}<span>· edited</span>{/if}
 						</p>
 						{#if human && comment.author?.userId === page.data.user?.id && editingId !== comment.id}
-							<div class="flex items-center">
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="text-muted-foreground"
-									aria-label="Edit comment"
-									onclick={() => startEdit(comment)}><PencilIcon /></Button
-								>
-								<ConfirmAction
-									title="Delete comment?"
-									description="This comment is removed for everyone."
-									onconfirm={() => remove(comment)}
-								>
-									{#snippet trigger({ props })}
-										<Button
-											{...props}
-											variant="ghost"
-											size="icon-sm"
-											class="text-muted-foreground hover:text-danger"
-											aria-label="Delete comment"><Trash2Icon /></Button
-										>
-									{/snippet}
-								</ConfirmAction>
-							</div>
+							<CommentActions onedit={() => startEdit(comment)} onremove={() => remove(comment)} />
 						{/if}
 					</div>
 					{#if editingId === comment.id}
