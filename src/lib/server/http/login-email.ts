@@ -13,20 +13,27 @@ const cookieOptions = (url: URL) => ({
 	secure: url.protocol === 'https:'
 });
 
-export const setLoginEmail = (cookies: Cookies, url: URL, box: SecretBox, email: string) =>
-	cookies.set(LOGIN_EMAIL_COOKIE, box.encrypt(JSON.stringify({ email, at: Date.now() })), {
-		...cookieOptions(url),
-		maxAge: TTL_SECONDS
-	});
+export const setLoginEmail = (
+	cookies: Cookies,
+	url: URL,
+	box: SecretBox,
+	email: string,
+	rememberMe = false
+) =>
+	cookies.set(
+		LOGIN_EMAIL_COOKIE,
+		box.encrypt(JSON.stringify({ email, rememberMe, at: Date.now() })),
+		{ ...cookieOptions(url), maxAge: TTL_SECONDS }
+	);
 
-/** The address step 1 bound, or undefined when the cookie is missing, forged or older than its TTL. */
-export function getLoginEmail(cookies: Cookies, box: SecretBox): string | undefined {
+export function getLoginEmail(cookies: Cookies, box: SecretBox) {
 	const sealed = cookies.get(LOGIN_EMAIL_COOKIE);
 	if (!sealed) return undefined;
 	try {
-		const { email, at } = JSON.parse(box.decrypt(sealed));
+		const { email, rememberMe, at } = JSON.parse(box.decrypt(sealed));
 		const age = Date.now() - at;
-		return typeof email === 'string' && age >= 0 && age < TTL_SECONDS * 1000 ? email : undefined;
+		if (typeof email !== 'string' || !(age >= 0 && age < TTL_SECONDS * 1000)) return undefined;
+		return { email, rememberMe: rememberMe === true };
 	} catch {
 		return undefined;
 	}

@@ -24,7 +24,10 @@ test.describe('accounts', () => {
 		await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
 	});
 
-	test('registers through the mailed link and lands on the app', async ({ page }, testInfo) => {
+	test('registers through the mailed link and lands on the app', async ({
+		page,
+		context
+	}, testInfo) => {
 		const user = {
 			name: 'Grace',
 			email: unique('grace', testInfo.project.name),
@@ -34,6 +37,8 @@ test.describe('accounts', () => {
 		await page.waitForURL('/');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Grace');
 		await expect(page.getByText('Storefront')).toHaveCount(0);
+		const session = (await context.cookies()).find(({ name }) => name === 'briefline_session');
+		expect(session?.expires).toBe(-1);
 	});
 
 	test('keeps the create button off while the password is weak', async ({ page }, testInfo) => {
@@ -140,15 +145,48 @@ test.describe('accounts', () => {
 		}
 	});
 
-	test('keeps the page it came from through sign-in', async ({ page }) => {
+	test('keeps the page it came from through sign-in and defaults to a session cookie', async ({
+		page,
+		context
+	}) => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/login\?next=%2Fsettings/);
+		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		await expect(rememberMe).toBeVisible();
+		await expect(rememberMe).not.toBeChecked();
 		await page.getByLabel('Email').fill(USER.email);
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL(/\/login\/password\?next=%2Fsettings/);
+		await expect(rememberMe).toBeVisible();
+		await expect(rememberMe).not.toBeChecked();
 		await page.getByLabel('Password', { exact: true }).fill(USER.password);
 		await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForURL('/settings');
+		const session = (await context.cookies()).find(({ name }) => name === 'briefline_session');
+		expect(session?.expires).toBe(-1);
+	});
+
+	test('carries Remember me to the password step and keeps the session for 30 days', async ({
+		page,
+		context
+	}) => {
+		await page.goto('/login');
+		await page.getByLabel('Email').fill(USER.email);
+		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		await rememberMe.check();
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.waitForURL((url) => url.pathname === '/login/password');
+		await expect(rememberMe).toBeChecked();
+		await page.getByLabel('Password', { exact: true }).fill(USER.password);
+
+		const thirtyDaysInSeconds = 30 * 24 * 60 * 60;
+		const earliestExpiry = Math.floor(Date.now() / 1000) + thirtyDaysInSeconds;
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await page.waitForURL('/');
+		const latestExpiry = Math.ceil(Date.now() / 1000) + thirtyDaysInSeconds;
+		const session = (await context.cookies()).find(({ name }) => name === 'briefline_session');
+		expect(session?.expires).toBeGreaterThanOrEqual(earliestExpiry);
+		expect(session?.expires).toBeLessThanOrEqual(latestExpiry);
 	});
 
 	test('signs out and is sent to the sign-in page', async ({ page }) => {

@@ -19,6 +19,7 @@ export const actions: Actions = {
 	default: async (event) => {
 		const form = await event.request.formData();
 		const email = String(form.get('email') ?? '');
+		const rememberMe = form.get('rememberMe') === 'on';
 		const next = safeNext(form.get('next'));
 		let known: boolean;
 		try {
@@ -28,10 +29,10 @@ export const actions: Actions = {
 				next
 			}));
 		} catch (error) {
-			return formFailure(error, { email });
+			return formFailure(error, { email, rememberMe });
 		}
 		if (!known) return { sent: true, email: email.trim() };
-		setLoginEmail(event.cookies, event.url, app().secrets, email.trim());
+		setLoginEmail(event.cookies, event.url, app().secrets, email.trim(), rememberMe);
 		redirect(303, `/login/password?next=${encodeURIComponent(next)}`);
 	}
 };

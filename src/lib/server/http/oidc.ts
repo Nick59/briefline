@@ -6,6 +6,7 @@ import { baseUrl } from '../runtime.ts';
 export const OIDC_COOKIE = 'oidc_tx';
 export const OIDC_COOKIE_PATH = '/login/oidc';
 const TX_TTL_SECONDS = 10 * 60;
+type LoginTransaction = OidcTransaction & { next: string; rememberMe?: boolean };
 
 export const redirectUri = (url: URL) => `${baseUrl(url)}/login/oidc/callback`;
 
@@ -36,7 +37,7 @@ export function setTransaction(
 	app: Container,
 	cookies: Cookies,
 	url: URL,
-	transaction: OidcTransaction & { next: string }
+	transaction: LoginTransaction
 ) {
 	cookies.set(OIDC_COOKIE, app.secrets.encrypt(JSON.stringify(transaction)), {
 		...cookieOptions(url),
@@ -49,7 +50,7 @@ export function takeTransaction(
 	app: Container,
 	cookies: Cookies,
 	url: URL
-): (OidcTransaction & { next: string }) | null {
+): LoginTransaction | null {
 	const sealed = cookies.get(OIDC_COOKIE);
 	cookies.delete(OIDC_COOKIE, cookieOptions(url));
 	if (!sealed) return null;

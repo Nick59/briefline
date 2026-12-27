@@ -22,7 +22,13 @@ describe('login email cookie', () => {
 	it('returns the address that was set', () => {
 		const { cookies } = jar();
 		setLoginEmail(cookies, url, box, 'ada@example.com');
-		expect(getLoginEmail(cookies, box)).toBe('ada@example.com');
+		expect(getLoginEmail(cookies, box)).toEqual({ email: 'ada@example.com', rememberMe: false });
+	});
+
+	it('returns the saved preference', () => {
+		const { cookies } = jar();
+		setLoginEmail(cookies, url, box, 'ada@example.com', true);
+		expect(getLoginEmail(cookies, box)).toEqual({ email: 'ada@example.com', rememberMe: true });
 	});
 
 	it('treats a plain or forged value as missing', () => {

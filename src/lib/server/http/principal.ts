@@ -5,13 +5,13 @@ import { errorResponse } from './responses.ts';
 
 export const SESSION_COOKIE = 'briefline_session';
 
-export function setSessionCookie(cookies: Cookies, url: URL, token: string, expiresAt: Date) {
+export function setSessionCookie(cookies: Cookies, url: URL, token: string, expiresAt?: Date) {
 	cookies.set(SESSION_COOKIE, token, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
 		secure: url.protocol === 'https:',
-		expires: expiresAt
+		...(expiresAt ? { expires: expiresAt } : {})
 	});
 }
 

@@ -16,6 +16,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	default: async (event) => {
 		const form = await event.request.formData();
+		const rememberMe = form.get('rememberMe') === 'on';
 		let done;
 		try {
 			done = await app().users.completeSignup(
@@ -25,9 +26,9 @@ export const actions: Actions = {
 			);
 		} catch (error) {
 			if (error instanceof InvalidInputError) redirect(303, '/login?notice=invalid-link');
-			return formFailure(error);
+			return formFailure(error, { rememberMe });
 		}
-		setSessionCookie(event.cookies, event.url, done.token, done.expiresAt);
+		setSessionCookie(event.cookies, event.url, done.token, rememberMe ? done.expiresAt : undefined);
 		redirect(303, `/welcome?next=${encodeURIComponent(done.next)}`);
 	}
 };
