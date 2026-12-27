@@ -1,18 +1,36 @@
 import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { clientIp, formFailure } from '#lib/server/http/form-action.ts';
-import { clearLoginEmail, setLoginEmail } from '#lib/server/http/login-email.ts';
+import {
+	clearLoginEmail,
+	clearRememberedLoginEmail,
+	getRememberedLoginEmail,
+	setLoginEmail,
+	setRememberedLoginEmail
+} from '#lib/server/http/login-email.ts';
 import { safeNext } from '#lib/server/http/safe-next.ts';
 import { app, baseUrl } from '#lib/server/runtime.ts';
 
 const NOTICES = new Set(['reset', 'invalid-link', 'oidc-failed']);
 
+const passwordPath = (next: string) => `/login/password?next=${encodeURIComponent(next)}`;
+
 export const load: PageServerLoad = ({ url, locals, cookies }) => {
 	const next = safeNext(url.searchParams.get('next'));
 	if (locals.viewer) redirect(303, next);
-	clearLoginEmail(cookies, url);
 	const notice = url.searchParams.get('notice');
-	return { next, notice: notice && NOTICES.has(notice) ? notice : null, oidc: app().oidcName };
+	const validNotice = notice && NOTICES.has(notice) ? notice : null;
+	const { secrets, oidcName } = app();
+	if (!validNotice) {
+		const email = getRememberedLoginEmail(cookies, secrets);
+		if (email) {
+			setRememberedLoginEmail(cookies, url, secrets, email);
+			setLoginEmail(cookies, url, secrets, email);
+			redirect(303, passwordPath(next));
+		}
+	}
+	clearLoginEmail(cookies, url);
+	return { next, notice: validNotice, oidc: oidcName };
 };
 
 export const actions: Actions = {
@@ -31,8 +49,14 @@ export const actions: Actions = {
 		} catch (error) {
 			return formFailure(error, { email, rememberMe });
 		}
-		if (!known) return { sent: true, email: email.trim() };
-		setLoginEmail(event.cookies, event.url, app().secrets, email.trim(), rememberMe);
-		redirect(303, `/login/password?next=${encodeURIComponent(next)}`);
+		const address = email.trim();
+		if (!known) {
+			clearRememberedLoginEmail(event.cookies, event.url);
+			return { sent: true, email: address };
+		}
+		const { secrets } = app();
+		setRememberedLoginEmail(event.cookies, event.url, secrets, address);
+		setLoginEmail(event.cookies, event.url, secrets, address, rememberMe);
+		redirect(303, passwordPath(next));
 	}
 };

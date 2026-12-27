@@ -86,6 +86,11 @@ Sign-in starts with the email address. A known address goes on to its password; 
 project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. A password reset signs the account out everywhere and revokes its agent (OAuth) grants.
 
+Briefline remembers the last email you submitted for an existing account or used to finish signup on this browser.
+The browser keeps it for a year, renewed when you return to sign in. After sign-out, the password page shows
+that address. Choose **Change account** to forget it and enter another.
+Remembering the address does not sign you in.
+
 By default, Briefline uses a browser session cookie. Select **Remember me for 30 days** on a trusted device
 to stay signed in across browser restarts. The 30 days start when you sign in and do not reset with activity.
 On a shared device, sign out explicitly because some browsers restore session cookies.

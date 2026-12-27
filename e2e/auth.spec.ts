@@ -75,32 +75,41 @@ test.describe('accounts', () => {
 		await page.waitForURL('/inbox');
 	});
 
-	test('sends a forged password-step cookie back to the sign-in page', async ({
-		page,
-		context
-	}) => {
+	test('sends forged login email cookies back to the sign-in page', async ({ page, context }) => {
 		await context.addCookies([
-			{ name: 'login_email', value: USER.email, url: BASE_URL + '/login' }
+			{ name: 'login_email', value: USER.email, url: BASE_URL + '/login' },
+			{ name: 'remembered_login_email', value: USER.email, url: BASE_URL + '/login' }
 		]);
 		await page.goto('/login/password');
 		await page.waitForURL(/\/login(\?|$)/);
 		await expect(page.getByLabel('Email')).toHaveValue('');
 	});
 
-	test('shows the email read-only on the password step and Change account goes back', async ({
+	test('remembers a known email before password entry and clears it on Change account', async ({
 		page
 	}) => {
 		await page.goto('/login');
-		await page.getByLabel('Email').fill(USER.email);
+		const email = page.getByLabel('Email');
+		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		await email.fill(USER.email);
+		await rememberMe.check();
 		await page.getByRole('button', { name: 'Continue' }).click();
-		await page.waitForURL(/\/login\/password/);
-		await expect(page.getByLabel('Email')).toHaveValue(USER.email);
-		await expect(page.getByLabel('Email')).toHaveJSProperty('readOnly', true);
-		await page.getByRole('link', { name: 'Change account' }).click();
-		await page.waitForURL(/\/login$/);
-		await expect(page.getByLabel('Email')).toHaveValue('');
-		await page.goto('/login/password');
-		await page.waitForURL(/\/login(\?|$)/);
+		await page.waitForURL((url) => url.pathname === '/login/password');
+		await expect(email).toHaveValue(USER.email);
+		await expect(email).toHaveJSProperty('readOnly', true);
+		await expect(rememberMe).toBeChecked();
+
+		await page.goto('/settings');
+		await page.waitForURL('/login/password?next=%2Fsettings');
+		await expect(email).toHaveValue(USER.email);
+		await expect(rememberMe).not.toBeChecked();
+
+		await page.getByRole('button', { name: 'Change account' }).click();
+		await page.waitForURL('/login?next=%2Fsettings');
+		await expect(email).toHaveValue('');
+		await page.goto('/login/password?next=%2Fsettings');
+		await page.waitForURL('/login?next=%2Fsettings');
+		await expect(email).toHaveValue('');
 	});
 
 	test('refuses a wrong password with one generic message', async ({ page }) => {
@@ -189,16 +198,18 @@ test.describe('accounts', () => {
 		expect(session?.expires).toBeLessThanOrEqual(latestExpiry);
 	});
 
-	test('signs out and is sent to the sign-in page', async ({ page }) => {
+	test('signs out and returns to the password step with the email remembered', async ({ page }) => {
 		await signIn(page, USER);
 		await page.waitForURL('/');
 		await page.waitForLoadState('networkidle');
 		const burger = page.getByRole('button', { name: 'Open navigation' });
 		if (await burger.isVisible()) await burger.click();
 		await page.getByRole('button', { name: 'Sign out' }).last().click();
-		await page.waitForURL(/\/login$/);
+		await page.waitForURL((url) => url.pathname === '/login/password');
+		await expect(page.getByLabel('Email')).toHaveValue(USER.email);
+		await expect(page.getByRole('checkbox', { name: 'Remember me for 30 days' })).not.toBeChecked();
 		await page.goto('/');
-		await page.waitForURL(/\/login\?next=%2F/);
+		await page.waitForURL('/login/password?next=%2F');
 	});
 
 	test('answers 404 for another team project, its live stream and its attachments', async ({

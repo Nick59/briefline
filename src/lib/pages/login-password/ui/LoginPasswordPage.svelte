@@ -18,9 +18,6 @@
 
 	let { email, next, oidc, rememberMe: initialRememberMe, form }: Props = $props();
 	let rememberMe = $state(untrack(() => form?.rememberMe ?? initialRememberMe));
-	const change = $derived(
-		resolve('/login') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
-	);
 </script>
 
 <AuthCard title="Sign in">
@@ -45,7 +42,12 @@
 	{#if oidc}<SsoButton name={oidc} {next} {rememberMe} />{/if}
 	{#snippet footer()}
 		<p><a class="underline" href={resolve('/forgot-password')}>Forgot your password?</a></p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() plus a same-site next -->
-		<p><a class="underline" href={change}>Change account</a></p>
+		<form method="POST" use:enhance>
+			<input type="hidden" name="next" value={next} />
+			<input type="hidden" name="intent" value="change-account" />
+			<Button type="submit" variant="link" class="h-auto p-0 text-inherit underline">
+				Change account
+			</Button>
+		</form>
 	{/snippet}
 </AuthCard>
