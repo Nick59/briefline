@@ -6,4 +6,10 @@
 </script>
 
 <svelte:head><title>Sign in · Briefline</title></svelte:head>
-<LoginPasswordPage email={data.email} next={data.next} oidc={data.oidc} {form} />
+<LoginPasswordPage
+	email={data.email}
+	next={data.next}
+	oidc={data.oidc}
+	rememberMe={data.rememberMe}
+	{form}
+/>

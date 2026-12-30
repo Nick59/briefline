@@ -11,7 +11,8 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	);
 	setTransaction(app(), cookies, url, {
 		...transaction,
-		next: safeNext(url.searchParams.get('next'))
+		next: safeNext(url.searchParams.get('next')),
+		rememberMe: url.searchParams.get('rememberMe') === 'on'
 	});
-	redirect(303, authorizationUrl);
+	redirect(303, authorizationUrl, { external: true });
 };

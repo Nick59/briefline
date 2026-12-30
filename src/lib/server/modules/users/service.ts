@@ -186,7 +186,7 @@ export class UserService {
 		token: string,
 		input: SignupInput,
 		request: Pick<RequestInfo, 'ip'>
-	): Promise<LoggedIn & { next: string }> {
+	): Promise<LoggedIn & { next: string; email: string }> {
 		// Validated before the link is consumed, so a weak password does not burn it.
 		const data = signupSchema.parse(input);
 		const link = await this.peekSignup(token);
@@ -208,11 +208,7 @@ export class UserService {
 				return { userId: user.id, next: safeNext(used.next) };
 			})
 		);
-		return {
-			...(await this.options.sessions.create(done.userId)),
-			userId: done.userId,
-			next: done.next
-		};
+		return { ...(await this.options.sessions.create(done.userId)), ...done, email: link.email };
 	}
 
 	async login(input: { email: string; password: string }, request: Pick<RequestInfo, 'ip'>) {

@@ -1,6 +1,6 @@
 import { openActions, taskEditAction } from './actions.ts';
 import { expect, test, type Page } from '@playwright/test';
-import { register, signIn } from './mail.ts';
+import { register } from './mail.ts';
 import { connectApp } from './oauth.ts';
 
 // A fresh account, never the shared session of the other specs.
@@ -34,15 +34,17 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 	const key = `JRN${label[0].toUpperCase()}`;
 	const taskKey = `${key}-1`;
 
-	// Register, sign out, sign back in with email and password.
+	// Register, sign out, sign back in using the remembered email.
 	await register(page, user);
 	await page.waitForURL('/');
 	await expect(page.getByTestId('user-name').first()).toHaveText(user.name);
 	await page.waitForLoadState('networkidle');
 	await openNav(page);
 	await page.getByRole('button', { name: 'Sign out' }).last().click();
-	await page.waitForURL(/\/login$/);
-	await signIn(page, user);
+	await page.waitForURL((url) => url.pathname === '/login/password');
+	await expect(page.getByLabel('Email')).toHaveValue(user.email);
+	await page.getByLabel('Password', { exact: true }).fill(user.password);
+	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.waitForURL('/');
 	await expect(page.getByTestId('user-name').first()).toHaveText(user.name);
 	await page.waitForLoadState('networkidle');

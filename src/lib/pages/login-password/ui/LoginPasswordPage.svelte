@@ -1,23 +1,23 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { PasswordInput } from '#lib/shared/ui/password-input/index.ts';
 	import { Field } from '#lib/shared/ui/field/index.ts';
-	import { AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
+	import { RememberMe, AuthCard, SsoButton } from '#lib/shared/ui/auth-card/index.ts';
 
 	interface Props {
 		email: string;
 		next: string;
 		oidc: string | null;
-		form?: { error?: string } | null;
+		rememberMe: boolean;
+		form?: { error?: string; rememberMe?: boolean } | null;
 	}
 
-	let { email, next, oidc, form }: Props = $props();
-	const change = $derived(
-		resolve('/login') + (next === '/' ? '' : `?next=${encodeURIComponent(next)}`)
-	);
+	let { email, next, oidc, rememberMe: initialRememberMe, form }: Props = $props();
+	let rememberMe = $state(untrack(() => form?.rememberMe ?? initialRememberMe));
 </script>
 
 <AuthCard title="Sign in">
@@ -35,13 +35,19 @@
 				aria-invalid={form?.error ? 'true' : undefined}
 			/>
 		</Field>
+		<RememberMe bind:checked={rememberMe} />
 		{#if form?.error}<p class="text-sm text-danger" role="alert">{form.error}</p>{/if}
 		<Button type="submit">Sign in</Button>
 	</form>
-	{#if oidc}<SsoButton name={oidc} {next} />{/if}
+	{#if oidc}<SsoButton name={oidc} {next} {rememberMe} />{/if}
 	{#snippet footer()}
 		<p><a class="underline" href={resolve('/forgot-password')}>Forgot your password?</a></p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() plus a same-site next -->
-		<p><a class="underline" href={change}>Change account</a></p>
+		<form method="POST" use:enhance>
+			<input type="hidden" name="next" value={next} />
+			<input type="hidden" name="intent" value="change-account" />
+			<Button type="submit" variant="link" class="h-auto p-0 text-inherit underline">
+				Change account
+			</Button>
+		</form>
 	{/snippet}
 </AuthCard>
