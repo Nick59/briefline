@@ -27,6 +27,8 @@ describe('inbox', () => {
 		expect(inbox[0]).toMatchObject({
 			kind: 'task',
 			key: mine.key,
+			id: mine.id,
+			teamSlug: (await app.projects.get('AA')).teamSlug,
 			title: 'Mine',
 			epicKey: epic.key,
 			projectKey: 'AA',
@@ -204,7 +206,7 @@ describe('inbox', () => {
 	it('marks seen for the person only', async () => {
 		const { app, run, epic } = await setup();
 		const task = await run('create_task', { epic: epic.key, title: 'T' }, 'repo:a');
-		expect(await run('mark_inbox_seen', { items: [task.key] })).toEqual({
+		expect(await run('mark_inbox_seen', { items: [task.id] })).toEqual({
 			acknowledged: [task.key]
 		});
 		expect(await app.inbox.count('dashboard')).toBe(0);

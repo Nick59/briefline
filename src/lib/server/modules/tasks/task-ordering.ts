@@ -30,7 +30,7 @@ export async function moveTask(
 		// Epics before the task, in id order, as task creation does, so concurrent moves cannot deadlock.
 		for (const id of [...new Set([source.id, target.id])].sort())
 			await requireEpic(lookup, id, true);
-		const task = await requireTask(lookup, idOrKey, true);
+		const task = await requireTask(lookup, peek.id, true);
 		if (target.projectId !== source.projectId)
 			throw new InvalidInputError('Tasks can only move within the same project');
 		if (stage && status) {

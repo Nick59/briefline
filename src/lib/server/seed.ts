@@ -239,10 +239,10 @@ export async function seedDemo(app: Container, teamId: string) {
 	});
 	await app.teamTicketing.configure(teamId, { connectionId: connection.id });
 
-	await createDemoEpic(project.key, STOREFRONT_FOUNDATION_DEMO, actor);
+	await createDemoEpic(project.id, STOREFRONT_FOUNDATION_DEMO, actor);
 
 	const epic = await createDemoEpic(
-		project.key,
+		project.id,
 		{
 			title: 'Checkout v2',
 			summary: 'One-page checkout with wallet payments to reduce cart abandonment.',
@@ -286,9 +286,9 @@ export async function seedDemo(app: Container, teamId: string) {
 	const spec = epic.specs.find((s) => s.taskId === null);
 	if (spec) void app.specs.translate(spec.id, actor, 'heuristic');
 
-	await createDemoEpic(project.key, ORDER_TRACKING_DEMO, actor);
+	await createDemoEpic(project.id, ORDER_TRACKING_DEMO, actor);
 
-	const discovery = await createDemoEpic(project.key, PRODUCT_DISCOVERY_DEMO, actor);
+	const discovery = await createDemoEpic(project.id, PRODUCT_DISCOVERY_DEMO, actor);
 	const discoverySpec = discovery.specs.find((s) => s.taskId === null);
 	if (discoverySpec) void app.specs.translate(discoverySpec.id, actor, 'heuristic');
 }

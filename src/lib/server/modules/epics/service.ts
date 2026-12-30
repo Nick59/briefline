@@ -122,7 +122,7 @@ export class EpicService {
 		const questions = await repos.questions.listByEpic(epic.id);
 		return {
 			...epic,
-			project: { id: project.id, key: project.key, name: project.name },
+			project: { id: project.id, key: project.key, name: project.name, teamSlug: project.teamSlug },
 			progress: computeProgress(tasks),
 			tasks,
 			specs: (await repos.specs.listByEpic(epic.id)).map(toSpecSummary),

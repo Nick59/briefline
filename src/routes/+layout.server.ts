@@ -9,7 +9,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 			user: null,
 			teams: [],
 			projects: [],
-			activeProjectKey: null,
+			activeProjectId: null,
 			activeEpics: [],
 			profile: null,
 			presence: null,
@@ -22,12 +22,16 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 	if (toRegister) redirect(303, toRegister);
 	const projects = await app().projects.list();
 	const projectParam = 'project' in params ? params.project : undefined;
-	const key = projectParam ?? cookies.get('last_project');
-	const active = key
-		? projects.find((p) => p.key === key.toUpperCase() || p.id === key)
-		: undefined;
+	const team = 'team' in params ? params.team : undefined;
+	const lastProject = cookies.get('last_project');
+	const active = projectParam
+		? projects.find(
+				(p) =>
+					p.teamSlug === team && (p.key === projectParam.toUpperCase() || p.id === projectParam)
+			)
+		: projects.find((p) => p.id === lastProject);
 	if (active && projectParam)
-		cookies.set('last_project', active.key, {
+		cookies.set('last_project', active.id, {
 			path: '/',
 			httpOnly: true,
 			sameSite: 'lax',
@@ -37,7 +41,7 @@ export const load: LayoutServerLoad = async ({ params, cookies, locals, url }) =
 		user: { id: locals.viewer.userId, name: locals.viewer.name },
 		teams,
 		projects,
-		activeProjectKey: active?.key ?? null,
+		activeProjectId: active?.id ?? null,
 		activeEpics: active ? await app().epics.list(active.id) : [],
 		profile,
 		presence: app().presence.snapshot(),

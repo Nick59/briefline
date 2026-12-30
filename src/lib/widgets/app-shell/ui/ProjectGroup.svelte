@@ -21,11 +21,11 @@
 		sortable: Sortable;
 		onmove: (id: string, beforeId: string | null) => Promise<void>;
 		epicNav: EpicNav;
-		activeProjectKey: string | null;
+		activeProjectId: string | null;
 		onnavigate?: () => void;
 	}
 
-	let { group, showLabel, sortable, epicNav, activeProjectKey, onnavigate, onmove }: Props =
+	let { group, showLabel, sortable, epicNav, activeProjectId, onnavigate, onmove }: Props =
 		$props();
 	const path = $derived(page.url.pathname);
 	const zone = $derived(zoneOf(group.teamId));
@@ -39,9 +39,12 @@
 {/if}
 <ul class="flex shrink-0 flex-col gap-0.5" {@attach sortable.zone(zone)}>
 	{#each group.projects as project, index (project.id)}
-		{@const active = project.key === activeProjectKey}
+		{@const active = project.id === activeProjectId}
 		{@const showToggle = active && epicNav.hasDone}
-		{@const projectHref = resolve('/projects/[project]', { project: project.key })}
+		{@const projectHref = resolve('/projects/[team]/[project]', {
+			team: project.teamSlug,
+			project: project.key
+		})}
 		<li class={active ? 'flex min-h-24 flex-col' : 'shrink-0'}>
 			{#if dropBefore === project.id}<DropLine />{/if}
 			<div class="flex shrink-0 items-center">
@@ -102,7 +105,7 @@
 				{/if}
 			</div>
 			{#if active}
-				<EpicList nav={epicNav} projectKey={project.key} {onnavigate} />
+				<EpicList nav={epicNav} {project} {onnavigate} />
 			{/if}
 		</li>
 	{:else}

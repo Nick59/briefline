@@ -26,13 +26,16 @@
 	);
 
 	function hrefOf(hit: TicketHit): string {
-		if (hit.kind === 'project') return resolve('/projects/[project]', { project: hit.projectKey });
+		if (hit.kind === 'project')
+			return resolve('/projects/[team]/[project]', { team: hit.teamSlug, project: hit.projectKey });
 		if (hit.kind === 'epic')
-			return resolve('/projects/[project]/epics/[epic]', {
+			return resolve('/projects/[team]/[project]/epics/[epic]', {
+				team: hit.teamSlug,
 				project: hit.projectKey,
 				epic: hit.key
 			});
-		return resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
+		return resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+			team: hit.teamSlug,
 			project: hit.projectKey,
 			epic: hit.epicKey ?? '',
 			task: hit.key
@@ -154,7 +157,7 @@
 				role="listbox"
 				aria-label={trimmed ? 'Matching tickets' : 'Recent tickets'}
 			>
-				{#each items as hit, index (`${hit.kind}:${hit.key}`)}
+				{#each items as hit, index (hit.id)}
 					<li
 						id={`${LISTBOX_ID}-${index}`}
 						role="option"
@@ -168,7 +171,8 @@
 						<span class="min-w-0 flex-1">
 							<span class="block truncate">{hit.title}</span>
 							<span class="block truncate text-xs text-muted-foreground">
-								{kindLabel[hit.kind]} · {hit.projectKey}{hit.epicTitle && hit.kind === 'task'
+								{kindLabel[hit.kind]} · {hit.teamSlug}/{hit.projectKey}{hit.epicTitle &&
+								hit.kind === 'task'
 									? ` · ${hit.epicTitle}`
 									: ''}
 							</span>

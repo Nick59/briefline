@@ -7,7 +7,7 @@
 	const DEBOUNCE_MS = 150;
 
 	interface Props {
-		onpin: (key: string) => void;
+		onpin: (id: string) => void;
 		onclose?: () => void;
 	}
 
@@ -47,8 +47,8 @@
 		timer = setTimeout(() => void run(text), DEBOUNCE_MS);
 	}
 
-	function pin(key: string) {
-		onpin(key);
+	function pin(id: string) {
+		onpin(id);
 		query = '';
 		hits = [];
 	}
@@ -66,17 +66,18 @@
 	/>
 	{#if hits.length > 0}
 		<ul class="mt-2 max-h-60 min-h-0 overflow-y-auto overscroll-contain">
-			{#each hits as hit (hit.key)}
+			{#each hits as hit (hit.id)}
 				<li>
 					<Button
 						variant="ghost"
 						size="sm"
 						class="w-full justify-start gap-2 pointer-coarse:min-h-10"
-						onclick={() => pin(hit.key)}
+						onclick={() => pin(hit.id)}
 					>
 						<PinIcon />
 						<span class="font-mono text-xs text-muted-foreground">{hit.key}</span>
 						<span class="truncate">{hit.title}</span>
+						<span class="ml-auto truncate text-xs text-muted-foreground">{hit.teamSlug}</span>
 					</Button>
 				</li>
 			{/each}

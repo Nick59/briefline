@@ -10,7 +10,6 @@ import {
 import type { Project, ProjectSummary } from '#lib/shared/domain/types.ts';
 import type { ServiceDeps } from '../../core/deps.ts';
 import type { PlanningRepositories } from '../planning/repositories.ts';
-import { ConflictError } from '../../core/errors.ts';
 import { newId, now } from '../../core/ids.ts';
 import { advisoryLock, transaction } from '../../db/connection.ts';
 import { requireProject, planningLookup, type PlanningLookup } from '../planning/lookup.ts';
@@ -57,10 +56,8 @@ export class ProjectService {
 		const { repos } = this;
 		return await transaction(this.deps.db, async () => {
 			await advisoryLock(this.deps.db, 'projects');
-			if (await repos.projects.keyExists(data.key))
-				throw new ConflictError(`Project key '${data.key}' is already used`);
 			const timestamp = now();
-			const project: Project = {
+			const project: Omit<Project, 'teamSlug'> = {
 				id: newId(),
 				teamId: await requireTeam(this.defaultTeam, data.teamId),
 				key: data.key,
@@ -132,8 +129,8 @@ export class ProjectService {
 	}
 
 	/** Called by Identity inside its own transaction, so the move commits or rolls back with it. */
-	async setTeam(projectId: string, teamId: string): Promise<void> {
-		await this.repos.projects.setTeam(projectId, teamId);
+	async setTeam(project: Pick<Project, 'id' | 'key'>, teamId: string): Promise<void> {
+		await this.repos.projects.setTeam(project, teamId);
 	}
 
 	async delete(idOrKey: string) {

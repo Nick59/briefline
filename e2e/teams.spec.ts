@@ -28,6 +28,8 @@ test('an invited person joins a team through the link and loses it when removed'
 		data: { key, name: `Shared ${label}`, teamId }
 	});
 	expect(created.ok()).toBe(true);
+	const shared = await created.json();
+	const sharedPath = `/projects/${shared.teamSlug}/${key}`;
 	await page.getByLabel('Email address').fill(bob.email);
 	await page.getByRole('button', { name: 'Send invite' }).click();
 	await expect(page.getByTestId('invite').filter({ hasText: bob.email })).toBeVisible();
@@ -56,6 +58,7 @@ test('an invited person joins a team through the link and loses it when removed'
 	await guest.getByRole('button', { name: 'Join team' }).click();
 	await guest.waitForURL('/');
 	expect((await guest.goto(`/projects/${key}`))?.status()).toBe(200);
+	await expect(guest).toHaveURL(sharedPath);
 	await expect(guest.getByRole('heading', { name: `Shared ${label}` })).toBeVisible();
 
 	// Ada removes Bob: his next request is a 404.
@@ -75,7 +78,7 @@ test('an invited person joins a team through the link and loses it when removed'
 		.click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
 	await expect(page.getByTestId('member').filter({ hasText: bob.name })).toHaveCount(0);
-	expect((await guest.goto(`/projects/${key}`))?.status()).toBe(404);
+	expect((await guest.goto(sharedPath))?.status()).toBe(404);
 	await context.close();
 
 	// Both team headings and their projects share the short landscape navigation list.
@@ -83,8 +86,48 @@ test('an invited person joins a team through the link and loses it when removed'
 	await page.getByRole('button', { name: 'Open navigation' }).tap();
 	const nav = page.getByRole('dialog', { name: 'Navigation' });
 	await nav.getByRole('link', { name: /Storefront/ }).tap();
-	await expect(page).toHaveURL('/projects/SHOP');
+	await expect(page).toHaveURL(/\/projects\/[^/]+\/SHOP$/);
 	await page.getByRole('button', { name: 'Open navigation' }).tap();
 	await nav.getByRole('link', { name: new RegExp('Shared ' + label) }).tap();
-	await expect(page).toHaveURL('/projects/' + key);
+	await expect(page).toHaveURL(sharedPath);
+});
+
+test('the same project, epic and task keys open the correct team', async ({ page }, testInfo) => {
+	const key = `SAME${testInfo.project.name[0].toUpperCase()}`;
+	const headers = bearerHeaders();
+	await page.goto('/teams');
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('button', { name: 'New team' }).click();
+	await page.getByLabel('Name').fill(`Second ${testInfo.project.name}`);
+	await page.getByRole('button', { name: 'Create team' }).click();
+	await page.waitForURL(/\/teams\/[\w-]+$/);
+	const teamId = page.url().split('/').pop()!;
+	const create = (name: string, teamId?: string) =>
+		page.request.put('/api/v1/projects', { headers, data: { key, name, teamId } });
+	const first = await create('Original');
+	const second = await create('Second', teamId);
+	expect(first.status()).toBe(200);
+	expect(second.status()).toBe(200);
+	const projects = [await first.json(), await second.json()];
+	try {
+		expect(projects[0].teamSlug).not.toBe(projects[1].teamSlug);
+		expect((await create('Duplicate', teamId)).status()).toBe(409);
+		expect((await page.request.get(`/projects/${key}`)).status()).toBe(409);
+		for (const { id, name } of projects) {
+			const epic = await page.request.post(`/api/v1/projects/${id}/epics`, {
+				headers,
+				data: { title: `${name} epic`, tasks: [{ title: `${name} task` }] }
+			});
+			expect(epic.ok()).toBeTruthy();
+		}
+		for (const { name, teamSlug } of projects) {
+			const path = `/projects/${teamSlug}/${key}`;
+			await page.goto(path);
+			await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+			await page.goto(`${path}/epics/${key}-E1/tasks/${key}-1`);
+			await expect(page.getByRole('heading', { name: `${name} task`, exact: true })).toBeVisible();
+		}
+	} finally {
+		for (const { id } of projects) await page.request.delete(`/api/v1/projects/${id}`, { headers });
+	}
 });

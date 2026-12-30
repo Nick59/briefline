@@ -16,7 +16,7 @@
 	interface Props {
 		activity: Activity;
 		/** Shown in the meta row. */
-		project?: { key: string; name: string };
+		project?: { key: string; name: string; teamSlug: string };
 	}
 
 	let { activity, project }: Props = $props();
@@ -38,17 +38,22 @@
 	const targetPath = $derived.by(() => {
 		if (!target) return null;
 		if (target.epicKey && target.taskKey)
-			return resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
+			return resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+				team: target.teamSlug,
 				project: target.projectKey,
 				epic: target.epicKey,
 				task: target.taskKey
 			});
 		if (target.epicKey)
-			return resolve('/projects/[project]/epics/[epic]', {
+			return resolve('/projects/[team]/[project]/epics/[epic]', {
+				team: target.teamSlug,
 				project: target.projectKey,
 				epic: target.epicKey
 			});
-		return resolve('/projects/[project]', { project: target.projectKey });
+		return resolve('/projects/[team]/[project]', {
+			team: target.teamSlug,
+			project: target.projectKey
+		});
 	});
 	const targetLabel = $derived.by(() => {
 		if (!target) return '';
@@ -124,7 +129,10 @@
 		<p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
 			{#if project}
 				<a
-					href={resolve('/projects/[project]', { project: project.key })}
+					href={resolve('/projects/[team]/[project]', {
+						team: project.teamSlug,
+						project: project.key
+					})}
 					title={project.name}
 					class="font-mono underline-offset-2 hover:underline">{project.key}</a
 				>

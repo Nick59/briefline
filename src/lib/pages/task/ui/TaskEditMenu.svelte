@@ -47,7 +47,7 @@
 		<DropdownMenu.Item onSelect={() => (linking = true)}><LinkIcon />Link ticket</DropdownMenu.Item>
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
-<TaskFormDialog epicId={task.epicId} {task} {epics} bind:open={editing} />
+<TaskFormDialog {project} epicId={task.epicId} {task} {epics} bind:open={editing} />
 <LinkTicketDialog
 	target={{ type: 'task', id: task.id }}
 	current={task.externalRef}

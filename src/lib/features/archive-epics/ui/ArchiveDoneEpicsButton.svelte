@@ -6,7 +6,7 @@
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 
-	let { projectKey, count }: { projectKey: string; count: number } = $props();
+	let { projectId, count }: { projectId: string; count: number } = $props();
 
 	let busy = $state(false);
 
@@ -14,7 +14,7 @@
 		busy = true;
 		const outcome = await runOperation<{ archived: EpicSummary[] }>(
 			'archive_done_epics',
-			{ project: projectKey },
+			{ project: projectId },
 			{ refresh: false }
 		);
 		busy = false;

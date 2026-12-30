@@ -26,6 +26,7 @@ interface ActivityRow {
 	task_ref: string | null;
 	epic_ref: string | null;
 	project_key: string | null;
+	team_slug: string | null;
 	epic_key: string | null;
 	task_key: string | null;
 	seq: number;
@@ -42,8 +43,13 @@ const ticketOf = (row: ActivityRow): ExternalRef | undefined => {
 };
 
 const targetOf = (row: ActivityRow): Activity['target'] =>
-	row.project_key
-		? { projectKey: row.project_key, epicKey: row.epic_key, taskKey: row.task_key }
+	row.project_key && row.team_slug
+		? {
+				teamSlug: row.team_slug,
+				projectKey: row.project_key,
+				epicKey: row.epic_key,
+				taskKey: row.task_key
+			}
 		: null;
 
 const toActivity = (row: ActivityRow): Activity => ({
@@ -212,11 +218,12 @@ export class ActivityRepository {
 			await all<ActivityRow>(
 				this.db,
 				`SELECT a.*, t.external_ref AS task_ref, e.external_ref AS epic_ref,
-			        p.key AS project_key, e.key AS epic_key, t.key AS task_key
+			        p.key AS project_key, team.slug AS team_slug, e.key AS epic_key, t.key AS task_key
 			 FROM activity a
 			 LEFT JOIN tasks t ON t.id = a.task_id
 			 LEFT JOIN epics e ON e.id = a.epic_id
 			 LEFT JOIN projects p ON p.id = a.project_id
+			 LEFT JOIN teams team ON team.id = p.team_id
 			 ${clause} ORDER BY a.seq ${filter.ascending ? 'ASC' : 'DESC'} LIMIT :limit OFFSET :offset`,
 				{
 					...params,

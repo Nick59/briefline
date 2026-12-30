@@ -134,7 +134,7 @@
 			</p>
 			{#if previous.length}
 				<ul class="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground/80">
-					{#each previous as event (event.at + event.type + event.key)}
+					{#each previous as event (event.at + event.type + (event.taskId ?? event.epicId ?? event.key))}
 						<li class="truncate">{actorLabel(event.actor)} · {liveLabel(event)}</li>
 					{/each}
 				</ul>

@@ -12,6 +12,7 @@ export interface TeamMember {
 export interface Team {
 	id: string;
 	name: string;
+	slug: string;
 	role: TeamRole;
 }
 
@@ -23,18 +24,29 @@ export class TeamRepository {
 	async teamsOf(userId: string): Promise<Team[]> {
 		return await all<Team>(
 			this.db,
-			`SELECT t.id, t.name, m.role FROM team_members m JOIN teams t ON t.id = m.team_id
+			`SELECT t.id, t.name, t.slug, m.role FROM team_members m JOIN teams t ON t.id = m.team_id
 			 WHERE m.user_id = :userId ORDER BY (m.role = 'owner') DESC, t.created_at, t.id`,
 			{ userId }
 		);
 	}
 
-	async insert(team: { id: string; name: string; createdAt: string }) {
-		await run(
-			this.db,
-			'INSERT INTO teams (id, name, created_at) VALUES (:id, :name, :createdAt)',
-			team
-		);
+	async insert(team: { id: string; name: string; createdAt: string }): Promise<string> {
+		const base =
+			team.name
+				.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-|-$/g, '') || 'team';
+		const fallback = `${base}-${team.id.slice(0, 8)}`;
+		for (let suffix = 0; ; suffix++) {
+			const slug = suffix === 0 ? base : suffix === 1 ? fallback : `${fallback}-${suffix}`;
+			const { changes } = await run(
+				this.db,
+				`INSERT INTO teams (id, name, slug, created_at) VALUES (:id, :name, :slug, :createdAt)
+				 ON CONFLICT (slug) DO NOTHING`,
+				{ ...team, slug }
+			);
+			if (changes > 0) return slug;
+		}
 	}
 
 	async addMember(teamId: string, userId: string, role: TeamRole, at: string) {

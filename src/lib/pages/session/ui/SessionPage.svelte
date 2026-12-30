@@ -21,9 +21,7 @@
 
 	let { session, activity, projects }: Props = $props();
 
-	const byId = $derived(
-		Object.fromEntries(projects.map((p) => [p.id, { key: p.key, name: p.name }]))
-	);
+	const byId = $derived(Object.fromEntries(projects.map((p) => [p.id, p])));
 	const started = $derived(
 		new Intl.DateTimeFormat('en', { dateStyle: 'full' }).format(new Date(session.startedAt))
 	);

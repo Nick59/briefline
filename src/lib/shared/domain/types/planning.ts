@@ -12,6 +12,7 @@ import type { TeamTicketing } from './ticketing.ts';
 export interface Project {
 	id: string;
 	teamId: string;
+	teamSlug: string;
 	key: string;
 	name: string;
 	description: string;
@@ -178,7 +179,7 @@ export interface EpicSummary extends Epic {
 }
 
 export interface EpicDetail extends Epic {
-	project: Pick<Project, 'id' | 'key' | 'name'>;
+	project: Pick<Project, 'id' | 'key' | 'name' | 'teamSlug'>;
 	progress: Progress;
 	tasks: Task[];
 	specs: SpecSummary[];
@@ -199,7 +200,7 @@ export interface TaskDetail extends Task {
 		Epic,
 		'id' | 'key' | 'title' | 'projectId' | 'externalRef' | 'specsApprovedAt' | 'specsApprovedBy'
 	>;
-	project: Pick<Project, 'id' | 'key' | 'name'>;
+	project: Pick<Project, 'id' | 'key' | 'name' | 'teamSlug'>;
 	specs: SpecSummary[];
 	comments: TaskComment[];
 }

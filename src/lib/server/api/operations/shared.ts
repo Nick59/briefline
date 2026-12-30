@@ -4,10 +4,10 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../../modules/activity/constan
 import type { Page } from '#lib/shared/domain/types.ts';
 
 export const ref = (what: string) => z.string().min(1).describe(`${what} id or key`);
-export const project = ref('Project (e.g. PMA)');
+export const project = ref('Project (e.g. PMA or acme/PMA)');
 export const team = ref('Team');
-export const epic = ref('Epic (e.g. PMA-E1)');
-export const task = ref('Task (e.g. PMA-12)');
+export const epic = ref('Epic (e.g. PMA-E1 or acme/PMA-E1)');
+export const task = ref('Task (e.g. PMA-12 or acme/PMA-12)');
 export const question = z.string().min(1).describe('Question id');
 export const comment = z.string().min(1).describe('Comment id');
 export const spec = z.string().min(1).describe('Spec id');

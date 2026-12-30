@@ -6,7 +6,7 @@ import { bearerHeaders } from './oauth.ts';
 async function seed(api: APIRequestContext, key: string) {
 	const project = await api.put('/api/v1/projects', { data: { key, name: 'Ordering fixture' } });
 	expect(project.ok()).toBeTruthy();
-	const { key: projectKey } = (await project.json()) as Project;
+	const { key: projectKey, teamSlug } = (await project.json()) as Project;
 
 	const createEpic = async (title: string, tasks: { title: string }[]) => {
 		const response = await api.post(`/api/v1/projects/${projectKey}/epics`, {
@@ -24,7 +24,7 @@ async function seed(api: APIRequestContext, key: string) {
 		{ title: 'Second task' }
 	]);
 	const destination = await createEpic('Destination epic', []);
-	return { projectKey, source, destination };
+	return { projectKey, teamSlug, source, destination };
 }
 
 async function move(page: Page, button: string, item: string) {
@@ -42,8 +42,8 @@ test('reorders tasks and epics and moves tasks across epics by touch', async ({
 	});
 	const key = `ORD${testInfo.project.name[0].toUpperCase()}`;
 	try {
-		const { projectKey, source, destination } = await seed(api, key);
-		const path = `/projects/${projectKey}`;
+		const { projectKey, teamSlug, source, destination } = await seed(api, key);
+		const path = `/projects/${teamSlug}/${projectKey}`;
 		const [first, second] = source.tasks;
 
 		await page.goto(`${path}/epics/${source.key}`);

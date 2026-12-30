@@ -1,7 +1,7 @@
 import { onMount } from 'svelte';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import type { EpicSummary } from '#lib/shared/domain/types.ts';
+import type { EpicSummary, Project } from '#lib/shared/domain/types.ts';
 import { useEpicOrder } from '#lib/features/reorder-epics/index.ts';
 import { pathIsWithin } from '#lib/shared/lib/path-match.ts';
 import { readStored, writeStored } from '#lib/shared/lib/local-storage.ts';
@@ -14,7 +14,7 @@ const isDone = (epic: EpicSummary) => epic.progress.status === 'done';
 /** Order, done-filter and drag state of the epic list under the active project. */
 export function useEpicNav(
 	activeEpics: () => EpicSummary[],
-	activeProjectKey: () => string | null
+	activeProject: () => Pick<Project, 'key' | 'teamSlug'> | null
 ) {
 	const epicOrder = useEpicOrder(activeEpics);
 	let hideDone = $state(true);
@@ -24,12 +24,16 @@ export function useEpicNav(
 	});
 
 	function epicPathMatches(epic: EpicSummary) {
-		const key = activeProjectKey();
+		const project = activeProject();
 		return (
-			key !== null &&
+			project !== null &&
 			pathIsWithin(
 				page.url.pathname,
-				resolve('/projects/[project]/epics/[epic]', { project: key, epic: epic.key })
+				resolve('/projects/[team]/[project]/epics/[epic]', {
+					team: project.teamSlug,
+					project: project.key,
+					epic: epic.key
+				})
 			)
 		);
 	}

@@ -27,7 +27,12 @@ describe('boards', () => {
 			kind: 'task',
 			x: 0,
 			y: 0,
-			task: { key: 'AA-1', title: 'One', projectKey: 'AA' }
+			task: {
+				key: 'AA-1',
+				title: 'One',
+				projectKey: 'AA',
+				teamSlug: (await app.projects.get('AA')).teamSlug
+			}
 		});
 		expect(note).toMatchObject({ kind: 'text', text: 'hello', x: 256, y: 0 });
 		const moved = await app.boards.update(note.id, { x: 5, y: 6, text: 'bye' });

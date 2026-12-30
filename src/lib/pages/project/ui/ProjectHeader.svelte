@@ -58,9 +58,12 @@
 				aria-haspopup="dialog"
 				onclick={() => (specsOpen = true)}><FileTextIcon />Specs · {specs.length}</Button
 			>
-			<ArchiveDoneEpicsButton projectKey={project.key} count={doneCount} />
+			<ArchiveDoneEpicsButton projectId={project.id} count={doneCount} />
 			<Button
-				href={resolve('/projects/[project]/settings', { project: project.key })}
+				href={resolve('/projects/[team]/[project]/settings', {
+					team: project.teamSlug,
+					project: project.key
+				})}
 				variant="outline"><SettingsIcon />Settings</Button
 			>
 			{@render newEpic()}

@@ -6,7 +6,7 @@ import { firstPage } from '#lib/server/http/pagination.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const services = app();
-	const task = await orHttpError(() => services.tasks.detail(params.task));
+	const task = await orHttpError(() => services.tasks.detail(`${params.team}/${params.task}`));
 	if (
 		task.epic.key !== params.epic.toUpperCase() ||
 		task.project.key !== params.project.toUpperCase()
@@ -14,13 +14,14 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		error(404, `Task ${params.task} is not in epic ${params.epic}`);
 	}
 	if (
+		params.team !== task.project.teamSlug ||
 		params.task !== task.key ||
 		params.epic !== task.epic.key ||
 		params.project !== task.project.key
 	) {
 		redirect(
 			308,
-			`/projects/${task.project.key}/epics/${task.epic.key}/tasks/${task.key}${url.search}`
+			`/projects/${task.project.teamSlug}/${task.project.key}/epics/${task.epic.key}/tasks/${task.key}${url.search}`
 		);
 	}
 	const project = await services.projects.get(task.project.id);

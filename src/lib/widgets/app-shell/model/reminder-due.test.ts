@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-12-16T10:00:00Z');
 const at = (ms: number): TaskReminder => ({
 	taskId: String(ms),
 	remindAt: new Date(NOW + ms).toISOString(),
-	task: { key: 'AA-1', title: 'One', epicKey: 'AA-E1', projectKey: 'AA' }
+	task: { key: 'AA-1', title: 'One', epicKey: 'AA-E1', projectKey: 'AA', teamSlug: 'team' }
 });
 
 describe('nextDelay', () => {

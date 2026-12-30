@@ -124,7 +124,7 @@
 						stage={s}
 						status={column.status}
 						tasks={column.tasks}
-						projectKey={epic.project.key}
+						project={epic.project}
 						epicKey={epic.key}
 						{sortable}
 						onreorder={(id, beforeId) =>
@@ -140,7 +140,7 @@
 		</Tabs.Content>
 	{/each}
 	<Tabs.Content value="cancelled">
-		<CancelledTasks tasks={cancelled} projectKey={epic.project.key} epicKey={epic.key} />
+		<CancelledTasks tasks={cancelled} project={epic.project} epicKey={epic.key} />
 	</Tabs.Content>
 </Tabs.Root>
 {#if locked}

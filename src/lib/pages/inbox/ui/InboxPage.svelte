@@ -15,9 +15,9 @@
 
 	let busy = $state<string | null>(null);
 
-	async function markSeen(key: string) {
-		busy = key;
-		await runOperation('mark_inbox_seen', { items: [key] }, { success: `Marked ${key} seen` });
+	async function markSeen({ id, key }: InboxItem) {
+		busy = id;
+		await runOperation('mark_inbox_seen', { items: [id] }, { success: `Marked ${key} seen` });
 		busy = null;
 	}
 
@@ -25,7 +25,7 @@
 		busy = 'all';
 		await runOperation(
 			'mark_inbox_seen',
-			{ items: items.map((item) => item.key) },
+			{ items: items.map((item) => item.id) },
 			{ success: 'Marked everything seen' }
 		);
 		busy = null;
@@ -53,18 +53,20 @@
 		/>
 	{:else}
 		<ul class="grid grid-cols-1 gap-4">
-			{#each items as item (item.key)}
+			{#each items as item (item.id)}
 				<li class="space-y-3 rounded-lg border p-4">
 					<div class="flex flex-col items-start justify-between gap-3 sm:flex-row">
 						<div class="min-w-0 flex-1">
 							<a
 								class="font-medium wrap-anywhere hover:underline"
 								href={item.kind === 'epic'
-									? resolve('/projects/[project]/epics/[epic]', {
+									? resolve('/projects/[team]/[project]/epics/[epic]', {
+											team: item.teamSlug,
 											project: item.projectKey,
 											epic: item.epicKey
 										})
-									: resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
+									: resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+											team: item.teamSlug,
 											project: item.projectKey,
 											epic: item.epicKey,
 											task: item.key
@@ -87,7 +89,7 @@
 							{/if}
 						</div>
 						<div class="flex shrink-0 gap-2">
-							<Button size="sm" disabled={busy === item.key} onclick={() => markSeen(item.key)}
+							<Button size="sm" disabled={busy === item.id} onclick={() => markSeen(item)}
 								><CheckIcon />Mark seen</Button
 							>
 						</div>

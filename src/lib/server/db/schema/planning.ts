@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
 import { users, teams } from './identity.ts';
 
 export const projects = pgTable(
@@ -9,7 +9,7 @@ export const projects = pgTable(
 		teamId: text('team_id')
 			.notNull()
 			.references(() => teams.id, { onDelete: 'restrict' }),
-		key: text().notNull().unique(),
+		key: text().notNull(),
 		name: text().notNull(),
 		description: text().notNull().default(''),
 		ticketing: text(),
@@ -19,7 +19,7 @@ export const projects = pgTable(
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
-	(t) => [index('projects_team').on(t.teamId)]
+	(t) => [index('projects_team').on(t.teamId), unique('projects_team_key').on(t.key, t.teamId)]
 );
 
 export const epics = pgTable(
@@ -29,7 +29,7 @@ export const epics = pgTable(
 		projectId: text('project_id')
 			.notNull()
 			.references(() => projects.id, { onDelete: 'cascade' }),
-		key: text().notNull().unique(),
+		key: text().notNull(),
 		title: text().notNull(),
 		summary: text().notNull().default(''),
 		externalRef: text('external_ref'),
@@ -45,7 +45,10 @@ export const epics = pgTable(
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
-	(t) => [index('epics_project').on(t.projectId, t.position)]
+	(t) => [
+		index('epics_project').on(t.projectId, t.position),
+		unique('epics_project_key').on(t.key, t.projectId)
+	]
 );
 
 export const tasks = pgTable(
@@ -55,7 +58,7 @@ export const tasks = pgTable(
 		epicId: text('epic_id')
 			.notNull()
 			.references(() => epics.id, { onDelete: 'cascade' }),
-		key: text().notNull().unique(),
+		key: text().notNull(),
 		title: text().notNull(),
 		description: text().notNull().default(''),
 		summary: text().notNull().default(''),
@@ -76,7 +79,10 @@ export const tasks = pgTable(
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
-	(t) => [index('tasks_epic').on(t.epicId, t.position)]
+	(t) => [
+		index('tasks_epic').on(t.epicId, t.position),
+		unique('tasks_epic_key').on(t.key, t.epicId)
+	]
 );
 
 export const specs = pgTable(

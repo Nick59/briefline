@@ -20,6 +20,7 @@ export interface BoardItem {
 		key: string;
 		title: string;
 		projectKey: string;
+		teamSlug: string;
 		epicKey: string;
 		stages: StageStatuses;
 	} | null;

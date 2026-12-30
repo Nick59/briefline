@@ -34,7 +34,8 @@
 			)}
 		>
 			<Button
-				href={resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
+				href={resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+					team: task.teamSlug,
 					project: task.projectKey,
 					epic: task.epicKey,
 					task: task.key

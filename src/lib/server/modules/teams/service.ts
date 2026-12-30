@@ -88,10 +88,10 @@ export class TeamService {
 		const at = this.#iso();
 		return await transaction(this.deps.db, async () => {
 			const id = newId();
-			await teams.insert({ id, name, createdAt: at });
+			const slug = await teams.insert({ id, name, createdAt: at });
 			await teams.addMember(id, currentViewer().userId, 'owner', at);
 			await this.#membershipChanged();
-			return { id, name, role: 'owner' };
+			return { id, name, slug, role: 'owner' };
 		});
 	}
 
@@ -217,7 +217,7 @@ export class TeamService {
 			if ((await repos.teams.roleOf(targetTeamId, viewer.userId)) === undefined)
 				throw new NotFoundError('Team', targetTeamId);
 			if (source.id === targetTeamId) return;
-			await this.projects.setTeam(project.id, targetTeamId);
+			await this.projects.setTeam(project, targetTeamId);
 			await events.emit({
 				type: 'project.updated',
 				projectId: project.id,

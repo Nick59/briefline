@@ -67,7 +67,7 @@ export class TaskService {
 				specsApprovedAt: epic.specsApprovedAt,
 				specsApprovedBy: epic.specsApprovedBy
 			},
-			project: { id: project.id, key: project.key, name: project.name },
+			project: { id: project.id, key: project.key, name: project.name, teamSlug: project.teamSlug },
 			specs: (await repos.specs.listByEpic(epic.id, task.id)).map(toSpecSummary),
 			comments: await repos.comments.listByTask(task.id)
 		};

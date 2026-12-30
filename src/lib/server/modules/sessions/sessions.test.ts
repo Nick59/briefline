@@ -49,7 +49,9 @@ describe('mcp sessions', () => {
 		expect(await sessionsOf(app, 'AI')).toEqual([newSessionId]);
 		const { items } = await app.sessions.list();
 		expect(items.map((s) => [s.id, s.activityCount])).toEqual([[newSessionId, 1]]);
-		expect(items[0].projects.map((p) => p.key)).toEqual(['AI']);
+		expect(items[0].projects).toMatchObject([
+			{ key: 'AI', teamSlug: (await app.projects.get('AI')).teamSlug }
+		]);
 	});
 
 	it('creates an unknown session lazily without a client name', async () => {

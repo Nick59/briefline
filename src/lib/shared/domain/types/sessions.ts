@@ -30,6 +30,6 @@ export interface SessionSummary {
 	lastSeenAt: ISODate;
 	endedAt: ISODate | null;
 	activityCount: number;
-	projects: { id: string; key: string; name: string }[];
+	projects: { id: string; teamSlug: string; key: string; name: string }[];
 	recap: SessionRecap;
 }
