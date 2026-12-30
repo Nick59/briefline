@@ -3,12 +3,15 @@
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import { useEpicOrder } from '#lib/features/reorder-epics/index.ts';
 	import { resolve } from '$app/paths';
-	import type { EpicSummary, Task } from '#lib/shared/domain/types.ts';
+	import type { EpicSummary, Task, Project } from '#lib/shared/domain/types.ts';
 	import { Sortable, type DropEvent } from '#lib/shared/lib/dnd/index.ts';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import TimelineEpic from './TimelineEpic.svelte';
 
-	let { epics, projectKey }: { epics: (EpicSummary & { tasks: Task[] })[]; projectKey: string } =
+	let {
+		epics,
+		project
+	}: { epics: (EpicSummary & { tasks: Task[] })[]; project: Pick<Project, 'key' | 'teamSlug'> } =
 		$props();
 	const epicOrder = useEpicOrder(() => epics);
 	async function moveTask(id: string, zone: string, beforeId: string | null) {
@@ -59,10 +62,11 @@
 					{moveTask}
 					destinations={ordered}
 					{index}
-					{projectKey}
+					{project}
 					isLast={index === ordered.length - 1}
-					href={resolve('/projects/[project]/epics/[epic]', {
-						project: projectKey,
+					href={resolve('/projects/[team]/[project]/epics/[epic]', {
+						team: project.teamSlug,
+						project: project.key,
 						epic: epic.key
 					})}
 				>

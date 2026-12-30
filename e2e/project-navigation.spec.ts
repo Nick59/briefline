@@ -21,7 +21,8 @@ test('create a project from Sessions using the navigation sheet', async ({ page 
 	const response = await submitted;
 	expect(response.status(), response.url()).toBe(200);
 	try {
-		await expect(page).toHaveURL('/projects/' + key);
+		const { teamSlug } = await response.json();
+		await expect(page).toHaveURL(`/projects/${teamSlug}/${key}`);
 		await expect(nav).toBeHidden();
 		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'Open navigation' }).tap();

@@ -30,7 +30,7 @@
 		taskTintClass(task.stages),
 		task.cancelledAt && 'opacity-60',
 		task.blockedAt && !task.cancelledAt && 'border-dashed border-warning/50 opacity-75',
-		live?.isChanged(task.key) && 'bg-brand/15 duration-1500 motion-reduce:transition-none',
+		live?.isChanged(task.id) && 'bg-brand/15 duration-1500 motion-reduce:transition-none',
 		className
 	)}
 	{...rest}

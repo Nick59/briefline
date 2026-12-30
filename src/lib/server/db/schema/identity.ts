@@ -30,6 +30,7 @@ export const users = pgTable(
 export const teams = pgTable('teams', {
 	id: text().primaryKey(),
 	name: text().notNull(),
+	slug: text().notNull().unique(),
 	createdAt: text('created_at').notNull()
 });
 

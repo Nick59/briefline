@@ -4,7 +4,7 @@
 	import type { Sortable } from '#lib/shared/lib/dnd/index.ts';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import { epicDisplayStage } from '#lib/shared/domain/progress.ts';
-	import type { EpicSummary, Task } from '#lib/shared/domain/types.ts';
+	import type { EpicSummary, Task, Project } from '#lib/shared/domain/types.ts';
 	import { formatDate, pluralize } from '#lib/shared/lib/format.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import { KeyChip } from '#lib/shared/ui/key-chip/index.ts';
@@ -19,23 +19,14 @@
 		destinations: EpicSummary[];
 		actions: Snippet;
 		epic: EpicSummary & { tasks: Task[] };
-		projectKey: string;
+		project: Pick<Project, 'key' | 'teamSlug'>;
 		index: number;
 		isLast: boolean;
 		href: string;
 	}
 
-	let {
-		epic,
-		index,
-		isLast,
-		href,
-		projectKey,
-		taskSortable,
-		moveTask,
-		destinations,
-		actions
-	}: Props = $props();
+	let { epic, index, isLast, href, project, taskSortable, moveTask, destinations, actions }: Props =
+		$props();
 	const status = $derived(epic.progress.status);
 	const movable = $derived(epic.tasks.filter((task) => !task.cancelledAt));
 	const stage = $derived(epicDisplayStage(epic.progress));
@@ -107,8 +98,9 @@
 						)}
 					destinations={destinations.filter((destination) => destination.id !== epic.id)}
 					ontransfer={(id) => moveTask(task.id, id, null)}
-					href={resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
-						project: projectKey,
+					href={resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+						team: project.teamSlug,
+						project: project.key,
 						epic: epic.key,
 						task: task.key
 					})}

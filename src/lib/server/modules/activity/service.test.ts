@@ -62,10 +62,12 @@ describe('activity list', () => {
 
 	it('resolves the keys of what moved, and drops the task key once it is deleted', async () => {
 		const app = await seeded();
-		const epicKey = (await app.tasks.get('SHOP-1')).epicId && (await app.epics.get('SHOP-E1')).key;
+		const { key: epicKey } = await app.epics.get('SHOP-E1');
+		const { teamSlug } = await app.projects.get('SHOP');
 		await app.tasks.setStage('SHOP-1', { stage: 'dev', status: 'in_progress' }, 't');
 		expect((await app.activity.forTask('SHOP-1')).items[0].target).toEqual({
 			projectKey: 'SHOP',
+			teamSlug,
 			epicKey,
 			taskKey: 'SHOP-1'
 		});
@@ -76,6 +78,7 @@ describe('activity list', () => {
 		expect(targets.every((t) => t?.epicKey === epicKey && t.taskKey !== 'SHOP-1')).toBe(true);
 		expect((await app.activity.forEpic(epicKey)).items[0].target).toEqual({
 			projectKey: 'SHOP',
+			teamSlug,
 			epicKey,
 			taskKey: null
 		});

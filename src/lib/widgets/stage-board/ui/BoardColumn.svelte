@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import LockKeyholeIcon from '@lucide/svelte/icons/lock-keyhole';
 	import { STATUS_LABELS, type Stage, type WorkStatus } from '#lib/shared/domain/constants.ts';
-	import type { Task } from '#lib/shared/domain/types.ts';
+	import type { Task, Project } from '#lib/shared/domain/types.ts';
 	import { stageTone } from '#lib/shared/config/tokens/index.ts';
 	import * as Menu from '#lib/shared/ui/primitives/dropdown-menu/index.js';
 	import type { Sortable } from '#lib/shared/lib/dnd/index.ts';
@@ -16,7 +16,7 @@
 		stage: Stage;
 		status: WorkStatus;
 		tasks: Task[];
-		projectKey: string;
+		project: Pick<Project, 'key' | 'teamSlug'>;
 		epicKey: string;
 		sortable: Sortable;
 		onreorder: (taskId: string, beforeId: string | null) => Promise<void>;
@@ -26,7 +26,7 @@
 		stage,
 		status,
 		tasks,
-		projectKey,
+		project,
 		epicKey,
 		sortable,
 		onreorder,
@@ -64,8 +64,9 @@
 		{#if dropBefore === task.id}{@render dropLine()}{/if}
 		<TaskCard
 			{task}
-			href={resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
-				project: projectKey,
+			href={resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+				team: project.teamSlug,
+				project: project.key,
 				epic: epicKey,
 				task: task.key
 			})}

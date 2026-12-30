@@ -30,14 +30,14 @@
 
 	interface Props {
 		projects: ProjectSummary[];
-		activeProjectKey: string | null;
+		activeProjectId: string | null;
 		activeEpics: EpicSummary[];
 		userName: string;
 		inboxCount: number;
 		children: Snippet;
 	}
 
-	let { projects, activeProjectKey, activeEpics, userName, inboxCount, children }: Props = $props();
+	let { projects, activeProjectId, activeEpics, userName, inboxCount, children }: Props = $props();
 	let mobileOpen = $state(false);
 	let sidebarWidth = $state(SIDEBAR_DEFAULT);
 	let resizing = $state(false);
@@ -148,7 +148,7 @@
 				</a>
 			{/each}
 		</nav>
-		<ProjectNav {projects} {activeProjectKey} {activeEpics} {onnavigate} />
+		<ProjectNav {projects} {activeProjectId} {activeEpics} {onnavigate} />
 		<LiveActivityPanel {onnavigate} />
 		<SidebarFooter {userName} {onnavigate} />
 	</div>

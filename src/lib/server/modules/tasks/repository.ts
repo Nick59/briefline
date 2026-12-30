@@ -2,7 +2,9 @@ import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { Priority, WorkStatus } from '#lib/shared/domain/constants.ts';
 import type { ExternalRef, Task } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
-import { epicVisible } from '../../core/viewer.ts';
+import { epicVisible, inTeams } from '../../core/viewer.ts';
+
+import { referenceParams, uniqueReference } from '../planning/reference-queries.ts';
 
 interface TaskRow {
 	id: string;
@@ -82,15 +84,25 @@ export class TaskRepository {
 		).map(toTask);
 	}
 
-	async find(idOrKey: string, lock = false): Promise<Task | undefined> {
-		const row = await one<TaskRow>(
-			this.db,
-			`${SELECT_TASK} WHERE (t.id = :v OR t.key = upper(:v)) AND ${epicVisible('t.epic_id')}${lock ? ' FOR UPDATE OF t' : ''}`,
-			{
-				v: idOrKey
-			}
-		);
-		return row && toTask(row);
+	async find(idOrKey: string, lock: boolean = false): Promise<Task | undefined> {
+		return uniqueReference(await this.#findMatching(idOrKey, false, lock), idOrKey);
+	}
+
+	async findByKey(key: string): Promise<Task[]> {
+		return await this.#findMatching(key, true, false);
+	}
+
+	async #findMatching(value: string, keysOnly: boolean, lock: boolean): Promise<Task[]> {
+		return (
+			await all<TaskRow>(
+				this.db,
+				`${SELECT_TASK} JOIN epics e ON e.id = t.epic_id JOIN projects p ON p.id = e.project_id JOIN teams tm ON tm.id = p.team_id
+				 WHERE (t.id = :id OR (t.key = :key AND (:slug::text IS NULL OR tm.slug = :slug)))
+				   AND ${inTeams('p.team_id')}
+				 ORDER BY t.id LIMIT :limit${lock ? ' FOR UPDATE OF t' : ''}`,
+				{ ...referenceParams(value, keysOnly), limit: keysOnly ? null : 2 }
+			)
+		).map(toTask);
 	}
 
 	async findByExternalKey(keys: string[]): Promise<Task[]> {

@@ -62,7 +62,13 @@
 	<div class="space-y-2 sm:space-y-4">
 		<Crumbs
 			items={[
-				{ label: project.name, href: resolve('/projects/[project]', { project: project.key }) },
+				{
+					label: project.name,
+					href: resolve('/projects/[team]/[project]', {
+						team: project.teamSlug,
+						project: project.key
+					})
+				},
 				{ label: displayKey(epic), mono: true }
 			]}
 		/>

@@ -8,7 +8,6 @@
 	import { FormatToolbar } from '#lib/shared/ui/markdown-format/index.ts';
 	import { MarkdownEditor } from '#lib/shared/ui/markdown-editor/index.ts';
 	import type { EditorView } from '@codemirror/view';
-	import { page } from '$app/state';
 	import { displayKey } from '#lib/shared/domain/display-key.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -21,10 +20,11 @@
 	import { ChoiceSelect } from '#lib/shared/ui/choice-select/index.ts';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
 	import { PRIORITIES, PRIORITY_LABELS, type Priority } from '#lib/shared/domain/constants.ts';
-	import type { EpicSummary, Task } from '#lib/shared/domain/types.ts';
+	import type { EpicSummary, Project, Task } from '#lib/shared/domain/types.ts';
 
 	interface Props {
 		epicId: string;
+		project: Project;
 		/** Edit this task instead of creating one. */
 		task?: Task;
 		/** The project's epics; with more than one, an edited task can be moved between them. */
@@ -33,7 +33,7 @@
 		open?: boolean;
 	}
 
-	let { epicId, task, epics = [], trigger, open = $bindable(false) }: Props = $props();
+	let { epicId, project, task, epics = [], trigger, open = $bindable(false) }: Props = $props();
 
 	let title = $state('');
 	let summary = $state('');
@@ -44,12 +44,8 @@
 	let busy = $state(false);
 	let descriptionEl = $state<EditorView | null>(null);
 	// A new task has no id yet, so its images go to the project.
-	const imageTarget = $derived<ImageTarget | null>(
-		task
-			? { type: 'task', id: task.id }
-			: page.params.project
-				? { type: 'project', id: page.params.project }
-				: null
+	const imageTarget = $derived<ImageTarget>(
+		task ? { type: 'task', id: task.id } : { type: 'project', id: project.id }
 	);
 
 	// Reset only on open; live reloads replace props and must not wipe unsaved edits.
@@ -87,10 +83,11 @@
 				{ task: task.id, epic },
 				{ success: 'Task moved', refresh: false }
 			);
-			if (outcome.ok && page.params.project) {
+			if (outcome.ok) {
 				await goto(
-					resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
-						project: page.params.project,
+					resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+						team: project.teamSlug,
+						project: project.key,
 						epic: destination.key,
 						task: task.key
 					})

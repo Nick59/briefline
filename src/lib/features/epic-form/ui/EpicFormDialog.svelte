@@ -10,16 +10,16 @@
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
 	import { Field } from '#lib/shared/ui/field/index.ts';
 	import { runOperation } from '#lib/shared/lib/run-operation.ts';
-	import type { Epic, EpicDetail } from '#lib/shared/domain/types.ts';
+	import type { Epic, EpicDetail, Project } from '#lib/shared/domain/types.ts';
 
 	interface Props {
-		projectKey: string;
+		project: Project;
 		/** Edit this epic instead of creating one. */
 		epic?: Epic;
 		trigger: Snippet<[{ props: Record<string, unknown> }]>;
 	}
 
-	let { projectKey, epic, trigger }: Props = $props();
+	let { project, epic, trigger }: Props = $props();
 
 	let open = $state(false);
 	let title = $state('');
@@ -53,14 +53,15 @@
 		} else {
 			const outcome = await runOperation<EpicDetail>(
 				'create_epic',
-				{ project: projectKey, ...fields },
+				{ project: project.id, ...fields },
 				{ success: 'Epic created', refresh: false }
 			);
 			if (outcome.ok) {
 				open = false;
 				await goto(
-					resolve('/projects/[project]/epics/[epic]', {
-						project: projectKey,
+					resolve('/projects/[team]/[project]/epics/[epic]', {
+						team: project.teamSlug,
+						project: project.key,
 						epic: outcome.result.key
 					})
 				);

@@ -46,16 +46,16 @@ export class LiveActivity {
 	#refresh: ReturnType<typeof setTimeout> | null = null;
 	#presenceTick: ReturnType<typeof setInterval> | null = null;
 	#hadOpen = false;
-	#projectKey: string | null = null;
+	#eventUrl: string | null = null;
 	#attempts = 0;
 	#retry: ReturnType<typeof setTimeout> | null = null;
 	#listeningOnline = false;
 	#watchdog: ReturnType<typeof setTimeout> | null = null;
 
-	/** Streams one project's events, or every project's when `projectKey` is null. */
-	connect(projectKey: string | null) {
+	/** Streams the given event URL, or every project's events when it is null. */
+	connect(eventUrl: string | null) {
 		this.disconnect();
-		this.#projectKey = projectKey;
+		this.#eventUrl = eventUrl;
 		this.#hadOpen = false;
 		this.#attempts = 0;
 		if (typeof window !== 'undefined' && !this.#listeningOnline) {
@@ -73,10 +73,7 @@ export class LiveActivity {
 
 	#open() {
 		this.connected = 'connecting';
-		const projectKey = this.#projectKey;
-		const source = new EventSource(
-			projectKey ? `/projects/${encodeURIComponent(projectKey)}/events` : '/activity/events'
-		);
+		const source = new EventSource(this.#eventUrl ?? '/activity/events');
 		this.#source = source;
 		this.#alive();
 		source.onopen = () => {
@@ -190,14 +187,14 @@ export class LiveActivity {
 		}
 	}
 
-	isChanged(key: string) {
-		return isRecentlyChanged(this.recentlyChanged.get(key), this.now);
+	isChanged(taskId: string) {
+		return isRecentlyChanged(this.recentlyChanged.get(taskId), this.now);
 	}
 
 	#handle(event: LiveEvent) {
 		const at = Date.now();
 		this.now = at;
-		if (event.internalKey) this.recentlyChanged.set(event.internalKey, at);
+		if (event.taskId) this.recentlyChanged.set(event.taskId, at);
 		if (event.transport === 'mcp') {
 			this.lastAgentAt = at;
 			if (!isBriefOfPrevious(event, this.recent[0])) {

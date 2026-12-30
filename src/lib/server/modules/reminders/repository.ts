@@ -9,15 +9,17 @@ interface Row {
 	task_title: string;
 	epic_key: string;
 	project_key: string;
+	team_slug: string;
 }
 
 // The join reads Planning tables; it never writes them.
 const SELECT = `SELECT r.task_id, r.remind_at, t.key AS task_key, t.title AS task_title,
-	e.key AS epic_key, p.key AS project_key
+	e.key AS epic_key, p.key AS project_key, team.slug AS team_slug
 	FROM task_reminders r
 	JOIN tasks t ON t.id = r.task_id
 	JOIN epics e ON e.id = t.epic_id
-	JOIN projects p ON p.id = e.project_id`;
+	JOIN projects p ON p.id = e.project_id
+	JOIN teams team ON team.id = p.team_id`;
 
 const toReminder = (row: Row): TaskReminder => ({
 	taskId: row.task_id,
@@ -26,7 +28,8 @@ const toReminder = (row: Row): TaskReminder => ({
 		key: row.task_key,
 		title: row.task_title,
 		epicKey: row.epic_key,
-		projectKey: row.project_key
+		projectKey: row.project_key,
+		teamSlug: row.team_slug
 	}
 });
 

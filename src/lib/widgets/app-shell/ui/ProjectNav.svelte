@@ -11,15 +11,15 @@
 
 	interface Props {
 		projects: ProjectSummary[];
-		activeProjectKey: string | null;
+		activeProjectId: string | null;
 		activeEpics: EpicSummary[];
 		onnavigate?: () => void;
 	}
 
-	let { projects, activeProjectKey, activeEpics, onnavigate }: Props = $props();
+	let { projects, activeProjectId, activeEpics, onnavigate }: Props = $props();
 	const epicNav = useEpicNav(
 		() => activeEpics,
-		() => activeProjectKey
+		() => projects.find((project) => project.id === activeProjectId) ?? null
 	);
 	const order = useProjectOrder(() => projects);
 	const { sortable } = order;
@@ -54,7 +54,7 @@
 				{sortable}
 				onmove={order.move}
 				{epicNav}
-				{activeProjectKey}
+				{activeProjectId}
 				{onnavigate}
 			/>
 		{/each}

@@ -39,7 +39,7 @@
 	};
 	const projectOptions = $derived([
 		{ value: ALL, label: 'All projects' },
-		...projects.map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))
+		...projects.map((p) => ({ value: p.id, label: `${p.teamSlug}/${p.key} · ${p.name}` }))
 	]);
 	const whoOptions = ACTIVITY_WHO.map((value) => ({ value, label: whoLabels[value] }));
 	const actorOptions = $derived([
@@ -48,9 +48,7 @@
 			(name) => ({ value: name, label: name })
 		)
 	]);
-	const byId = $derived(
-		Object.fromEntries(projects.map((p) => [p.id, { key: p.key, name: p.name }]))
-	);
+	const byId = $derived(Object.fromEntries(projects.map((p) => [p.id, p])));
 
 	function filter(name: 'project' | 'who' | 'actor', value: string) {
 		const url = new URL(current.url.href);

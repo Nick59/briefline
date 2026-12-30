@@ -1,14 +1,17 @@
+import type { Epic, Project, Task } from '#lib/shared/domain/types.ts';
 import type { PlanningLookup } from '../planning/lookup.ts';
 
 export type TicketKind = 'task' | 'epic' | 'project';
 
 export interface TicketHit {
 	kind: TicketKind;
+	id: string;
 	key: string;
 	title: string;
 	/** Key of the linked external ticket (Plane, Jira, GitHub ...), when there is one. */
 	externalKey: string | null;
 	projectKey: string;
+	teamSlug: string;
 	epicKey: string | null;
 	epicTitle: string | null;
 	path: string;
@@ -27,18 +30,16 @@ export class TicketSearchService {
 
 		const hits = new Map<string, TicketHit>();
 		const add = (hit: TicketHit) => {
-			const id = `${hit.kind}:${hit.key}`;
+			const id = `${hit.kind}:${hit.id}`;
 			if (!hits.has(id)) hits.set(id, hit);
 		};
 
-		const project = await this.planning.findProject(query);
-		if (project && project.key === query.toUpperCase()) add(this.#projectHit(project, true));
-
-		const epic = await this.planning.findEpic(query);
-		if (epic && epic.key === query.toUpperCase()) add(await this.#epicHit(epic, true));
-
-		const task = await this.planning.findTask(query);
-		if (task && task.key === query.toUpperCase()) add(await this.#taskHit(task, true));
+		for (const project of await this.planning.findProjectsByKey(query))
+			add(this.#projectHit(project));
+		for (const epic of await this.planning.findEpicsByKey(query))
+			add(await this.#epicHit(epic, true));
+		for (const task of await this.planning.findTasksByKey(query))
+			add(await this.#taskHit(task, true));
 
 		const externalKeys = externalCandidates(query);
 		for (const e of await this.planning.findEpicsByExternalKey(externalKeys))
@@ -51,53 +52,53 @@ export class TicketSearchService {
 		return [...hits.values()].slice(0, limit);
 	}
 
-	#projectHit(project: { key: string; name: string }, exact: boolean): TicketHit {
+	#projectHit(project: Project): TicketHit {
 		return {
 			kind: 'project',
+			id: project.id,
 			key: project.key,
 			title: project.name,
 			externalKey: null,
 			projectKey: project.key,
+			teamSlug: project.teamSlug,
 			epicKey: null,
 			epicTitle: null,
-			path: `/projects/${project.key}`,
-			exact
+			path: `/projects/${project.teamSlug}/${project.key}`,
+			exact: true
 		};
 	}
 
-	async #epicHit(
-		epic: { projectId: string; key: string; title: string; externalRef: { key: string } | null },
-		exact: boolean
-	): Promise<TicketHit> {
+	async #epicHit(epic: Epic, exact: boolean): Promise<TicketHit> {
 		const project = (await this.planning.findProject(epic.projectId))!;
 		return {
 			kind: 'epic',
+			id: epic.id,
 			key: epic.key,
 			title: epic.title,
 			externalKey: epic.externalRef?.key ?? null,
 			projectKey: project.key,
+			teamSlug: project.teamSlug,
 			epicKey: epic.key,
 			epicTitle: epic.title,
-			path: `/projects/${project.key}/epics/${epic.key}`,
+			path: `/projects/${project.teamSlug}/${project.key}/epics/${epic.key}`,
 			exact
 		};
 	}
 
-	async #taskHit(
-		task: { epicId: string; key: string; title: string; externalRef: { key: string } | null },
-		exact: boolean
-	): Promise<TicketHit> {
+	async #taskHit(task: Task, exact: boolean): Promise<TicketHit> {
 		const epic = (await this.planning.findEpic(task.epicId))!;
 		const project = (await this.planning.findProject(epic.projectId))!;
 		return {
 			kind: 'task',
+			id: task.id,
 			key: task.key,
 			title: task.title,
 			externalKey: task.externalRef?.key ?? null,
 			projectKey: project.key,
+			teamSlug: project.teamSlug,
 			epicKey: epic.key,
 			epicTitle: epic.title,
-			path: `/projects/${project.key}/epics/${epic.key}/tasks/${task.key}`,
+			path: `/projects/${project.teamSlug}/${project.key}/epics/${epic.key}/tasks/${task.key}`,
 			exact
 		};
 	}

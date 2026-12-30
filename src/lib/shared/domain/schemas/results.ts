@@ -49,6 +49,7 @@ const ticketing = z.object({
 const project = z.object({
 	id: z.string(),
 	teamId: z.string(),
+	teamSlug: z.string(),
 	key: z.string(),
 	name: z.string(),
 	description: z.string(),
@@ -57,7 +58,7 @@ const project = z.object({
 	createdAt: z.string(),
 	updatedAt: z.string()
 });
-const projectRef = project.pick({ id: true, key: true, name: true });
+const projectRef = project.pick({ id: true, teamSlug: true, key: true, name: true });
 
 const epic = z.object({
 	specsApprovedAt: z.string().nullable(),

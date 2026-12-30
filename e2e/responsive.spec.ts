@@ -31,6 +31,7 @@ flowchart LR
 `;
 
 interface Keys {
+	teamSlug: string;
 	project: string;
 	epic: string;
 	epicWithSpecs: string;
@@ -87,6 +88,7 @@ async function seed(request: APIRequestContext): Promise<Keys> {
 	}
 	const detail = await get(`/epics/${target.key}`);
 	return {
+		teamSlug: project.teamSlug,
 		project: project.key,
 		epic: epics[0].key,
 		epicWithSpecs: target.key,
@@ -192,7 +194,7 @@ test.beforeAll(async ({ playwright }) => {
 	await request.dispose();
 });
 
-const epicUrl = () => `/projects/${keys.project}/epics/${keys.epicWithFixture}`;
+const epicUrl = () => `/projects/${keys.teamSlug}/${keys.project}/epics/${keys.epicWithFixture}`;
 const taskUrl = () => `${epicUrl()}/tasks/${keys.task}`;
 
 /** Dev-mode hydration finishes after network idle; earlier clicks are lost. */
@@ -287,7 +289,7 @@ test('switches board stages by touch on an epic with long specs', async ({ page 
 			data: { cancelled: true }
 		});
 		expect(cancelled.ok()).toBeTruthy();
-		await visit(page, `/projects/${keys.project}/epics/${key}`);
+		await visit(page, `/projects/${keys.teamSlug}/${keys.project}/epics/${key}`);
 		const specs = page.getByRole('navigation', { name: 'Specs', exact: true }).getByRole('link');
 		await expect(specs).toHaveCount(12);
 		await expectFits(page, testInfo, 'epic-many-specs');
@@ -321,7 +323,7 @@ test('phone actions stay at the right edge beside their headings', async ({ page
 	for (const width of [320, 375, 414]) {
 		await page.setViewportSize({ width, height: 812 });
 		for (const [label, url] of [
-			['Project', `/projects/${keys.project}`],
+			['Project', `/projects/${keys.teamSlug}/${keys.project}`],
 			['Epic', epicUrl()],
 			['Task', taskUrl()]
 		]) {
@@ -357,8 +359,8 @@ test.describe('screens', () => {
 		['settings-ticketing', () => '/settings/ticketing'],
 		['connected-apps', () => '/settings/apps'],
 		['teams', () => '/teams'],
-		['project', () => `/projects/${keys.project}`],
-		['project-settings', () => `/projects/${keys.project}/settings`],
+		['project', () => `/projects/${keys.teamSlug}/${keys.project}`],
+		['project-settings', () => `/projects/${keys.teamSlug}/${keys.project}/settings`],
 		['epic', () => epicUrl()],
 		['task', () => taskUrl()]
 	];
@@ -578,7 +580,7 @@ test.describe('modals', () => {
 	});
 
 	test('new and edit epic', async ({ page }, testInfo) => {
-		await visit(page, `/projects/${keys.project}`);
+		await visit(page, `/projects/${keys.teamSlug}/${keys.project}`);
 		await openActions(page, 'Project actions');
 		await page.getByRole('button', { name: 'New epic' }).click();
 		await expect(dialog(page)).toBeVisible();
@@ -601,7 +603,7 @@ test.describe('modals', () => {
 	});
 
 	test('project specs dialog and spec editor', async ({ page }, testInfo) => {
-		await visit(page, `/projects/${keys.project}`);
+		await visit(page, `/projects/${keys.teamSlug}/${keys.project}`);
 		await openActions(page, 'Project actions');
 		await page.getByRole('button', { name: /^Specs/ }).click();
 		await expect(dialog(page)).toBeVisible();

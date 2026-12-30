@@ -6,11 +6,18 @@ import { firstPage } from '#lib/server/http/pagination.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const services = app();
-	const epic = await orHttpError(() => services.epics.detail(params.epic));
+	const epic = await orHttpError(() => services.epics.detail(`${params.team}/${params.epic}`));
 	if (epic.project.key !== params.project.toUpperCase())
 		error(404, `Epic ${params.epic} is not in project ${params.project}`);
-	if (params.epic !== epic.key || params.project !== epic.project.key) {
-		redirect(308, `/projects/${epic.project.key}/epics/${epic.key}${url.search}`);
+	if (
+		params.team !== epic.project.teamSlug ||
+		params.epic !== epic.key ||
+		params.project !== epic.project.key
+	) {
+		redirect(
+			308,
+			`/projects/${epic.project.teamSlug}/${epic.project.key}/epics/${epic.key}${url.search}`
+		);
 	}
 	const project = await services.projects.get(epic.projectId);
 

@@ -50,8 +50,8 @@
 			? { type: 'spec', id: spec.id }
 			: owner.type === 'project'
 				? { type: 'project', id: owner.id }
-				: page.params.project
-					? { type: 'project', id: page.params.project }
+				: page.data.activeProjectId
+					? { type: 'project', id: page.data.activeProjectId }
 					: null
 	);
 

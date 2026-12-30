@@ -77,10 +77,12 @@ export class InboxService {
 			});
 			items.push({
 				kind: task ? 'task' : 'epic',
+				id: task?.id ?? epic.id,
 				key: task?.key ?? epic.key,
 				title: task?.title ?? epic.title,
 				epicKey: epic.key,
 				projectKey: owner.key,
+				teamSlug: owner.teamSlug,
 				flaggedAt: row.flaggedAt,
 				seq: row.lastSeq,
 				...(task && { assignee: task.assignee }),

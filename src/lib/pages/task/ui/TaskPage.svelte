@@ -50,7 +50,11 @@
 			?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
 	}
 	const epicHref = $derived(
-		resolve('/projects/[project]/epics/[epic]', { project: project.key, epic: task.epic.key })
+		resolve('/projects/[team]/[project]/epics/[epic]', {
+			team: project.teamSlug,
+			project: project.key,
+			epic: task.epic.key
+		})
 	);
 </script>
 
@@ -62,7 +66,13 @@
 		>
 		<Crumbs
 			items={[
-				{ label: project.name, href: resolve('/projects/[project]', { project: project.key }) },
+				{
+					label: project.name,
+					href: resolve('/projects/[team]/[project]', {
+						team: project.teamSlug,
+						project: project.key
+					})
+				},
 				{ label: displayKey(task.epic), href: epicHref, mono: true },
 				{ label: displayKey(task), mono: true }
 			]}

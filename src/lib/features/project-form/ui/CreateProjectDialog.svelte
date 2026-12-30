@@ -47,9 +47,15 @@
 		if (outcome.ok) {
 			open = false;
 			onnavigate?.();
-			await goto(resolve('/projects/[project]', { project: outcome.result.key }), {
-				refreshAll: true
-			});
+			await goto(
+				resolve('/projects/[team]/[project]', {
+					team: outcome.result.teamSlug,
+					project: outcome.result.key
+				}),
+				{
+					refreshAll: true
+				}
+			);
 		}
 	}
 </script>

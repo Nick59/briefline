@@ -35,6 +35,7 @@ interface ProjectRow {
 	session_id: string;
 	id: string;
 	key: string;
+	team_slug: string;
 	name: string;
 }
 
@@ -159,13 +160,13 @@ export async function summarize(db: Db, rows: SessionRow[]): Promise<SessionSumm
 	const projects = new Map<string, SessionSummary['projects']>();
 	for (const row of await all<ProjectRow>(
 		db,
-		`SELECT DISTINCT a.session_id, p.id, p.key, p.name
-		 FROM activity a JOIN projects p ON p.id = a.project_id
-		 WHERE a.session_id IN (${marks.join(', ')}) AND ${projectVisible('a.project_id')} ORDER BY p.key`,
+		`SELECT DISTINCT a.session_id, p.id, p.key, p.name, team.slug AS team_slug
+		 FROM activity a JOIN projects p ON p.id = a.project_id JOIN teams team ON team.id = p.team_id
+		 WHERE a.session_id IN (${marks.join(', ')}) AND ${projectVisible('a.project_id')} ORDER BY p.key, team.slug`,
 		params
 	)) {
 		const list = projects.get(row.session_id) ?? [];
-		list.push({ id: row.id, key: row.key, name: row.name });
+		list.push({ id: row.id, key: row.key, name: row.name, teamSlug: row.team_slug });
 		projects.set(row.session_id, list);
 	}
 	return rows.map((row) => {

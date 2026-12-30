@@ -2,6 +2,7 @@
 	import './layout.css';
 	import { onMount, untrack } from 'svelte';
 	import { ModeWatcher } from 'mode-watcher';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { Toaster } from '#lib/shared/ui/primitives/sonner/index.js';
@@ -19,7 +20,14 @@
 	untrack(() => live.setPresence(data.presence));
 	$effect.pre(() => live.setPresence(data.presence));
 
-	const projectKey = $derived(page.params.project ? data.activeProjectKey : null);
+	const eventsUrl = $derived(
+		page.params.team && page.params.project && data.activeProjectId
+			? resolve('/projects/[team]/[project]/events', {
+					team: page.params.team,
+					project: page.params.project
+				})
+			: null
+	);
 	const streaming = $derived(data.user !== null);
 
 	onMount(() => {
@@ -29,8 +37,8 @@
 
 	$effect(() => {
 		if (!streaming) return;
-		const key = projectKey;
-		untrack(() => live.connect(key));
+		const url = eventsUrl;
+		untrack(() => live.connect(url));
 		return () => live.disconnect();
 	});
 </script>
@@ -53,7 +61,7 @@
 	{:else}
 		<AppShell
 			projects={data.projects}
-			activeProjectKey={data.activeProjectKey}
+			activeProjectId={data.activeProjectId}
 			activeEpics={data.activeEpics}
 			userName={data.user.name}
 			inboxCount={data.inboxCount}

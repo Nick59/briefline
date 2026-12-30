@@ -34,13 +34,13 @@ Typical flow for an agent:
 Linked tickets in Jira, GitHub, Linear, Plane or a webhook are updated automatically when ticket sync is on.
 5. Before you end your work, call set_session_summary with a short plain-language recap of what this session did, written for the user's profile. Call it again after later chunks of work; it overwrites the previous summary.
 save_project creates or updates a project. The other setup tools (moving or deleting projects, ticketing connections, profile) are listed only when the client connects with /mcp?tools=all.
-Ids and keys are interchangeable: PMA, PMA-E1 and PMA-12 work wherever an id is expected.`;
+Keys like PMA, PMA-E1 and PMA-12 work when unique among your teams. For duplicate keys use the id or prefix the key with the teamSlug from list_projects, e.g. acme/PMA-E1.`;
 
 const OVERVIEW = `# Briefline
 
 Briefline tracks software work for humans and agents. Hierarchy: Project > Epic > Task.
 
-- Keys: a project is PMA, an epic PMA-E1, a task PMA-12. Keys and ids are interchangeable wherever an id is expected.
+- Keys: a project is PMA, an epic PMA-E1, a task PMA-12. Use an id or a team-qualified key like acme/PMA when a key matches more than one team.
 - Stages: every task has three, dev, test and deploy. Each is todo, in_progress or done. Progress of epics and projects is computed from them.
 - Cancelled tasks: update_task { cancelled: true, cancelReason } keeps the task on the board but takes it out of the progress; cancelled: false restores it (applied before the other changes of the same call). Stage changes on a cancelled task are refused.
 - Blocked tasks: update_task { blocked: true, blockReason } pauses a task and refuses its stage changes (409 task_blocked); an agent may block to report a blocker but cannot unblock, only a person can. A blocked task is not startable: skip it, and an epic whose unfinished tasks are all blocked is left out of ready: true.

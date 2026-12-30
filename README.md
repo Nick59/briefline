@@ -86,6 +86,12 @@ Sign-in starts with the email address. A known address goes on to its password; 
 project belongs to one team: people only see the projects, epics, tasks, activity, inbox, sessions and ticketing
 connections of their own teams. The profile, inbox reading state and agent sessions are per account. A password reset signs the account out everywhere and revokes its agent (OAuth) grants.
 
+Project keys are unique within each team. For example, two teams can both have a `SHOP` project at
+`/projects/acme/SHOP` and `/projects/studio/SHOP`. The team slug stays the same when the team is renamed.
+Old dashboard links redirect when the key identifies one visible project. If several teams share a key,
+use the project, epic or task ID in REST and MCP requests, or qualify the key with the team's
+`teamSlug` from `list_projects`, such as `acme/SHOP-E1` in MCP.
+
 Briefline remembers the last email you submitted for an existing account or used to finish signup on this browser.
 The browser keeps it for a year, renewed when you return to sign in. After sign-out, the password page shows
 that address. Choose **Change account** to forget it and enter another.

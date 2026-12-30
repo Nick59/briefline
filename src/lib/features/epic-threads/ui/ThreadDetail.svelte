@@ -39,7 +39,7 @@
 	let busy = $state(false);
 	let replyEl = $state<EditorView | null>(null);
 	const imageTarget = $derived<ImageTarget | null>(
-		page.params.project ? { type: 'project', id: page.params.project } : null
+		page.data.activeProjectId ? { type: 'project', id: page.data.activeProjectId } : null
 	);
 	const text = $derived(draft.trim());
 

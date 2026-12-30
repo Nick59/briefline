@@ -158,7 +158,13 @@ describe('the account team', () => {
 	it('is the one team a new account owns, named My team', async () => {
 		const { app, bob, as } = await setup();
 		expect(await as(bob, () => app.teams.list())).toEqual([
-			{ id: expect.any(String), name: 'My team', role: 'owner', memberCount: 1 }
+			{
+				id: expect.any(String),
+				name: 'My team',
+				slug: expect.stringMatching(/^my-team-/),
+				role: 'owner',
+				memberCount: 1
+			}
 		]);
 	});
 

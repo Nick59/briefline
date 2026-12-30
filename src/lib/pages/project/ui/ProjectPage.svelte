@@ -57,7 +57,7 @@
 </script>
 
 {#snippet newEpic()}
-	<EpicFormDialog projectKey={project.key}>
+	<EpicFormDialog {project}>
 		{#snippet trigger({ props })}<Button {...props}><PlusIcon />New epic</Button>{/snippet}
 	</EpicFormDialog>
 {/snippet}
@@ -105,7 +105,7 @@
 					{#snippet action()}{@render newEpic()}{/snippet}
 				</EmptyState>
 			{:else}
-				<ProjectTimeline {epics} projectKey={project.key} />
+				<ProjectTimeline {epics} {project} />
 			{/if}
 			{#if archivedEpics.length > 0}
 				<details class="mt-6 rounded-xl border bg-card">
@@ -117,7 +117,8 @@
 							<li class="flex flex-wrap items-center gap-2 px-4 py-2">
 								<KeyChip value={displayKey(epic)} title={displayKeyTitle(epic)} />
 								<a
-									href={resolve('/projects/[project]/epics/[epic]', {
+									href={resolve('/projects/[team]/[project]/epics/[epic]', {
+										team: project.teamSlug,
 										project: project.key,
 										epic: epic.key
 									})}

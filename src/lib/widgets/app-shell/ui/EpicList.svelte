@@ -4,7 +4,7 @@
 	import { slide } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { EpicSummary } from '#lib/shared/domain/types.ts';
+	import type { EpicSummary, Project } from '#lib/shared/domain/types.ts';
 	import { cn } from '#lib/shared/lib/utils.ts';
 	import { epicDisplayStage } from '#lib/shared/domain/progress.ts';
 	import { stageTone, statusTone } from '#lib/shared/config/tokens/index.ts';
@@ -17,11 +17,11 @@
 
 	interface Props {
 		nav: EpicNav;
-		projectKey: string;
+		project: Pick<Project, 'key' | 'teamSlug'>;
 		onnavigate?: () => void;
 	}
 
-	let { nav, projectKey, onnavigate }: Props = $props();
+	let { nav, project, onnavigate }: Props = $props();
 	const path = $derived(page.url.pathname);
 	const sortable = $derived(nav.sortable);
 
@@ -30,8 +30,9 @@
 
 {#snippet epicRow(epic: EpicSummary, index: number)}
 	{@const stage = epicDisplayStage(epic.progress)}
-	{@const epicHref = resolve('/projects/[project]/epics/[epic]', {
-		project: projectKey,
+	{@const epicHref = resolve('/projects/[team]/[project]/epics/[epic]', {
+		team: project.teamSlug,
+		project: project.key,
 		epic: epic.key
 	})}
 	<li transition:slide|local={{ duration: reduceMotion() ? 0 : 150 }}>
@@ -104,7 +105,10 @@
 	{/if}
 	<li>
 		<a
-			href={resolve('/projects/[project]/settings', { project: projectKey })}
+			href={resolve('/projects/[team]/[project]/settings', {
+				team: project.teamSlug,
+				project: project.key
+			})}
 			onclick={onnavigate}
 			class="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground"
 		>

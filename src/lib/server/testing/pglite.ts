@@ -71,7 +71,7 @@ export async function insertTeam(db: Db, id = 'team1'): Promise<string> {
 		[]
 	);
 	await db.executor.query(
-		`INSERT INTO teams (id, name, created_at) VALUES ('${id}', 'Raw', 't')`,
+		`INSERT INTO teams (id, name, slug, created_at) VALUES ('${id}', 'Raw', '${id}', 't')`,
 		[]
 	);
 	setFallbackViewer({ userId: `u-${id}`, name: 'Raw', teamIds: [id] });

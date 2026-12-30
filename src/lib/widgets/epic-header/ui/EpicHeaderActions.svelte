@@ -32,7 +32,7 @@
 </script>
 
 <ActionGroup label="Epic actions" class="md:justify-end">
-	<TaskFormDialog epicId={epic.id}>
+	<TaskFormDialog {project} epicId={epic.id}>
 		{#snippet trigger({ props })}
 			<Button {...props} size="sm"><PlusIcon />New task</Button>
 		{/snippet}
@@ -56,7 +56,7 @@
 			openTasks={epic.tasks.filter((t) => !t.cancelledAt && taskOverallStatus(t.stages) !== 'done')
 				.length}
 		/>{/if}
-	<EpicFormDialog projectKey={project.key} {epic}>
+	<EpicFormDialog {project} {epic}>
 		{#snippet trigger({ props })}
 			<Button {...props} variant="outline" size="sm"><PencilIcon />Edit</Button>
 		{/snippet}
@@ -67,6 +67,9 @@
 		what="epic {displayKey(epic)}"
 		actionLabel="Delete epic"
 		consequence="Its tasks and specs are deleted too. Linked tickets are not touched."
-		redirectTo={resolve('/projects/[project]', { project: project.key })}
+		redirectTo={resolve('/projects/[team]/[project]', {
+			team: project.teamSlug,
+			project: project.key
+		})}
 	/>
 </ActionGroup>

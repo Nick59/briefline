@@ -1,7 +1,9 @@
 import { authorName, authorParams, toAuthor } from '../../core/author.ts';
 import type { Epic, ExternalRef } from '#lib/shared/domain/types.ts';
 import { all, fromJson, one, run, toJson, type Db } from '../../db/connection.ts';
-import { projectVisible } from '../../core/viewer.ts';
+import { inTeams, projectVisible } from '../../core/viewer.ts';
+
+import { referenceParams, uniqueReference } from '../planning/reference-queries.ts';
 
 interface EpicRow {
 	specs_approved_by_user_id: string | null;
@@ -38,7 +40,7 @@ const toEpic = (row: EpicRow): Epic => ({
 	updatedAt: row.updated_at
 });
 
-const SELECT = `SELECT *, ${authorName('specs_approved_by')} FROM epics`;
+const SELECT = `SELECT e.*, ${authorName('specs_approved_by')} FROM epics e`;
 
 export class EpicRepository {
 	constructor(private readonly db: Db) {}
@@ -66,14 +68,24 @@ export class EpicRepository {
 	}
 
 	async find(idOrKey: string, lock: boolean | 'share' = false): Promise<Epic | undefined> {
-		const row = await one<EpicRow>(
-			this.db,
-			`${SELECT} WHERE (id = :v OR key = upper(:v)) AND ${projectVisible('project_id')}${lock === 'share' ? ' FOR SHARE' : lock ? ' FOR UPDATE' : ''}`,
-			{
-				v: idOrKey
-			}
-		);
-		return row && toEpic(row);
+		return uniqueReference(await this.#findMatching(idOrKey, false, lock), idOrKey);
+	}
+
+	async findByKey(key: string): Promise<Epic[]> {
+		return await this.#findMatching(key, true, false);
+	}
+
+	async #findMatching(value: string, keysOnly: boolean, lock: boolean | 'share'): Promise<Epic[]> {
+		return (
+			await all<EpicRow>(
+				this.db,
+				`${SELECT} JOIN projects p ON p.id = e.project_id JOIN teams tm ON tm.id = p.team_id
+				 WHERE (e.id = :id OR (e.key = :key AND (:slug::text IS NULL OR tm.slug = :slug)))
+				   AND ${inTeams('p.team_id')}
+				 ORDER BY e.id LIMIT :limit${lock === 'share' ? ' FOR SHARE OF e' : lock ? ' FOR UPDATE OF e' : ''}`,
+				{ ...referenceParams(value, keysOnly), limit: keysOnly ? null : 2 }
+			)
+		).map(toEpic);
 	}
 
 	async findByExternalKey(keys: string[]): Promise<Epic[]> {

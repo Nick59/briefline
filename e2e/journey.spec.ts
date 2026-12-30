@@ -55,14 +55,15 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 	await dialog(page).getByLabel('Name').fill(`Journey ${label}`);
 	await dialog(page).getByLabel('Key').fill(key);
 	await dialog(page).getByRole('button', { name: 'Create project' }).click();
-	await page.waitForURL(`/projects/${key}`);
+	await page.waitForURL(new RegExp(`/projects/[^/]+/${key}$`));
+	const projectPath = new URL(page.url()).pathname;
 	await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
 
 	await openActions(page, 'Project actions');
 	await page.getByRole('button', { name: 'New epic' }).last().click();
 	await dialog(page).getByLabel('Title').fill('Checkout epic');
 	await dialog(page).getByRole('button', { name: 'Create epic' }).click();
-	await page.waitForURL(`/projects/${key}/epics/${key}-E1`);
+	await page.waitForURL(`${projectPath}/epics/${key}-E1`);
 	await page.waitForLoadState('networkidle');
 
 	await openActions(page, 'Epic actions');
@@ -78,7 +79,7 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 
 	// Edit, comment, block and unblock on the task page.
 	await page.getByRole('link', { name: /Pay with card/ }).click();
-	await page.waitForURL(`/projects/${key}/epics/${key}-E1/tasks/${taskKey}`);
+	await page.waitForURL(`${projectPath}/epics/${key}-E1/tasks/${taskKey}`);
 	await page.waitForLoadState('networkidle');
 	await expectDevInProgress(page);
 
@@ -159,6 +160,6 @@ test('a new person registers, signs in, handles a task and connects an MCP clien
 	expect(write.isError).toBeFalsy();
 	await api.dispose();
 
-	await page.goto(`/projects/${key}/epics/${key}-E1`);
+	await page.goto(`${projectPath}/epics/${key}-E1`);
 	await expect(page.getByRole('link', { name: /Refund a payment/ }).first()).toBeVisible();
 });

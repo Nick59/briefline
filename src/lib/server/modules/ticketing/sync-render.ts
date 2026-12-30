@@ -71,6 +71,6 @@ export async function dashboardUrl(
 ): Promise<string | null> {
 	if (!ctx.options.publicUrl) return null;
 	const project = await requireProject(ctx.planning, epic.projectId);
-	const base = `${ctx.options.publicUrl.replace(/\/+$/, '')}/projects/${project.key}/epics/${epic.key}`;
+	const base = `${ctx.options.publicUrl.replace(/\/+$/, '')}/projects/${project.teamSlug}/${project.key}/epics/${epic.key}`;
 	return task ? `${base}/tasks/${task.key}` : base;
 }

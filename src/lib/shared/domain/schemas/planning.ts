@@ -30,7 +30,7 @@ const projectKey = z
 	.trim()
 	.toUpperCase()
 	.regex(/^[A-Z][A-Z0-9]{1,9}$/, 'Use 2-10 letters or digits, starting with a letter')
-	.describe('Short project key used to build epic and task keys, e.g. PMA');
+	.describe('Project key unique within its team, used to build epic and task keys, e.g. PMA');
 
 // Update schemas are built from field sets without defaults: in zod 4 a default still
 // fills an omitted optional field, which would overwrite stored values on a partial update.

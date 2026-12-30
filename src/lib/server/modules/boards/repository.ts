@@ -30,6 +30,7 @@ interface Row {
 	task_key: string | null;
 	task_title: string | null;
 	project_key: string | null;
+	team_slug: string | null;
 	epic_key: string | null;
 	dev_status: StageStatuses['dev'] | null;
 	test_status: StageStatuses['test'] | null;
@@ -41,12 +42,13 @@ const ownerId = (owner: BoardOwner) => ('userId' in owner ? owner.userId : owner
 
 // Pinned tasks of a team the viewer has left are hidden rather than shown to them.
 const SELECT = `SELECT b.id, b.user_id, b.team_id, b.kind, b.task_id, b.version, b.text, b.color, b.size, b.x, b.y, b.width, b.height,
-	t.key AS task_key, t.title AS task_title, p.key AS project_key, e.key AS epic_key,
+	t.key AS task_key, t.title AS task_title, p.key AS project_key, team.slug AS team_slug, e.key AS epic_key,
 	t.dev_status, t.test_status, t.deploy_status
 	FROM board_items b
 	LEFT JOIN tasks t ON t.id = b.task_id
 	LEFT JOIN epics e ON e.id = t.epic_id
-	LEFT JOIN projects p ON p.id = e.project_id`;
+	LEFT JOIN projects p ON p.id = e.project_id
+	LEFT JOIN teams team ON team.id = p.team_id`;
 const VISIBLE = `(b.kind <> 'task' OR ${inTeams('p.team_id')})`;
 
 const toItem = (row: Row): BoardItem => ({
@@ -64,6 +66,7 @@ const toItem = (row: Row): BoardItem => ({
 				key: row.task_key!,
 				title: row.task_title!,
 				projectKey: row.project_key!,
+				teamSlug: row.team_slug!,
 				epicKey: row.epic_key!,
 				stages: { dev: row.dev_status!, test: row.test_status!, deploy: row.deploy_status! }
 			}

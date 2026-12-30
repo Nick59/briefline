@@ -6,8 +6,11 @@ import { firstPage } from '#lib/server/http/pagination.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const services = app();
-	const project = await orHttpError(() => services.projects.get(params.project));
-	if (params.project !== project.key) redirect(308, `/projects/${project.key}`);
+	const project = await orHttpError(() =>
+		services.projects.get(`${params.team}/${params.project}`)
+	);
+	if (params.team !== project.teamSlug || params.project !== project.key)
+		redirect(308, `/projects/${project.teamSlug}/${project.key}${url.search}`);
 	const specs = await services.specs.listForProject(project.id);
 	const requested = url.searchParams.get('spec');
 	const specId = specs.find((s) => s.id === requested)?.id ?? specs[0]?.id;

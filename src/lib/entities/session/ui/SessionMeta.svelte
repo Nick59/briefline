@@ -50,7 +50,10 @@
 		<p class="flex flex-wrap items-center gap-1.5 text-xs">
 			{#each session.projects as project (project.id)}
 				<a
-					href={resolve('/projects/[project]', { project: project.key })}
+					href={resolve('/projects/[team]/[project]', {
+						team: project.teamSlug,
+						project: project.key
+					})}
 					title={project.name}
 					class="relative z-10 rounded bg-muted px-1.5 py-0.5 font-mono underline-offset-2 hover:underline"
 					>{project.key}</a

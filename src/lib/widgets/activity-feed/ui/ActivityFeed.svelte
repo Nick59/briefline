@@ -19,7 +19,7 @@
 		title?: string;
 		empty?: string;
 		/** Shows each entry's project; keyed by project id. */
-		projects?: Record<string, { key: string; name: string }>;
+		projects?: Record<string, { key: string; name: string; teamSlug: string }>;
 		/** Called after the reader moved to another page. */
 		onpagechange?: (page: number) => void;
 	}

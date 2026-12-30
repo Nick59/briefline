@@ -20,7 +20,13 @@
 		{#snippet eyebrow()}
 			<Crumbs
 				items={[
-					{ label: project.name, href: resolve('/projects/[project]', { project: project.key }) },
+					{
+						label: project.name,
+						href: resolve('/projects/[team]/[project]', {
+							team: project.teamSlug,
+							project: project.key
+						})
+					},
 					{ label: 'Settings' }
 				]}
 			/>

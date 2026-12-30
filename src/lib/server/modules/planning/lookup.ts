@@ -7,6 +7,9 @@ export interface PlanningLookup {
 	findProject(idOrKey: string, lock?: boolean): Promise<Project | undefined>;
 	findEpic(idOrKey: string, lock?: boolean | 'share'): Promise<Epic | undefined>;
 	findTask(idOrKey: string, lock?: boolean): Promise<Task | undefined>;
+	findProjectsByKey(key: string): Promise<Project[]>;
+	findEpicsByKey(key: string): Promise<Epic[]>;
+	findTasksByKey(key: string): Promise<Task[]>;
 	findSpec(id: string): Promise<Spec | undefined>;
 	findComment(id: string): Promise<TaskComment | undefined>;
 	listProjects(): Promise<Project[]>;
@@ -22,6 +25,9 @@ export function planningLookup(repos: PlanningRepositories): PlanningLookup {
 		findProject: (idOrKey, lock) => repos.projects.find(idOrKey, lock),
 		findEpic: (idOrKey, lock) => repos.epics.find(idOrKey, lock),
 		findTask: (idOrKey, lock) => repos.tasks.find(idOrKey, lock),
+		findProjectsByKey: (key) => repos.projects.findByKey(key),
+		findEpicsByKey: (key) => repos.epics.findByKey(key),
+		findTasksByKey: (key) => repos.tasks.findByKey(key),
 		findSpec: (id) => repos.specs.find(id),
 		findComment: (id) => repos.comments.find(id),
 		listProjects: () => repos.projects.list(),

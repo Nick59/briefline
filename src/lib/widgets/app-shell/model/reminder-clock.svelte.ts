@@ -5,7 +5,8 @@ import type { TaskReminder } from '#lib/shared/domain/types.ts';
 import { newlyDue, nextDelay } from './reminder-due.ts';
 
 export const reminderHref = ({ task }: TaskReminder) =>
-	resolve('/projects/[project]/epics/[epic]/tasks/[task]', {
+	resolve('/projects/[team]/[project]/epics/[epic]/tasks/[task]', {
+		team: task.teamSlug,
 		project: task.projectKey,
 		epic: task.epicKey,
 		task: task.key

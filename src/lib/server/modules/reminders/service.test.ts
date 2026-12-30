@@ -22,7 +22,13 @@ describe('reminders', () => {
 		const second = inHours(5);
 		expect(await app.reminders.set('AA-1', { remindAt: first })).toMatchObject({
 			remindAt: first,
-			task: { key: 'AA-1', title: 'One', epicKey: 'AA-E1', projectKey: 'AA' }
+			task: {
+				key: 'AA-1',
+				title: 'One',
+				epicKey: 'AA-E1',
+				projectKey: 'AA',
+				teamSlug: (await app.projects.get('AA')).teamSlug
+			}
 		});
 		await app.reminders.set('AA-1', { remindAt: second });
 		expect((await app.reminders.list()).map((r) => r.remindAt)).toEqual([second]);
