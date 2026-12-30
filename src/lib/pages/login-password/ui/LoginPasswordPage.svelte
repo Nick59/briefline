@@ -18,7 +18,7 @@
 	}
 
 	let { email, next, oidc, form }: Props = $props();
-	let rememberMe = $state(untrack(() => form?.rememberMe ?? false));
+	let rememberMe = $state(untrack(() => form?.rememberMe ?? true));
 
 	$effect(() => writeStored(LOGIN_EMAIL_STORAGE_KEY, email));
 

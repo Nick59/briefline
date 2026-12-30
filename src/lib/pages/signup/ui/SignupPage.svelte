@@ -16,7 +16,7 @@
 	}
 
 	let { email, form }: Props = $props();
-	let rememberMe = $state(untrack(() => form?.rememberMe ?? false));
+	let rememberMe = $state(untrack(() => form?.rememberMe ?? true));
 
 	let password = $state('');
 	let acceptable = $state(false);

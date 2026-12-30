@@ -91,8 +91,8 @@ The address stays in local storage without an expiration date. After sign-out, t
 that address. Choose **Change account** to remove it from this browser and enter another.
 Remembering the address does not sign you in.
 
-By default, Briefline uses a browser session cookie. On a trusted device, select **Remember me for 30 days** on the password page
-to stay signed in across browser restarts. The 30 days start when you sign in and do not reset with activity.
+**Remember me for 30 days** is on by default when you sign in or create an account with a password.
+The 30 days start when you sign in and do not reset with activity. Turn the switch off to use a browser session cookie.
 On a shared device, sign out explicitly because some browsers restore session cookies.
 
 ### Single sign-on
