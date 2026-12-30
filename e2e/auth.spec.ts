@@ -37,6 +37,9 @@ test.describe('accounts', () => {
 		await page.waitForURL('/');
 		await expect(page.getByTestId('user-name').first()).toHaveText('Grace');
 		await expect(page.getByText('Storefront')).toHaveCount(0);
+		expect(await page.evaluate(() => localStorage.getItem('briefline.loginEmail'))).toBe(
+			user.email
+		);
 		const session = (await context.cookies()).find(({ name }) => name === 'briefline_session');
 		expect(session?.expires).toBe(-1);
 	});
@@ -75,10 +78,9 @@ test.describe('accounts', () => {
 		await page.waitForURL('/inbox');
 	});
 
-	test('sends forged login email cookies back to the sign-in page', async ({ page, context }) => {
+	test('sends a forged login email cookie back to the sign-in page', async ({ page, context }) => {
 		await context.addCookies([
-			{ name: 'login_email', value: USER.email, url: BASE_URL + '/login' },
-			{ name: 'remembered_login_email', value: USER.email, url: BASE_URL + '/login' }
+			{ name: 'login_email', value: USER.email, url: BASE_URL + '/login' }
 		]);
 		await page.goto('/login/password');
 		await page.waitForURL(/\/login(\?|$)/);
@@ -91,14 +93,19 @@ test.describe('accounts', () => {
 		await page.goto('/login');
 		const email = page.getByLabel('Email');
 		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		await expect(rememberMe).toHaveCount(0);
 		await email.fill(USER.email);
-		await rememberMe.check();
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL((url) => url.pathname === '/login/password');
 		await expect(email).toHaveValue(USER.email);
 		await expect(email).toHaveJSProperty('readOnly', true);
-		await expect(rememberMe).toBeChecked();
+		await expect(rememberMe).not.toBeChecked();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('briefline.loginEmail')))
+			.toBe(USER.email);
 
+		await page.context().clearCookies();
+		await page.evaluate(() => localStorage.setItem('unrelated', 'keep'));
 		await page.goto('/settings');
 		await page.waitForURL('/login/password?next=%2Fsettings');
 		await expect(email).toHaveValue(USER.email);
@@ -107,9 +114,36 @@ test.describe('accounts', () => {
 		await page.getByRole('button', { name: 'Change account' }).click();
 		await page.waitForURL('/login?next=%2Fsettings');
 		await expect(email).toHaveValue('');
+		await expect(rememberMe).toHaveCount(0);
+		expect(await page.evaluate(() => localStorage.getItem('briefline.loginEmail'))).toBeNull();
+		expect(await page.evaluate(() => localStorage.getItem('unrelated'))).toBe('keep');
 		await page.goto('/login/password?next=%2Fsettings');
 		await page.waitForURL('/login?next=%2Fsettings');
 		await expect(email).toHaveValue('');
+	});
+
+	test('forgets a stale address and offers manual sign-in', async ({ page }) => {
+		await page.goto('/login');
+		await page.evaluate(() => localStorage.setItem('briefline.loginEmail', 'stale@e2e.test'));
+		await page.reload();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('briefline.loginEmail')))
+			.toBeNull();
+		await expect(page.getByLabel('Email')).toHaveValue('');
+		await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+	});
+
+	test('allows manual sign-in when saving the email is blocked', async ({ page }) => {
+		await page.addInitScript(() => {
+			const setItem = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key, value) {
+				if (key === 'briefline.loginEmail')
+					throw new DOMException('Storage blocked', 'SecurityError');
+				setItem.call(this, key, value);
+			};
+		});
+		await signIn(page, USER);
+		await page.waitForURL('/');
 	});
 
 	test('refuses a wrong password with one generic message', async ({ page }) => {
@@ -161,8 +195,7 @@ test.describe('accounts', () => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/login\?next=%2Fsettings/);
 		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
-		await expect(rememberMe).toBeVisible();
-		await expect(rememberMe).not.toBeChecked();
+		await expect(rememberMe).toHaveCount(0);
 		await page.getByLabel('Email').fill(USER.email);
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL(/\/login\/password\?next=%2Fsettings/);
@@ -175,17 +208,17 @@ test.describe('accounts', () => {
 		expect(session?.expires).toBe(-1);
 	});
 
-	test('carries Remember me to the password step and keeps the session for 30 days', async ({
+	test('keeps the session for 30 days when selected on the password step', async ({
 		page,
 		context
 	}) => {
 		await page.goto('/login');
 		await page.getByLabel('Email').fill(USER.email);
 		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
-		await rememberMe.check();
+		await expect(rememberMe).toHaveCount(0);
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL((url) => url.pathname === '/login/password');
-		await expect(rememberMe).toBeChecked();
+		await rememberMe.check();
 		await page.getByLabel('Password', { exact: true }).fill(USER.password);
 
 		const thirtyDaysInSeconds = 30 * 24 * 60 * 60;
@@ -199,7 +232,15 @@ test.describe('accounts', () => {
 	});
 
 	test('signs out and returns to the password step with the email remembered', async ({ page }) => {
-		await signIn(page, USER);
+		await page.goto('/login');
+		await page.getByLabel('Email').fill(USER.email);
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.waitForURL((url) => url.pathname === '/login/password');
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('briefline.loginEmail')))
+			.toBe(USER.email);
+		await page.getByLabel('Password', { exact: true }).fill(USER.password);
+		await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForURL('/');
 		await page.waitForLoadState('networkidle');
 		const burger = page.getByRole('button', { name: 'Open navigation' });

@@ -125,14 +125,15 @@ export class UserService {
 		if (first) await this.afterFirstUser?.(teamId);
 	}
 
-	/**
-	 * Tells whether the address has an account. For an unknown one it creates a pending account and
-	 * mails its signup link, unless the address already got its quota; the caller answers "sent" either way.
-	 */
-	async identify(rawEmail: string, request: RequestInfo): Promise<{ known: boolean }> {
+	/** Resumes an active account or, on explicit submission, sends a signup link within the quota. */
+	async identify(
+		rawEmail: string,
+		request: RequestInfo & { resume?: boolean }
+	): Promise<{ known: boolean }> {
 		const email = emailSchema.parse(rawEmail);
 		this.#throttleRequest('identify', request);
 		const { users } = this.repos;
+		if (request.resume) return { known: Boolean((await users.findByEmail(email))?.activatedAt) };
 		const sent = await transaction(this.deps.db, async () => {
 			await advisoryLock(this.deps.db, 'users');
 			const existing = await users.findByEmail(email);
@@ -186,7 +187,7 @@ export class UserService {
 		token: string,
 		input: SignupInput,
 		request: Pick<RequestInfo, 'ip'>
-	): Promise<LoggedIn & { next: string; email: string }> {
+	): Promise<LoggedIn & { next: string }> {
 		// Validated before the link is consumed, so a weak password does not burn it.
 		const data = signupSchema.parse(input);
 		const link = await this.peekSignup(token);
@@ -208,7 +209,7 @@ export class UserService {
 				return { userId: user.id, next: safeNext(used.next) };
 			})
 		);
-		return { ...(await this.options.sessions.create(done.userId)), ...done, email: link.email };
+		return { ...(await this.options.sessions.create(done.userId)), ...done };
 	}
 
 	async login(input: { email: string; password: string }, request: Pick<RequestInfo, 'ip'>) {

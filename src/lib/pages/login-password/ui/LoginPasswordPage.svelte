@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { LOGIN_EMAIL_STORAGE_KEY } from '#lib/shared/lib/login-email.ts';
+	import { removeStored, writeStored } from '#lib/shared/lib/local-storage.ts';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
@@ -12,12 +14,17 @@
 		email: string;
 		next: string;
 		oidc: string | null;
-		rememberMe: boolean;
 		form?: { error?: string; rememberMe?: boolean } | null;
 	}
 
-	let { email, next, oidc, rememberMe: initialRememberMe, form }: Props = $props();
-	let rememberMe = $state(untrack(() => form?.rememberMe ?? initialRememberMe));
+	let { email, next, oidc, form }: Props = $props();
+	let rememberMe = $state(untrack(() => form?.rememberMe ?? false));
+
+	$effect(() => writeStored(LOGIN_EMAIL_STORAGE_KEY, email));
+
+	function changeAccount() {
+		removeStored(LOGIN_EMAIL_STORAGE_KEY);
+	}
 </script>
 
 <AuthCard title="Sign in">
@@ -42,7 +49,7 @@
 	{#if oidc}<SsoButton name={oidc} {next} {rememberMe} />{/if}
 	{#snippet footer()}
 		<p><a class="underline" href={resolve('/forgot-password')}>Forgot your password?</a></p>
-		<form method="POST" use:enhance>
+		<form method="POST" use:enhance={changeAccount}>
 			<input type="hidden" name="next" value={next} />
 			<input type="hidden" name="intent" value="change-account" />
 			<Button type="submit" variant="link" class="h-auto p-0 text-inherit underline">

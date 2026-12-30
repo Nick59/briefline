@@ -2,7 +2,6 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { InvalidInputError } from '#lib/server/core/errors.ts';
 import { clientIp, formFailure } from '#lib/server/http/form-action.ts';
-import { setRememberedLoginEmail } from '#lib/server/http/login-email.ts';
 import { setSessionCookie } from '#lib/server/http/principal.ts';
 import { app } from '#lib/server/runtime.ts';
 
@@ -29,7 +28,6 @@ export const actions: Actions = {
 			if (error instanceof InvalidInputError) redirect(303, '/login?notice=invalid-link');
 			return formFailure(error, { rememberMe });
 		}
-		setRememberedLoginEmail(event.cookies, event.url, app().secrets, done.email);
 		setSessionCookie(event.cookies, event.url, done.token, rememberMe ? done.expiresAt : undefined);
 		redirect(303, `/welcome?next=${encodeURIComponent(done.next)}`);
 	}

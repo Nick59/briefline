@@ -14,3 +14,11 @@ export function writeStored(key: string, value: string) {
 		/* The choice only lasts for this page load. */
 	}
 }
+
+export function removeStored(key: string) {
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		/* Storage is unavailable. */
+	}
+}

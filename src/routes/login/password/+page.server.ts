@@ -1,11 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { clientIp, formFailure } from '#lib/server/http/form-action.ts';
-import {
-	clearLoginEmail,
-	clearRememberedLoginEmail,
-	getLoginEmail
-} from '#lib/server/http/login-email.ts';
+import { clearLoginEmail, getLoginEmail } from '#lib/server/http/login-email.ts';
 import { setSessionCookie } from '#lib/server/http/principal.ts';
 import { safeNext } from '#lib/server/http/safe-next.ts';
 import { app } from '#lib/server/runtime.ts';
@@ -25,7 +21,6 @@ export const actions: Actions = {
 		const next = safeNext(form.get('next'));
 		if (form.get('intent') === 'change-account') {
 			clearLoginEmail(event.cookies, event.url);
-			clearRememberedLoginEmail(event.cookies, event.url);
 			redirect(303, `/login?next=${encodeURIComponent(next)}`);
 		}
 		const rememberMe = form.get('rememberMe') === 'on';

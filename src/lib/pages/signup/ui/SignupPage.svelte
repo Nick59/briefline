@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { LOGIN_EMAIL_STORAGE_KEY } from '#lib/shared/lib/login-email.ts';
+	import { writeStored } from '#lib/shared/lib/local-storage.ts';
 	import { untrack } from 'svelte';
 	import { Button } from '#lib/shared/ui/primitives/button/index.js';
 	import { Input } from '#lib/shared/ui/primitives/input/index.js';
@@ -18,13 +20,21 @@
 
 	let password = $state('');
 	let acceptable = $state(false);
+	const completeSignup: SubmitFunction =
+		() =>
+		async ({ result, update }) => {
+			if (result.type === 'redirect' && result.location.startsWith('/welcome?')) {
+				writeStored(LOGIN_EMAIL_STORAGE_KEY, email);
+			}
+			await update();
+		};
 </script>
 
 <AuthCard
 	title="Create your account"
 	description="Choose a password. You will set up your profile next."
 >
-	<form method="POST" use:enhance class="grid gap-4">
+	<form method="POST" use:enhance={completeSignup} class="grid gap-4">
 		<Field label="Email" for="email">
 			<Input id="email" name="email" type="email" value={email} autocomplete="username" readonly />
 		</Field>
