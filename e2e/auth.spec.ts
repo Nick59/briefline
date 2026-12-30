@@ -92,7 +92,7 @@ test.describe('accounts', () => {
 	}) => {
 		await page.goto('/login');
 		const email = page.getByLabel('Email');
-		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		const rememberMe = page.getByRole('switch', { name: 'Remember me for 30 days' });
 		await expect(rememberMe).toHaveCount(0);
 		await email.fill(USER.email);
 		await page.getByRole('button', { name: 'Continue' }).click();
@@ -194,7 +194,7 @@ test.describe('accounts', () => {
 	}) => {
 		await page.goto('/settings');
 		await page.waitForURL(/\/login\?next=%2Fsettings/);
-		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		const rememberMe = page.getByRole('switch', { name: 'Remember me for 30 days' });
 		await expect(rememberMe).toHaveCount(0);
 		await page.getByLabel('Email').fill(USER.email);
 		await page.getByRole('button', { name: 'Continue' }).click();
@@ -214,11 +214,19 @@ test.describe('accounts', () => {
 	}) => {
 		await page.goto('/login');
 		await page.getByLabel('Email').fill(USER.email);
-		const rememberMe = page.getByRole('checkbox', { name: 'Remember me for 30 days' });
+		const rememberMe = page.getByRole('switch', { name: 'Remember me for 30 days' });
 		await expect(rememberMe).toHaveCount(0);
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL((url) => url.pathname === '/login/password');
-		await rememberMe.check();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('briefline.loginEmail')))
+			.toBe(USER.email);
+		await page.getByText('Remember me for 30 days', { exact: true }).click();
+		await expect(rememberMe).toBeChecked();
+		await rememberMe.press('Space');
+		await expect(rememberMe).not.toBeChecked();
+		await rememberMe.click();
+		await expect(rememberMe).toBeChecked();
 		await page.getByLabel('Password', { exact: true }).fill(USER.password);
 
 		const thirtyDaysInSeconds = 30 * 24 * 60 * 60;
@@ -248,7 +256,7 @@ test.describe('accounts', () => {
 		await page.getByRole('button', { name: 'Sign out' }).last().click();
 		await page.waitForURL((url) => url.pathname === '/login/password');
 		await expect(page.getByLabel('Email')).toHaveValue(USER.email);
-		await expect(page.getByRole('checkbox', { name: 'Remember me for 30 days' })).not.toBeChecked();
+		await expect(page.getByRole('switch', { name: 'Remember me for 30 days' })).not.toBeChecked();
 		await page.goto('/');
 		await page.waitForURL('/login/password?next=%2F');
 	});
